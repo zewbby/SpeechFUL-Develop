@@ -37,6 +37,11 @@ func (c *Community) recommendationFeedCapability(ctx context.Context, tx pgx.Tx,
 	if !ctl.admission {
 		return off, nil
 	}
+	// A context must not outlive the measured capacity that admitted it. Use
+	// the final authorization transaction's trusted time, never the client's.
+	if err := c.recommendation.config.Capacity.Validate(final.TrustedAt.UTC(), c.recommendation.config.Capacity.Profile, ctl.maxUnits, ctl.growth); err != nil {
+		return off, nil
+	}
 	scope, err := c.recommendationScope(ctx, tx, a, bearer, final, channel, ctl)
 	if errors.Is(err, rm.ErrScope) {
 		return off, nil

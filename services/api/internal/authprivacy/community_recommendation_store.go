@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	rm "github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/recommendation/roundmodel"
+	rw "github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/recommendation/transport"
 )
 
 type recommendationControl struct {
@@ -39,6 +40,12 @@ func (c *Community) recommendationControl(ctx context.Context, tx pgx.Tx, now ti
 			return ctl, rm.ErrCapacity
 		}
 		if e := c.recommendation.config.Capacity.Validate(now.UTC(), c.recommendation.config.Capacity.Profile, ctl.maxUnits, ctl.growth); e != nil {
+			// An expired or malformed measurement is a service condition, not
+			// a bad client intent. Committed intents are replayed before this
+			// check, so only new rounds are refused.
+			if errors.Is(e, rm.ErrInvalid) {
+				return ctl, rw.ErrUnavailable
+			}
 			return ctl, e
 		}
 		var oldest *time.Time

@@ -119,6 +119,18 @@ func (f *RecommendationHTTPLab) Advance(t *testing.T, d time.Duration) {
 	t.Helper()
 	advanceClosureClock(t, f.p.control, f.p.control.clock.now().Add(d))
 }
+
+// SetCapacityWindow narrows the installed measured-capacity window so tests can
+// exercise expiry against the trusted clock without re-installing the runtime.
+// The control row profile hash stays identical.
+func (f *RecommendationHTTPLab) SetCapacityWindow(t *testing.T, measuredAgo, validFor time.Duration) {
+	t.Helper()
+	cfg := f.p.service.recommendation.config
+	now := f.p.control.clock.now().UTC().Truncate(time.Microsecond)
+	cfg.Capacity.MeasuredAt = now.Add(-measuredAgo)
+	cfg.Capacity.ValidUntil = now.Add(validFor)
+	f.p.service.recommendation.config = cfg
+}
 func (f *RecommendationHTTPLab) Hide(t *testing.T, ids []string, hidden bool) {
 	t.Helper()
 	mustExec(t, f.p.l.cp, `UPDATE c_posts.posts SET moderation_hidden=$2 WHERE post_id=ANY($1::uuid[])`, ids, hidden)
