@@ -377,7 +377,7 @@ void main() {
   });
 
   testWidgets(
-    'pull grows face, rebound retains rows, single flight, failure and retry',
+    'pull grows mark, rebound retains rows, single flight, failure and retry',
     (tester) async {
       await _phone(tester);
       final f = await feed.FeedFixture.create();
@@ -403,12 +403,7 @@ void main() {
         tester.getSize(find.byKey(_headerKey)).height,
         greaterThan(baseline + 40),
       );
-      final mark = tester.widget<Text>(
-        find.byKey(const ValueKey('feed-smile-text')),
-      );
-      expect(mark.data, ':)');
-      expect(mark.style!.fontFamily, 'Roboto');
-      expect(mark.style!.letterSpacing, lessThan(1));
+      expect(find.byKey(const ValueKey('feed-refresh-mark')), findsOneWidget);
       await gesture.up();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 400));
@@ -569,11 +564,8 @@ void main() {
   });
 
   testWidgets(
-    'loading highlight stays inside the stationary glyph and respects reduced motion',
+    'refresh highlight stays inside the S mark and respects reduced motion',
     (tester) async {
-      final loader = FontLoader('Roboto')
-        ..addFont(rootBundle.load('assets/fonts/Roboto-Bold.ttf'));
-      await loader.load();
       final key = GlobalKey();
       Widget mark({required bool loading, bool reduceMotion = false}) =>
           MaterialApp(
@@ -583,7 +575,7 @@ void main() {
               child: Center(
                 child: RepaintBoundary(
                   key: key,
-                  child: FeedSmileMark(pull: 0, loading: loading),
+                  child: FeedRefreshMark(pull: 0, loading: loading),
                 ),
               ),
             ),
@@ -627,6 +619,7 @@ void main() {
       }
       await tester.pumpWidget(mark(loading: true, reduceMotion: true));
       final reduced = await pixels();
+      expect(reduced, equals(idle));
       await tester.pump(const Duration(milliseconds: 400));
       expect(await pixels(), equals(reduced));
       await tester.pumpWidget(const SizedBox());
