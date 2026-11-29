@@ -25,6 +25,28 @@ class PostFailure implements Exception {
   String toString() => 'PostFailure(${kind.name}, $code, $statusCode)';
 }
 
+/// Feed recommendation bootstrap state carried by response headers. A
+/// deployment without the runtime emits no `Recommendation-*` headers at all,
+/// which maps to `null` rather than an unavailable value. The context and
+/// instants are kept in their canonical wire form so an intent can replay them
+/// byte-for-byte.
+class FeedRecommendationHeaders {
+  const FeedRecommendationHeaders.unavailable()
+    : available = false,
+      context = null,
+      issuedAt = null,
+      createBefore = null;
+
+  const FeedRecommendationHeaders.available({
+    required String this.context,
+    required String this.issuedAt,
+    required String this.createBefore,
+  }) : available = true;
+
+  final bool available;
+  final String? context, issuedAt, createBefore;
+}
+
 class PostResponse<T> {
   const PostResponse({
     required this.value,
@@ -33,12 +55,16 @@ class PostResponse<T> {
     required this.requestId,
     required this.statusCode,
     this.interactionVersion,
+    this.recommendation,
   });
   final T value;
   final DateTime serverTime, sessionExpiresAt;
   final String requestId;
   final int statusCode;
   final String? interactionVersion;
+
+  /// Only a Feed read opts into this metadata; other responses leave it null.
+  final FeedRecommendationHeaders? recommendation;
 }
 
 abstract interface class PostApi {

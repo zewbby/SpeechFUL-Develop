@@ -84,6 +84,9 @@ class _FeedScreenState extends State<FeedScreen> {
   bool _composeOpen = false;
   bool _searchOpen = false;
   bool _channelPickerOpen = false;
+  final _feedViewport = GlobalKey();
+  final _postKeys = <String, GlobalKey>{};
+  bool _exposureCheckScheduled = false;
   PostController get c => widget.controller;
   FeedController get feed => c.homeFeed;
   bool get current => mounted && c.available && c.authorityVersion == _epoch;
@@ -115,7 +118,10 @@ class _FeedScreenState extends State<FeedScreen> {
     scheduleMicrotask(() async {
       if (!current) return;
       setState(() => _starting = false);
-      await feed.loadTimeline(channelId: widget.initialChannelId);
+      await feed.loadTimeline(
+        channelId: widget.initialChannelId,
+        recommended: !_latestSelected,
+      );
     });
   }
 
@@ -146,7 +152,12 @@ class _FeedScreenState extends State<FeedScreen> {
         });
         // Keep the current reading position; explicit refresh gets new posts.
         if (!_scroll.hasClients || _scroll.offset < 20) {
-          unawaited(feed.loadTimeline(channelId: feed.timelineChannelId));
+          unawaited(
+            feed.loadTimeline(
+              channelId: feed.timelineChannelId,
+              recommended: !_latestSelected,
+            ),
+          );
         }
       }
     }
@@ -156,10 +167,12 @@ class _FeedScreenState extends State<FeedScreen> {
         feed.timelineItems.isNotEmpty) {
       _scheduleViewportFill();
     }
+    if (feed.timelineRecommended) _scheduleExposureCheck();
   }
 
   void _onScroll() {
     if (!_scroll.hasClients) return;
+    if (feed.timelineRecommended) _scheduleExposureCheck();
     if (_scroll.position.extentAfter >= _moreThreshold) {
       _moreArmed = true;
       return;
@@ -249,6 +262,55 @@ class _FeedScreenState extends State<FeedScreen> {
     _viewportFillRuns = 0;
   }
 
+  /// Exposure means the card was actually on screen: the home route must be
+  /// current (not covered by a detail route), its shell tab selected, and the
+  /// app resumed. Cards are checked after the frame that laid them out.
+  void _scheduleExposureCheck() {
+    if (_exposureCheckScheduled) return;
+    _exposureCheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _exposureCheckScheduled = false;
+      _reportExposures();
+    });
+  }
+
+  void _reportExposures() {
+    if (!mounted || !current || !feed.timelineRecommended) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    if (ModalRoute.of(context)?.isCurrent != true ||
+        !TickerMode.valuesOf(context).enabled) {
+      return;
+    }
+    final viewport =
+        _feedViewport.currentContext?.findRenderObject() as RenderBox?;
+    if (viewport == null || !viewport.attached) return;
+    final origin = viewport.localToGlobal(Offset.zero);
+    final visible = Offset.zero & viewport.size;
+    final posts = feed.timelineItems;
+    final ids = {for (final post in posts) post.postId};
+    _postKeys.removeWhere((id, _) => !ids.contains(id));
+    final shown = <String>[];
+    for (final post in posts) {
+      if (_hiddenHere.containsKey(post.postId)) continue;
+      final box =
+          _postKeys[post.postId]?.currentContext?.findRenderObject()
+              as RenderBox?;
+      if (box == null || !box.attached) continue;
+      final rect = (box.localToGlobal(Offset.zero) - origin) & box.size;
+      final overlap = rect.intersect(visible);
+      if (overlap.width > 0 && overlap.height > 0) shown.add(post.postId);
+    }
+    if (shown.isNotEmpty) {
+      unawaited(feed.recordRecommendationExposure(shown));
+    }
+  }
+
+  GlobalKey _postKey(String postId) => _postKeys.putIfAbsent(
+    postId,
+    () => GlobalKey(debugLabel: 'feed-post:$postId'),
+  );
+
   @override
   void dispose() {
     _comments?.removeListener(_commentsChanged);
@@ -294,7 +356,12 @@ class _FeedScreenState extends State<FeedScreen> {
         onSelected: (id) {
           if (!current || feed.preferencesSaving) return;
           if (_scroll.hasClients) _scroll.jumpTo(0);
-          unawaited(feed.loadTimeline(channelId: id));
+          unawaited(
+            feed.loadTimeline(
+              channelId: id,
+              recommended: id == null && !_latestSelected,
+            ),
+          );
         },
       );
     } finally {
@@ -306,7 +373,12 @@ class _FeedScreenState extends State<FeedScreen> {
     if (!current || feed.timelineLoading || feed.preferencesSaving) return;
     setState(() => _latestSelected = latest);
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    unawaited(feed.loadTimeline(channelId: feed.timelineChannelId));
+    unawaited(
+      feed.loadTimeline(
+        channelId: feed.timelineChannelId,
+        recommended: !latest,
+      ),
+    );
   }
 
   Future<void> _filter(BuildContext context) => showFeedBlockFilter(
@@ -316,7 +388,10 @@ class _FeedScreenState extends State<FeedScreen> {
     blocked: () => feed.blockedChannelIds,
     saving: () => feed.preferencesSaving || feed.timelineLoading,
     ready: () => feed.feedPreferencesReady,
-    onRetry: () => feed.loadTimeline(channelId: feed.timelineChannelId),
+    onRetry: () => feed.loadTimeline(
+      channelId: feed.timelineChannelId,
+      recommended: !_latestSelected,
+    ),
     isCurrent: () => current,
     error: () => feed.preferencesError,
     onChanged: (ids) {
@@ -564,7 +639,10 @@ class _FeedScreenState extends State<FeedScreen> {
             if (!current || feed.timelineLoading || feed.preferencesSaving) {
               return;
             }
-            await feed.loadTimeline(channelId: feed.timelineChannelId);
+            await feed.loadTimeline(
+              channelId: feed.timelineChannelId,
+              recommended: !_latestSelected,
+            );
           },
           onLatest: _starting || feed.timelineLoading || feed.preferencesSaving
               ? null
@@ -606,353 +684,383 @@ class _FeedScreenState extends State<FeedScreen> {
           },
           content: Stack(
             children: [
-              ListView(
-                controller: _scroll,
-                key: const ValueKey('production-feed'),
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: ClampingScrollPhysics(),
-                ),
-                padding: EdgeInsets.only(
-                  bottom: 96 + MediaQuery.paddingOf(context).bottom,
-                ),
-                children: [
-                  if ((_starting || feed.timelineLoading) && posts.isEmpty)
-                    const FeedLoadingPlaceholder(),
-                  if (!_starting &&
-                      feed.timelineError != null &&
-                      (posts.isEmpty || !_moreFailed))
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        children: [
-                          Text(hhText(context, feed.timelineError!)),
-                          TextButton(
-                            onPressed: () => feed.loadTimeline(
-                              channelId: feed.timelineChannelId,
-                            ),
-                            child: Text(hhText(context, '重新加载')),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (!_starting &&
-                      !feed.timelineLoading &&
-                      !feed.preferencesSaving &&
-                      feed.timelineError == null &&
-                      posts.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 80,
-                        horizontal: 24,
-                      ),
-                      child: Column(
-                        children: [
-                          Text(hhText(context, '暂无可显示的帖子')),
-                          if (feed.blockedChannelIds.isNotEmpty)
-                            TextButton(
-                              onPressed: () => _filter(context),
-                              child: Text(hhText(context, '调整屏蔽设置')),
-                            ),
-                        ],
-                      ),
-                    ),
-                  for (final post in posts) ...[
-                    if (_hiddenHere.containsKey(post.postId))
-                      FeedHiddenUndoRow(
-                        key: ValueKey('hidden-placeholder:${post.postId}'),
-                        label: hhText(context, '撤销'),
-                        onUndo: c.hiddenPostBusy(post.postId)
-                            ? null
-                            : () => unawaited(_changeHidden(post, false)),
-                      )
-                    else
-                      HhFeedPostCard(
-                        key: ValueKey('post:${post.postId}'),
-                        postId: post.postId,
-                        flat: true,
+              KeyedSubtree(
+                key: _feedViewport,
+                child: ListView(
+                  controller: _scroll,
+                  key: const ValueKey('production-feed'),
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: ClampingScrollPhysics(),
+                  ),
+                  padding: EdgeInsets.only(
+                    bottom: 96 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  children: [
+                    if ((_starting || feed.timelineLoading) && posts.isEmpty)
+                      const FeedLoadingPlaceholder(),
+                    if (!_starting &&
+                        feed.timelineError != null &&
+                        (posts.isEmpty || !_moreFailed))
+                      Padding(
+                        padding: const EdgeInsets.all(24),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            PostShareAction(
-                              controller: c,
-                              postId: post.postId,
-                              builder: (share, sharing) => PostRepostButton(
-                                controller: c,
-                                postId: post.postId,
-                                builder: (repost, reposted, unresolved) => PostFlatCard(
-                                  key: ValueKey('flat-post:${post.postId}'),
-                                  onOpen: () => _open(
-                                    context,
-                                    post.postId,
-                                    post.channelId,
-                                  ),
-                                  onMenu: () => _open(
-                                    context,
-                                    post.postId,
-                                    post.channelId,
-                                  ),
-                                  menuWidget: FeedCardMenu(
+                            Text(hhText(context, feed.timelineError!)),
+                            TextButton(
+                              onPressed: () => feed.loadTimeline(
+                                channelId: feed.timelineChannelId,
+                                recommended: !_latestSelected,
+                              ),
+                              child: Text(hhText(context, '重新加载')),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (!_starting &&
+                        !feed.timelineLoading &&
+                        !feed.preferencesSaving &&
+                        feed.timelineError == null &&
+                        posts.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 80,
+                          horizontal: 24,
+                        ),
+                        child: Column(
+                          children: [
+                            Text(hhText(context, '暂无可显示的帖子')),
+                            if (feed.blockedChannelIds.isNotEmpty)
+                              TextButton(
+                                onPressed: () => _filter(context),
+                                child: Text(hhText(context, '调整屏蔽设置')),
+                              ),
+                          ],
+                        ),
+                      ),
+                    for (final post in posts) ...[
+                      if (_hiddenHere.containsKey(post.postId))
+                        FeedHiddenUndoRow(
+                          key: ValueKey('hidden-placeholder:${post.postId}'),
+                          label: hhText(context, '撤销'),
+                          onUndo: c.hiddenPostBusy(post.postId)
+                              ? null
+                              : () => unawaited(_changeHidden(post, false)),
+                        )
+                      else
+                        KeyedSubtree(
+                          key: _postKey(post.postId),
+                          child: HhFeedPostCard(
+                            key: ValueKey('post:${post.postId}'),
+                            postId: post.postId,
+                            flat: true,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                PostShareAction(
+                                  controller: c,
+                                  postId: post.postId,
+                                  builder: (share, sharing) => PostRepostButton(
+                                    controller: c,
                                     postId: post.postId,
-                                    tooltip: hhText(context, '帖子更多操作'),
-                                    shareLabel: hhText(
-                                      context,
-                                      sharing ? '正在准备分享…' : '分享',
-                                    ),
-                                    shareEnabled: share != null,
-                                    repostLabel: hhText(
-                                      context,
-                                      unresolved ? '重试核对' : '转帖',
-                                    ),
-                                    showRepost: c.supportsReposts,
-                                    repostEnabled: repost != null,
-                                    reposted: reposted,
-                                    notInterestedLabel: hhText(context, '不感兴趣'),
-                                    reportLabel: hhText(context, '举报'),
-                                    notInterestedEnabled:
-                                        c.supportsHiddenPosts &&
-                                        !c.hiddenPostBusy(post.postId),
-                                    reportEnabled:
-                                        GovernanceScope.maybeOf(context)
-                                            ?.available ==
-                                        true,
-                                    onSelected: (action) {
-                                      if (!current) return;
-                                      switch (action) {
-                                        case FeedCardMenuAction.share:
-                                          share?.call();
-                                        case FeedCardMenuAction.repost:
-                                          repost?.call();
-                                        case FeedCardMenuAction.notInterested:
-                                          unawaited(_changeHidden(post, true));
-                                        case FeedCardMenuAction.report:
-                                          _reportPost(context, post);
-                                      }
-                                    },
-                                  ),
-                                  author: localizedPostAuthor(
-                                    context,
-                                    post.author,
-                                  ),
-                                  elapsed: postDateLabel(
-                                    context,
-                                    post.publishedAt,
-                                  ),
-                                  avatar: DetailAvatar(
-                                    name: localizedPostAuthor(
-                                      context,
-                                      post.author,
-                                    ),
-                                    avatar: post.author.avatar,
-                                    radius: 15,
-                                  ),
-                                  onAuthor: () => unawaited(
-                                    DmScope.contact(context, post.postId),
-                                  ),
-                                  onAvatar: () =>
-                                      unawaited(_openAuthor(context, post)),
-                                  tags: post.tags.isEmpty
-                                      ? null
-                                      : PostTagChips(
-                                          tags: post.tags,
-                                          onTap: (tag) => unawaited(
-                                            openPostTag(
-                                              context,
-                                              controller: c,
-                                              tag: tag,
-                                              channels: widget.channels,
-                                              onAuthenticationRequired: widget
-                                                  .onAuthenticationRequired,
-                                              loadImages: widget.loadImages,
-                                            ),
-                                          ),
-                                        ),
-                                  title: post.title,
-                                  body: post.body,
-                                  bleedMedia: true,
-                                  media:
-                                      post.imageCount > 0 &&
-                                          widget.loadImages != null
-                                      ? PostImagesSection(
-                                          key:
-                                              c.postMediaRevision(
-                                                    post.postId,
-                                                  ) ==
-                                                  0
-                                              ? ValueKey(
-                                                  'feed-images:${post.postId}',
-                                                )
-                                              : ValueKey((
-                                                  post.postId,
-                                                  c.postMediaRevision(
-                                                    post.postId,
-                                                  ),
-                                                )),
-                                          postId: post.postId,
-                                          feedPreview: true,
-                                          feedPreviewInset: 20,
-                                          initialSizes:
-                                              post.imageSizes
-                                                  ?.map(
-                                                    (size) => Size(
-                                                      size.width.toDouble(),
-                                                      size.height.toDouble(),
-                                                    ),
-                                                  )
-                                                  .toList() ??
-                                              List.filled(
-                                                post.imageCount,
-                                                const Size(1, 1),
-                                              ),
-                                          expectedCount: post.imageCount,
-                                          loadImages: widget.loadImages!,
-                                          authority: c,
-                                          isCurrent: () =>
-                                              current &&
-                                              !c.isPostDeleted(post.postId),
-                                        )
-                                      : null,
-                                  actions: [
-                                    PostFlatAction(
-                                      key: ValueKey('like:${post.postId}'),
-                                      icon: c.interaction(post.postId).liked
-                                          ? Icons.favorite_rounded
-                                          : Icons.favorite_border_rounded,
-                                      on: c.interaction(post.postId).liked,
-                                      selectedColor: HhTelegramPalette.of(
-                                        context,
-                                      ).error,
-                                      label:
-                                          '${c.interaction(post.postId).likes ?? '—'}',
-                                      semanticsLabel: hhText(context, '点赞'),
-                                      onTap:
-                                          c
-                                                  .interaction(post.postId)
-                                                  .canChange &&
-                                              !sharing
-                                          ? () {
-                                              if (!current) return;
-                                              unawaited(
-                                                c.changeInteraction(
-                                                  post.postId,
-                                                  PostInteractionAction.like,
-                                                ),
-                                              );
-                                            }
-                                          : null,
-                                    ),
-                                    PostFlatAction(
-                                      key: ValueKey('bookmark:${post.postId}'),
-                                      icon: c.interaction(post.postId).favorited
-                                          ? Icons.bookmark_rounded
-                                          : Icons.bookmark_border_rounded,
-                                      on: c.interaction(post.postId).favorited,
-                                      label:
-                                          '${c.interaction(post.postId).value?.favoriteCount ?? '—'}',
-                                      semanticsLabel: hhText(context, '收藏'),
-                                      onTap:
-                                          c.interaction(post.postId).canChange
-                                          ? () {
-                                              if (!current) return;
-                                              unawaited(
-                                                c.changeInteraction(
-                                                  post.postId,
-                                                  PostInteractionAction
-                                                      .favorite,
-                                                ),
-                                              );
-                                            }
-                                          : null,
-                                    ),
-                                    PostFlatAction(
-                                      key: ValueKey('comment:${post.postId}'),
-                                      glyph: FeedActionIcon(
-                                        action: FeedAction.comment,
-                                        color: HhTelegramPalette.of(context)
-                                            .secondary,
-                                        size: 17,
-                                      ),
-                                      label:
-                                          c
-                                              .interaction(post.postId)
-                                              .value
-                                              ?.commentCount
-                                              .toString() ??
-                                          '—',
-                                      semanticsLabel: hhText(context, '评论'),
-                                      onTap: () => _open(
+                                    builder: (repost, reposted, unresolved) => PostFlatCard(
+                                      key: ValueKey('flat-post:${post.postId}'),
+                                      onOpen: () => _open(
                                         context,
                                         post.postId,
                                         post.channelId,
                                       ),
-                                    ),
-                                    if (share != null)
-                                      PostFlatAction(
-                                        key: ValueKey('share:${post.postId}'),
-                                        icon: Icons.ios_share_rounded,
-                                        label: '',
-                                        semanticsLabel: hhText(
+                                      onMenu: () => _open(
+                                        context,
+                                        post.postId,
+                                        post.channelId,
+                                      ),
+                                      menuWidget: FeedCardMenu(
+                                        postId: post.postId,
+                                        tooltip: hhText(context, '帖子更多操作'),
+                                        shareLabel: hhText(
                                           context,
                                           sharing ? '正在准备分享…' : '分享',
                                         ),
-                                        onTap: sharing ? null : share,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            for (final notice in [
-                              (c.interaction(post.postId).writeError, true),
-                              (c.interaction(post.postId).readError, false),
-                            ])
-                              if (notice.$1 case final error?)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    left: 64,
-                                    right: 16,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(hhText(context, error)),
-                                      ),
-                                      TextButton(
-                                        key: ValueKey(
-                                          'interaction-${notice.$2 ? '' : 'read-'}retry:${post.postId}',
+                                        shareEnabled: share != null,
+                                        repostLabel: hhText(
+                                          context,
+                                          unresolved ? '重试核对' : '转帖',
                                         ),
-                                        onPressed:
-                                            c.interaction(post.postId).sending
-                                            ? null
-                                            : () {
-                                                if (!current) return;
-                                                if (notice.$2) {
-                                                  unawaited(
-                                                    c.retryInteraction(
+                                        showRepost: c.supportsReposts,
+                                        repostEnabled: repost != null,
+                                        reposted: reposted,
+                                        notInterestedLabel: hhText(
+                                          context,
+                                          '不感兴趣',
+                                        ),
+                                        reportLabel: hhText(context, '举报'),
+                                        notInterestedEnabled:
+                                            c.supportsHiddenPosts &&
+                                            !c.hiddenPostBusy(post.postId),
+                                        reportEnabled:
+                                            GovernanceScope.maybeOf(context)
+                                                ?.available ==
+                                            true,
+                                        onSelected: (action) {
+                                          if (!current) return;
+                                          switch (action) {
+                                            case FeedCardMenuAction.share:
+                                              share?.call();
+                                            case FeedCardMenuAction.repost:
+                                              repost?.call();
+                                            case FeedCardMenuAction
+                                                .notInterested:
+                                              unawaited(
+                                                _changeHidden(post, true),
+                                              );
+                                            case FeedCardMenuAction.report:
+                                              _reportPost(context, post);
+                                          }
+                                        },
+                                      ),
+                                      author: localizedPostAuthor(
+                                        context,
+                                        post.author,
+                                      ),
+                                      elapsed: postDateLabel(
+                                        context,
+                                        post.publishedAt,
+                                      ),
+                                      avatar: DetailAvatar(
+                                        name: localizedPostAuthor(
+                                          context,
+                                          post.author,
+                                        ),
+                                        avatar: post.author.avatar,
+                                        radius: 15,
+                                      ),
+                                      onAuthor: () => unawaited(
+                                        DmScope.contact(context, post.postId),
+                                      ),
+                                      onAvatar: () =>
+                                          unawaited(_openAuthor(context, post)),
+                                      tags: post.tags.isEmpty
+                                          ? null
+                                          : PostTagChips(
+                                              tags: post.tags,
+                                              onTap: (tag) => unawaited(
+                                                openPostTag(
+                                                  context,
+                                                  controller: c,
+                                                  tag: tag,
+                                                  channels: widget.channels,
+                                                  onAuthenticationRequired: widget
+                                                      .onAuthenticationRequired,
+                                                  loadImages: widget.loadImages,
+                                                ),
+                                              ),
+                                            ),
+                                      title: post.title,
+                                      body: post.body,
+                                      bleedMedia: true,
+                                      media:
+                                          post.imageCount > 0 &&
+                                              widget.loadImages != null
+                                          ? PostImagesSection(
+                                              key:
+                                                  c.postMediaRevision(
+                                                        post.postId,
+                                                      ) ==
+                                                      0
+                                                  ? ValueKey(
+                                                      'feed-images:${post.postId}',
+                                                    )
+                                                  : ValueKey((
                                                       post.postId,
+                                                      c.postMediaRevision(
+                                                        post.postId,
+                                                      ),
+                                                    )),
+                                              postId: post.postId,
+                                              feedPreview: true,
+                                              feedPreviewInset: 20,
+                                              initialSizes:
+                                                  post.imageSizes
+                                                      ?.map(
+                                                        (size) => Size(
+                                                          size.width.toDouble(),
+                                                          size.height
+                                                              .toDouble(),
+                                                        ),
+                                                      )
+                                                      .toList() ??
+                                                  List.filled(
+                                                    post.imageCount,
+                                                    const Size(1, 1),
+                                                  ),
+                                              expectedCount: post.imageCount,
+                                              loadImages: widget.loadImages!,
+                                              authority: c,
+                                              isCurrent: () =>
+                                                  current &&
+                                                  !c.isPostDeleted(post.postId),
+                                            )
+                                          : null,
+                                      actions: [
+                                        PostFlatAction(
+                                          key: ValueKey('like:${post.postId}'),
+                                          icon: c.interaction(post.postId).liked
+                                              ? Icons.favorite_rounded
+                                              : Icons.favorite_border_rounded,
+                                          on: c.interaction(post.postId).liked,
+                                          selectedColor: HhTelegramPalette.of(
+                                            context,
+                                          ).error,
+                                          label:
+                                              '${c.interaction(post.postId).likes ?? '—'}',
+                                          semanticsLabel: hhText(context, '点赞'),
+                                          onTap:
+                                              c
+                                                      .interaction(post.postId)
+                                                      .canChange &&
+                                                  !sharing
+                                              ? () {
+                                                  if (!current) return;
+                                                  unawaited(
+                                                    c.changeInteraction(
+                                                      post.postId,
+                                                      PostInteractionAction
+                                                          .like,
                                                     ),
                                                   );
-                                                } else {
+                                                }
+                                              : null,
+                                        ),
+                                        PostFlatAction(
+                                          key: ValueKey(
+                                            'bookmark:${post.postId}',
+                                          ),
+                                          icon:
+                                              c
+                                                  .interaction(post.postId)
+                                                  .favorited
+                                              ? Icons.bookmark_rounded
+                                              : Icons.bookmark_border_rounded,
+                                          on: c
+                                              .interaction(post.postId)
+                                              .favorited,
+                                          label:
+                                              '${c.interaction(post.postId).value?.favoriteCount ?? '—'}',
+                                          semanticsLabel: hhText(context, '收藏'),
+                                          onTap:
+                                              c
+                                                  .interaction(post.postId)
+                                                  .canChange
+                                              ? () {
+                                                  if (!current) return;
                                                   unawaited(
-                                                    c.loadInteractions([
+                                                    c.changeInteraction(
                                                       post.postId,
-                                                    ], single: true),
+                                                      PostInteractionAction
+                                                          .favorite,
+                                                    ),
                                                   );
                                                 }
-                                              },
-                                        child: Text(
-                                          notice.$2
-                                              ? hhText(context, '重试')
-                                              : hhText(context, '重新读取'),
+                                              : null,
                                         ),
-                                      ),
-                                    ],
+                                        PostFlatAction(
+                                          key: ValueKey(
+                                            'comment:${post.postId}',
+                                          ),
+                                          glyph: FeedActionIcon(
+                                            action: FeedAction.comment,
+                                            color: HhTelegramPalette.of(context)
+                                                .secondary,
+                                            size: 17,
+                                          ),
+                                          label:
+                                              c
+                                                  .interaction(post.postId)
+                                                  .value
+                                                  ?.commentCount
+                                                  .toString() ??
+                                              '—',
+                                          semanticsLabel: hhText(context, '评论'),
+                                          onTap: () => _open(
+                                            context,
+                                            post.postId,
+                                            post.channelId,
+                                          ),
+                                        ),
+                                        if (share != null)
+                                          PostFlatAction(
+                                            key: ValueKey(
+                                              'share:${post.postId}',
+                                            ),
+                                            icon: Icons.ios_share_rounded,
+                                            label: '',
+                                            semanticsLabel: hhText(
+                                              context,
+                                              sharing ? '正在准备分享…' : '分享',
+                                            ),
+                                            onTap: sharing ? null : share,
+                                          ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                          ],
+                                for (final notice in [
+                                  (c.interaction(post.postId).writeError, true),
+                                  (c.interaction(post.postId).readError, false),
+                                ])
+                                  if (notice.$1 case final error?)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        left: 64,
+                                        right: 16,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(hhText(context, error)),
+                                          ),
+                                          TextButton(
+                                            key: ValueKey(
+                                              'interaction-${notice.$2 ? '' : 'read-'}retry:${post.postId}',
+                                            ),
+                                            onPressed:
+                                                c
+                                                    .interaction(post.postId)
+                                                    .sending
+                                                ? null
+                                                : () {
+                                                    if (!current) return;
+                                                    if (notice.$2) {
+                                                      unawaited(
+                                                        c.retryInteraction(
+                                                          post.postId,
+                                                        ),
+                                                      );
+                                                    } else {
+                                                      unawaited(
+                                                        c.loadInteractions([
+                                                          post.postId,
+                                                        ], single: true),
+                                                      );
+                                                    }
+                                                  },
+                                            child: Text(
+                                              notice.$2
+                                                  ? hhText(context, '重试')
+                                                  : hhText(context, '重新读取'),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
+                    ],
+                    _moreFooter(context, posts),
                   ],
-                  _moreFooter(context, posts),
-                ],
+                ),
               ),
               if (_published)
                 Positioned(

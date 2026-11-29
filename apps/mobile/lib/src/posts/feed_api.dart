@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../channels/channel.dart';
 import 'post_api.dart';
 import 'post_models.dart';
@@ -189,6 +191,130 @@ abstract interface class IncrementalFeedApi {
     String? channelId,
     String? cursor,
     String? refreshCursor,
+  });
+}
+
+/// One caller-owned recommendation intent. The complete intent — nonce,
+/// createdAt and context — is the server's idempotency identity, so a retry
+/// after an unknown outcome must reuse the same instance. createdAt is the
+/// trusted `Recommendation-Issued-At` text, never a local clock reading.
+class RecommendationIntent {
+  const RecommendationIntent({
+    required this.nonce,
+    required this.createdAt,
+    required this.context,
+  });
+
+  RecommendationIntent.fresh({
+    required this.createdAt,
+    required this.context,
+    Random? random,
+  }) : nonce = _uuidV4(random ?? Random.secure());
+
+  final String nonce, createdAt, context;
+
+  Map<String, Object> toJson() => {
+    'version': 1,
+    'nonce': nonce,
+    'createdAt': createdAt,
+    'context': context,
+  };
+
+  static String _uuidV4(Random random) {
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-'
+        '${hex.substring(20)}';
+  }
+}
+
+/// A committed recommendation page. `feedbackReceipt` is bound to this page's
+/// delivered slots, so exposures must be reported against the receipt of the
+/// page that delivered them.
+class RecommendationPage {
+  RecommendationPage({
+    required List<FeedPost> items,
+    required this.nextCursor,
+    required this.feedbackReceipt,
+    required this.expiresAt,
+    required this.feedbackUntil,
+  }) : items = List.unmodifiable(items);
+  final List<FeedPost> items;
+  final String? nextCursor, feedbackReceipt;
+  final DateTime expiresAt, feedbackUntil;
+
+  factory RecommendationPage.fromJson(Object? raw) {
+    final m = PostJson.record(raw, {
+      'version',
+      'items',
+      'nextCursor',
+      'feedbackReceipt',
+      'expiresAt',
+      'feedbackUntil',
+    });
+    if (PostJson.integer(m, 'version', 1, 1) != 1) {
+      throw const FormatException('Unsupported recommendation page');
+    }
+    final items = m['items'];
+    if (items is! List || items.length > 10) {
+      throw const FormatException('Invalid recommendation page');
+    }
+    final posts = items.map(FeedPost.fromJson).toList(growable: false);
+    if (posts.map((post) => post.postId).toSet().length != posts.length) {
+      throw const FormatException('Duplicate recommendation posts');
+    }
+    return RecommendationPage(
+      items: posts,
+      nextCursor: _token(m['nextCursor']),
+      feedbackReceipt: _token(m['feedbackReceipt']),
+      expiresAt: PostJson.date(m, 'expiresAt'),
+      feedbackUntil: PostJson.date(m, 'feedbackUntil'),
+    );
+  }
+
+  static String? _token(Object? value) {
+    if (value == null) return null;
+    if (value is! String ||
+        value.isEmpty ||
+        value.length > 1024 ||
+        !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(value)) {
+      throw const FormatException('Invalid recommendation token');
+    }
+    return value;
+  }
+}
+
+class RecommendationAck {
+  const RecommendationAck(this.accepted);
+  final bool accepted;
+
+  static RecommendationAck fromJson(Object? raw) {
+    final m = PostJson.record(raw, {'accepted'});
+    if (m['accepted'] != true) {
+      throw const FormatException('Recommendation feedback not accepted');
+    }
+    return const RecommendationAck(true);
+  }
+}
+
+abstract interface class RecommendationFeedApi {
+  Future<PostResponse<RecommendationPage>> startRecommendationRound({
+    required String sessionToken,
+    required RecommendationIntent intent,
+  });
+  Future<PostResponse<RecommendationPage>> recommendationRoundPage({
+    required String sessionToken,
+    required String cursor,
+  });
+  Future<PostResponse<RecommendationAck>> recordRecommendationExposure({
+    required String sessionToken,
+    required String receipt,
+    required List<String> postIds,
   });
 }
 

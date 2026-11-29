@@ -123,10 +123,14 @@ class _FeedReadSession implements feed.FeedPreviewReadSession {
   final _PostAuthority _authority;
 
   PostResponse<FeedWindow>? _windowResponse;
+  FeedRecommendationHeaders? _recommendation;
   late final Stopwatch _elapsed;
   late final int _visibility;
   late final Map<String, int> _revisions, _mediaRevisions;
   late final Set<String> _busy;
+
+  @override
+  FeedRecommendationHeaders? get recommendationHeaders => _recommendation;
 
   @override
   Future<FeedWindow> requestWindow(
@@ -145,6 +149,7 @@ class _FeedReadSession implements feed.FeedPreviewReadSession {
     final response = await send(_authority.token);
     final page = await _owner._accept(_authority, response);
     _windowResponse = response;
+    _recommendation = response.recommendation;
     return page;
   }
 
@@ -204,8 +209,12 @@ class _FeedReadSession implements feed.FeedPreviewReadSession {
   bool get isCurrent => _owner._current(_authority);
 
   @override
-  Future<T> request<T>(Future<PostResponse<T>> Function(String) send) async =>
-      _owner._accept(_authority, await send(_authority.token));
+  Future<T> request<T>(Future<PostResponse<T>> Function(String) send) async {
+    final response = await send(_authority.token);
+    final value = await _owner._accept(_authority, response);
+    _recommendation = response.recommendation;
+    return value;
+  }
 
   @override
   void reportFailure(Object error) =>

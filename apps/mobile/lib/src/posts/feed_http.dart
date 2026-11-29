@@ -27,6 +27,7 @@ extension _FeedHttp on HttpPostApi {
         if (channelId != null) 'channelId': PostProtocol.resourceId(channelId),
       },
       maxResponseBytes: 24 * 1024 * 1024,
+      readRecommendation: true,
       decode: (raw) {
         final page = FeedWindow.fromJson(raw, allowPreviews: cursor != null);
         if (page.items.length > limit ||

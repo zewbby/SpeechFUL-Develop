@@ -32,6 +32,7 @@ import 'package:crypto/crypto.dart' as hashes;
 
 part 'post_upload_http.dart';
 part 'feed_http.dart';
+part 'feed_recommendation_http.dart';
 part 'author_block_http.dart';
 part 'post_interactions_http.dart';
 part 'post_reposts_http.dart';
@@ -45,6 +46,7 @@ class HttpPostApi
         PostMediaApi,
         FeedApi,
         IncrementalFeedApi,
+        RecommendationFeedApi,
         HiddenPostApi,
         AuthorBlockApi,
         PostInteractionsApi,
@@ -349,6 +351,29 @@ class HttpPostApi
     postId: postId,
     cursor: cursor,
     limit: limit,
+  );
+  @override
+  Future<PostResponse<RecommendationPage>> startRecommendationRound({
+    required String sessionToken,
+    required RecommendationIntent intent,
+  }) => _startRecommendationRound(
+    sessionToken: sessionToken,
+    intent: intent,
+  );
+  @override
+  Future<PostResponse<RecommendationPage>> recommendationRoundPage({
+    required String sessionToken,
+    required String cursor,
+  }) => _recommendationRoundPage(sessionToken: sessionToken, cursor: cursor);
+  @override
+  Future<PostResponse<RecommendationAck>> recordRecommendationExposure({
+    required String sessionToken,
+    required String receipt,
+    required List<String> postIds,
+  }) => _recordRecommendationExposure(
+    sessionToken: sessionToken,
+    receipt: receipt,
+    postIds: postIds,
   );
   @override
   Future<PostResponse<FeedPreferences>> feedPreferences({
@@ -1021,6 +1046,7 @@ class HttpPostApi
     int maxResponseBytes = 32768,
     PostMediaImage? binaryImage,
     bool readInteractionVersion = false,
+    bool readRecommendation = false,
     T Function(T, DateTime)? withEditedAt,
     Uint8List? uploadBytes,
     String? uploadMime,
@@ -1040,6 +1066,7 @@ class HttpPostApi
     maxResponseBytes: maxResponseBytes,
     binaryImage: binaryImage,
     readInteractionVersion: readInteractionVersion,
+    readRecommendation: readRecommendation,
     withEditedAt: withEditedAt,
     uploadBytes: uploadBytes,
     uploadMime: uploadMime,

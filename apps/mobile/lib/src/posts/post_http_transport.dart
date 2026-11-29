@@ -50,6 +50,7 @@ class PostHttpTransport {
     int maxResponseBytes = 32768,
     PostMediaImage? binaryImage,
     bool readInteractionVersion = false,
+    bool readRecommendation = false,
     T Function(T, DateTime)? withEditedAt,
     Uint8List? uploadBytes,
     String? uploadMime,
@@ -168,6 +169,9 @@ class PostHttpTransport {
             !validInteractionVersion(interactionVersion)) {
           throw const FormatException('Invalid interaction version');
         }
+        final recommendation = readRecommendation
+            ? recommendationHeaders(h)
+            : null;
         var value = decode(payload);
         if (withEditedAt != null && h['post-edited-at'] != null) {
           final editedAt = PostJson.utc(singleHeader(h, 'post-edited-at'));
@@ -184,6 +188,7 @@ class PostHttpTransport {
           requestId: requestId,
           statusCode: status!,
           interactionVersion: interactionVersion,
+          recommendation: recommendation,
         );
       })().timeout(requestTimeout ?? timeout);
     } on PostFailure catch (error) {
@@ -242,7 +247,12 @@ class PostHttpTransport {
     final code = PostJson.text(e, 'code');
     PostJson.text(e, 'message', maxLength: 256);
     final allowed = switch (status) {
-      400 => {'MALFORMED_REQUEST', 'CURSOR_INVALID', 'POST_CONTENT_INVALID'},
+      400 => {
+        'MALFORMED_REQUEST',
+        'CURSOR_INVALID',
+        'POST_CONTENT_INVALID',
+        'RECOMMENDATION_TOKEN_INVALID',
+      },
       401 => {'AUTHENTICATION_FAILED', 'SESSION_INVALID', 'session_replaced'},
       403 => {
         'AUTHENTICATION_FAILED',
@@ -268,6 +278,8 @@ class PostHttpTransport {
         'POST_EDIT_CONFLICT',
         'POST_EDIT_MEDIA_LIMIT',
         'SELF_BLOCK_REJECTED',
+        'RECOMMENDATION_EXPIRED',
+        'RECOMMENDATION_SCOPE_CHANGED',
       },
       413 => {'PAYLOAD_TOO_LARGE'},
       412 => {'INTERACTION_VERSION_CONFLICT'},
@@ -327,6 +339,61 @@ class PostHttpTransport {
 
   static bool validInteractionVersion(String version) =>
       RegExp(r'^"[0-9a-f]{64}"$').hasMatch(version);
+
+  /// Closed header family: either the runtime is absent (no header at all) or
+  /// version/availability are present together and an available context is
+  /// complete. Unavailable never carries context or instants.
+  static FeedRecommendationHeaders? recommendationHeaders(HttpHeaders h) {
+    const family = [
+      'recommendation-version',
+      'recommendation-available',
+      'recommendation-context',
+      'recommendation-issued-at',
+      'recommendation-create-before',
+    ];
+    if (family.any((key) => h[key] != null && h[key]!.length != 1)) {
+      throw const FormatException('Ambiguous recommendation headers');
+    }
+    if (h['recommendation-version'] == null) {
+      if (family.skip(1).any((key) => h[key] != null)) {
+        throw const FormatException('Incomplete recommendation headers');
+      }
+      return null;
+    }
+    if (singleHeader(h, 'recommendation-version') != '1') {
+      throw const FormatException('Unsupported recommendation version');
+    }
+    final available = switch (singleHeader(h, 'recommendation-available')) {
+      'true' => true,
+      'false' => false,
+      _ => throw const FormatException('Invalid recommendation availability'),
+    };
+    final context = h['recommendation-context'];
+    final issuedAt = h['recommendation-issued-at'];
+    final createBefore = h['recommendation-create-before'];
+    if (!available) {
+      if (context != null || issuedAt != null || createBefore != null) {
+        throw const FormatException('Unavailable recommendation context');
+      }
+      return const FeedRecommendationHeaders.unavailable();
+    }
+    final token = singleHeader(h, 'recommendation-context');
+    if (token.length > 2048 || !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(token)) {
+      throw const FormatException('Invalid recommendation context');
+    }
+    final issued = singleHeader(h, 'recommendation-issued-at');
+    final before = singleHeader(h, 'recommendation-create-before');
+    final issuedTime = PostJson.utc(issued);
+    final beforeTime = PostJson.utc(before);
+    if (beforeTime.difference(issuedTime) != const Duration(minutes: 10)) {
+      throw const FormatException('Invalid recommendation window');
+    }
+    return FeedRecommendationHeaders.available(
+      context: token,
+      issuedAt: issued,
+      createBefore: before,
+    );
+  }
 }
 
 /// JSON 原生 decoder 会覆盖重复键；这里先做有界严格解析再校验 DTO。

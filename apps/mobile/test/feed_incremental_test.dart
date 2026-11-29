@@ -36,6 +36,8 @@ class _Session implements FeedReadSession {
   @override
   bool get isCurrent => true;
   @override
+  FeedRecommendationHeaders? get recommendationHeaders => null;
+  @override
   Future<T> request<T>(Future<PostResponse<T>> Function(String) send) async =>
       (await send('session')).value;
   @override

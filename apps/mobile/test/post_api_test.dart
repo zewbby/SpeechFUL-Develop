@@ -647,6 +647,131 @@ void main() {
     },
   );
   test(
+    'recommendation bootstrap headers and round requests are strict',
+    () async {
+      Map<String, Object?> window() => {
+        'items': [
+          {..._card(), 'body': '正文', 'viewCount': 0},
+        ],
+        'nextCursor': null,
+        'refreshCursor': 'refresh_cursor',
+        'insertAfter': null,
+      };
+      Map<String, Object?> round({String? next, String? receipt}) => {
+        'version': 1,
+        'items': [
+          {..._card(), 'body': '正文', 'viewCount': 0},
+        ],
+        'nextCursor': next,
+        'feedbackReceipt': receipt,
+        'expiresAt': _time,
+        'feedbackUntil': '2026-10-11T00:00:00Z',
+      };
+      endpoint.respond = (r) {
+        r.response.headers.set('Recommendation-Version', '1');
+        r.response.headers.set('Recommendation-Available', 'true');
+        r.response.headers.set('Recommendation-Context', 'opaque_context');
+        r.response.headers.set('Recommendation-Issued-At', _time);
+        r.response.headers.set(
+          'Recommendation-Create-Before',
+          '2026-10-08T00:10:00Z',
+        );
+        return _json(r, 200, window());
+      };
+      final boot = await api.timelineWindow(sessionToken: _token);
+      expect(boot.recommendation!.available, isTrue);
+      expect(boot.recommendation!.context, 'opaque_context');
+      expect(boot.recommendation!.issuedAt, _time);
+      expect(boot.recommendation!.createBefore, '2026-10-08T00:10:00Z');
+      expect(boot.value.items.single.postId, _id);
+
+      const nonce = '33333333-3333-4333-8333-333333333333';
+      const intent = RecommendationIntent(
+        nonce: nonce,
+        createdAt: _time,
+        context: 'opaque_context',
+      );
+      endpoint.respond = (r) =>
+          _json(r, 200, round(next: 'next_page', receipt: 'receipt'));
+      final started = await api.startRecommendationRound(
+        sessionToken: _token,
+        intent: intent,
+      );
+      expect(
+        endpoint.requests.last.uri.path,
+        '/api/v1/feed/recommendation/start',
+      );
+      expect(jsonDecode(endpoint.requests.last.body), {
+        'version': 1,
+        'nonce': nonce,
+        'createdAt': _time,
+        'context': 'opaque_context',
+      });
+      expect(started.value.feedbackReceipt, 'receipt');
+
+      endpoint.respond = (r) => _json(r, 200, round(receipt: 'receipt'));
+      await api.recommendationRoundPage(
+        sessionToken: _token,
+        cursor: 'next_page',
+      );
+      expect(
+        endpoint.requests.last.uri.path,
+        '/api/v1/feed/recommendation/page',
+      );
+      expect(jsonDecode(endpoint.requests.last.body), {'cursor': 'next_page'});
+
+      endpoint.respond = (r) => _json(r, 200, {'accepted': true});
+      final ack = await api.recordRecommendationExposure(
+        sessionToken: _token,
+        receipt: 'receipt',
+        postIds: [_id],
+      );
+      expect(ack.value.accepted, isTrue);
+      expect(
+        endpoint.requests.last.uri.path,
+        '/api/v1/feed/recommendation/feedback',
+      );
+      expect(jsonDecode(endpoint.requests.last.body), {
+        'receipt': 'receipt',
+        'postIds': [_id],
+      });
+
+      endpoint.respond = (r) {
+        r.response.headers.set('Recommendation-Version', '1');
+        r.response.headers.set('Recommendation-Available', 'false');
+        return _json(r, 200, window());
+      };
+      final off = await api.timelineWindow(sessionToken: _token);
+      expect(off.recommendation!.available, isFalse);
+      expect(off.recommendation!.context, isNull);
+
+      for (final change in <void Function(HttpHeaders)>[
+        (h) => h.set('Recommendation-Available', 'false'),
+        (h) => h.set('Recommendation-Create-Before', '2026-10-08T00:11:00Z'),
+        (h) => h.set('Recommendation-Version', '2'),
+        (h) => h.set('Recommendation-Context', 'not base64!'),
+        (h) => h.add('Recommendation-Version', '1'),
+      ]) {
+        endpoint.respond = (r) {
+          r.response.headers.set('Recommendation-Version', '1');
+          r.response.headers.set('Recommendation-Available', 'true');
+          r.response.headers.set('Recommendation-Context', 'opaque_context');
+          r.response.headers.set('Recommendation-Issued-At', _time);
+          r.response.headers.set(
+            'Recommendation-Create-Before',
+            '2026-10-08T00:10:00Z',
+          );
+          change(r.response.headers);
+          return _json(r, 200, window());
+        };
+        await expectLater(
+          api.timelineWindow(sessionToken: _token),
+          throwsA(_failure(PostFailureKind.invalidResponse, status: 200)),
+        );
+      }
+    },
+  );
+  test(
     'author profile is anchored by post, preview-only and strictly matched',
     () async {
       endpoint.respond = (r) => _json(r, 200, {
