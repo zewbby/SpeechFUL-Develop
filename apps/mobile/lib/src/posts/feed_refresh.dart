@@ -1,11 +1,9 @@
-import '../localization/app_localizations.dart';
-
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../design_system/telegram_theme.dart';
+import '../localization/app_localizations.dart';
 import '../navigation/feed_chrome.dart';
 
 /// The current pull determines whether releasing refreshes. A pull owns its
@@ -153,22 +151,20 @@ class _FeedRefreshState extends State<FeedRefresh>
   );
 }
 
-/// The face keeps the feed wordmark's Roboto bold, accent and compact spacing.
-/// A single glyph run uses a tiny positive tracking value, without a space.
-class FeedSmileMark extends StatefulWidget {
-  const FeedSmileMark({super.key, required this.pull, required this.loading});
+class FeedRefreshMark extends StatefulWidget {
+  const FeedRefreshMark({super.key, required this.pull, required this.loading});
   final double pull;
   final bool loading;
 
   @override
-  State<FeedSmileMark> createState() => _FeedSmileMarkState();
+  State<FeedRefreshMark> createState() => _FeedRefreshMarkState();
 }
 
-class _FeedSmileMarkState extends State<FeedSmileMark>
+class _FeedRefreshMarkState extends State<FeedRefreshMark>
     with SingleTickerProviderStateMixin {
   late final _highlight = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1100),
+    duration: const Duration(milliseconds: 900),
   );
   bool _reducedMotion = false;
 
@@ -189,7 +185,7 @@ class _FeedSmileMarkState extends State<FeedSmileMark>
   }
 
   @override
-  void didUpdateWidget(FeedSmileMark oldWidget) {
+  void didUpdateWidget(FeedRefreshMark oldWidget) {
     super.didUpdateWidget(oldWidget);
     _updateAnimation();
   }
@@ -202,69 +198,92 @@ class _FeedSmileMarkState extends State<FeedSmileMark>
 
   @override
   Widget build(BuildContext context) {
-    final p = HhTelegramPalette.of(context);
+    final palette = HhTelegramPalette.of(context);
     final amount = (widget.pull / 100).clamp(0.0, 1.0);
+    final mark = CustomPaint(
+      key: const ValueKey('feed-refresh-mark'),
+      size: const Size.square(34),
+      painter: _FeedRefreshMarkPainter(
+        disc: Color.lerp(
+          palette.accent,
+          palette.surface,
+          widget.loading ? 0 : amount * .12,
+        )!,
+        letter: palette.onAccent,
+      ),
+    );
     return Semantics(
       label: widget.loading ? hhText(context, '正在刷新帖子') : 'SpeechFUL',
       liveRegion: widget.loading,
       child: ExcludeSemantics(
         child: Transform.scale(
           scale: 1 + amount * .45,
-          child: SizedBox(
-            key: const ValueKey('feed-smile-mark'),
-            width: 48,
-            height: 48,
-            child: AnimatedBuilder(
-              animation: _highlight,
-              builder: (context, child) => widget.loading
-                  ? ShaderMask(
-                      key: const ValueKey('feed-refresh-glyph-highlight'),
-                      blendMode: BlendMode.srcIn,
-                      shaderCallback: (bounds) => SweepGradient(
+          child: widget.loading && !_reducedMotion
+              ? AnimatedBuilder(
+                  animation: _highlight,
+                  child: mark,
+                  builder: (context, child) => ShaderMask(
+                    key: const ValueKey('feed-refresh-glyph-highlight'),
+                    blendMode: BlendMode.srcATop,
+                    shaderCallback: (bounds) {
+                      final travel = (_highlight.value - .5) * 1.1;
+                      return const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                         colors: [
-                          p.secondary.withValues(alpha: .5),
-                          p.secondary.withValues(alpha: .5),
-                          p.ink,
-                          p.ink,
-                          p.secondary.withValues(alpha: .5),
-                          p.secondary.withValues(alpha: .5),
+                          Color(0x00FFFFFF),
+                          Color(0x70FFFFFF),
+                          Color(0x00FFFFFF),
                         ],
-                        stops: const [0, .12, .20, .34, .42, 1],
-                        transform: GradientRotation(
-                          _highlight.value * math.pi * 2,
+                        stops: [.32, .5, .68],
+                      ).createShader(
+                        bounds.shift(
+                          Offset(bounds.width * travel, bounds.height * travel),
                         ),
-                      ).createShader(bounds),
-                      child: child,
-                    )
-                  : child!,
-              child: Center(
-                child: Text(
-                  ':)',
-                  key: const ValueKey('feed-smile-text'),
-                  textDirection: TextDirection.ltr,
-                  textScaler: TextScaler.noScaling,
-                  style: TextStyle(
-                    fontFamily: 'Roboto',
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    height: 1.3,
-                    letterSpacing: .6,
-                    // Let the shader supply loading colors without multiplying
-                    // its opacity by the faded resting glyph a second time.
-                    color: widget.loading
-                        ? Colors.white
-                        : Color.lerp(
-                            p.accent,
-                            p.secondary.withValues(alpha: .5),
-                            amount,
-                          ),
+                      );
+                    },
+                    child: child,
                   ),
-                ),
-              ),
-            ),
-          ),
+                )
+              : mark,
         ),
       ),
     );
   }
+}
+
+class _FeedRefreshMarkPainter extends CustomPainter {
+  const _FeedRefreshMarkPainter({required this.disc, required this.letter});
+
+  final Color disc;
+  final Color letter;
+
+  // The approved S outline, traced on a 100 by 100 circle.
+  static final _outline = Path()
+    ..moveTo(73.1, 20.8)
+    ..lineTo(67.6, 31.9)
+    ..cubicTo(57.5, 30.8, 44.7, 33.1, 44.7, 38.1)
+    ..cubicTo(44.7, 47.2, 73.1, 40.5, 73.1, 59)
+    ..cubicTo(73.1, 71.4, 62.3, 80.3, 41, 80.3)
+    ..cubicTo(34, 80.3, 27.9, 79.2, 24.4, 78.2)
+    ..lineTo(30.5, 67.1)
+    ..cubicTo(43.4, 69.7, 58.8, 66.8, 58.8, 60.7)
+    ..cubicTo(58.8, 52.6, 30.1, 56.6, 30.1, 39.3)
+    ..cubicTo(30.1, 26.9, 43.9, 20, 61.9, 20)
+    ..cubicTo(65.5, 20, 69.4, 20.3, 73.1, 20.8)
+    ..close();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..save()
+      ..scale(size.width / 100, size.height / 100)
+      ..drawCircle(const Offset(50, 50), 50, Paint()..color = disc)
+      ..drawPath(_outline, Paint()..color = letter)
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_FeedRefreshMarkPainter oldDelegate) =>
+      disc != oldDelegate.disc || letter != oldDelegate.letter;
 }

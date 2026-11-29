@@ -194,7 +194,7 @@ class HhXPostFeed extends StatelessWidget {
                     children: [
                       FeedHeaderTile(
                         size: 44,
-                        child: FeedSmileMark(
+                        child: FeedRefreshMark(
                           pull: pull,
                           loading: loading || refreshing,
                         ),
