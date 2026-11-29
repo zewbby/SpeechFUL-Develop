@@ -27,6 +27,45 @@ func testRecommendationConfig(t *testing.T) Config {
 	}}
 }
 
+func TestRecommendationFormalProductionConfiguration(t *testing.T) {
+	c := testRecommendationConfig(t)
+	c.Environment = "production"
+	if err := c.validateRecommendation(authprivacyhttp.CommunityService); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := c.buildRecommendationRuntime(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.validateRecommendation(authprivacyhttp.VerifierService); err == nil {
+		t.Fatal("V accepted C recommendation")
+	}
+	if err := (Config{Environment: "production"}).validateRecommendation(authprivacyhttp.CommunityService); err != nil {
+		t.Fatalf("production default-off recommendation rejected: %v", err)
+	}
+	unsupported := testRecommendationConfig(t)
+	unsupported.Environment = "staging"
+	if err := unsupported.validateRecommendation(authprivacyhttp.CommunityService); err == nil {
+		t.Fatal("unsupported environment accepted recommendation")
+	}
+	for name, change := range map[string]func(*RecommendationConfig){
+		"expired":           func(r *RecommendationConfig) { r.ValidUntil = time.Now().UTC().Add(-time.Minute) },
+		"not-yet-measured":  func(r *RecommendationConfig) { r.MeasuredAt = time.Now().UTC().Add(time.Hour) },
+		"missing-key":       func(r *RecommendationConfig) { r.TransportKeyFile = "" },
+		"outside-issue":     func(r *RecommendationConfig) { r.KeyIssueUntil = time.Now().UTC().Add(-time.Minute) },
+		"missing-capacity":  func(r *RecommendationConfig) { r.ProfileHash = "" },
+		"uncalibrated-rate": func(r *RecommendationConfig) { r.MinUnitsPerSecond = 0 },
+	} {
+		c := testRecommendationConfig(t)
+		c.Environment = "production"
+		r := *c.Recommendation
+		change(&r)
+		c.Recommendation = &r
+		if err := c.validateRecommendation(authprivacyhttp.CommunityService); err == nil {
+			t.Fatalf("production accepted %s recommendation", name)
+		}
+	}
+}
+
 func TestRecommendationClosedAndExplicitRuntimeMapping(t *testing.T) {
 	for _, r := range []*RecommendationConfig{nil, {}} {
 		c := Config{Recommendation: r}

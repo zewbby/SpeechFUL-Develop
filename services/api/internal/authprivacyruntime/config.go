@@ -1,5 +1,7 @@
-// Package authprivacyruntime assembles the explicitly development-only C/V
-// processes. It never migrates a database or possesses a Gate recovery signer.
+// Package authprivacyruntime assembles explicitly configured C/V processes.
+// Only C accepts environment "production"; V remains development-only. The
+// recommendation path stays opt-in and default-off within that configuration.
+// It never migrates a database or possesses a Gate recovery signer.
 package authprivacyruntime
 
 import (
@@ -234,8 +236,9 @@ func (c Config) Validate(service authprivacyhttp.Service) error {
 			}
 		}
 	}
-	if c.Environment != "dev" || (service != authprivacyhttp.CommunityService && service != authprivacyhttp.VerifierService) {
-		return errors.New("only explicitly dev C/V configuration is supported")
+	if (service != authprivacyhttp.CommunityService && service != authprivacyhttp.VerifierService) ||
+		c.Environment != "dev" && !(c.Environment == "production" && service == authprivacyhttp.CommunityService) {
+		return errors.New("only explicitly dev C/V or production C configuration is supported")
 	}
 	if err := c.validateWebAuthn(service); err != nil {
 		return err

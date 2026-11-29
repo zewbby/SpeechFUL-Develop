@@ -63,7 +63,7 @@ func (c Config) validateRecommendation(service authprivacyhttp.Service) error {
 		}
 		return nil
 	}
-	if c.Environment != "dev" || c.Posts == nil || r.TransportKeyFile == "" || r.TransportKeyID == 0 || r.MaxPauseMicros < 0 || r.MaxPauseMicros >= int64(10*time.Minute/time.Microsecond) {
+	if (c.Environment != "dev" && c.Environment != "production") || c.Posts == nil || r.TransportKeyFile == "" || r.TransportKeyID == 0 || r.MaxPauseMicros < 0 || r.MaxPauseMicros >= int64(10*time.Minute/time.Microsecond) {
 		return errors.New("recommendation requires explicit C posts, key and bounded profile")
 	}
 	now := time.Now().UTC().Truncate(time.Microsecond)
