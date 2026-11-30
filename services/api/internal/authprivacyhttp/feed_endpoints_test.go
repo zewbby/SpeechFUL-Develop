@@ -14,11 +14,11 @@ func TestFeedPreferencesSupportCompleteCampusDirectory(t *testing.T) {
 		input.BlockedChannelIDs = append(input.BlockedChannelIDs, channel.ID.String())
 	}
 	if !validFeedPreferences(input) {
-		t.Fatal("cannot submit all ten blocked categories")
+		t.Fatal("cannot submit all eleven blocked categories")
 	}
 	input.BlockedChannelIDs = append(input.BlockedChannelIDs, "00000000-0000-4000-8000-000000000011")
 	if validFeedPreferences(input) {
-		t.Fatal("accepted more than ten blocked categories")
+		t.Fatal("accepted more than eleven blocked categories")
 	}
 }
 

@@ -99,6 +99,7 @@ class _FeedScreenState extends State<FeedScreen> {
         'clubs' => Icons.groups_outlined,
         'careers' => Icons.work_outline,
         'alumni' => Icons.school_outlined,
+        'daily_sharing' => Icons.wb_sunny_outlined,
         _ => Icons.memory_outlined,
       }),
   ];

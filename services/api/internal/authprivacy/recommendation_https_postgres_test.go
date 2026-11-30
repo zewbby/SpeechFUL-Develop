@@ -252,8 +252,8 @@ func TestRecommendationHTTPSPreparedFeedBootstrapPostgres(t *testing.T) {
 func TestRecommendationHTTPSChannelsBlockingHideAndSingleScopePostgres(t *testing.T) {
 	s := newRecoHTTPS(t, 0)
 	channels := s.lab.PublishAllChannels(t)
-	if len(channels) != 10 {
-		t.Fatalf("mainline catalog has %d channels, want 10", len(channels))
+	if len(channels) != 11 {
+		t.Fatalf("mainline catalog has %d channels, want 11", len(channels))
 	}
 	putPrefs := func(bearer [32]byte, blocked []string) {
 		t.Helper()
@@ -262,28 +262,27 @@ func TestRecommendationHTTPSChannelsBlockingHideAndSingleScopePostgres(t *testin
 
 	all := s.start(jsonBytes(s.bootstrap()))
 	if len(all.Items) != 10 {
-		t.Fatalf("ten-channel round returned %d items", len(all.Items))
+		t.Fatalf("first page returned %d items, want 10", len(all.Items))
 	}
 	seen := map[string]bool{}
 	for _, item := range all.Items {
 		seen[item.ChannelID] = true
 	}
-	for _, channel := range channels {
-		if !seen[channel] {
-			t.Fatalf("channel %s missing from the ten-channel round", channel)
-		}
+	if len(seen) != len(all.Items) {
+		t.Fatal("first page repeated a channel in the one-post-per-channel fixture")
 	}
 
-	one := s.start(jsonBytes(s.bootstrapAs(s.lab.Reader.SessionToken, channels[0])))
-	if len(one.Items) != 1 || one.Items[0].ChannelID != channels[0] {
-		t.Fatalf("single-channel scope returned %d items, want only %s", len(one.Items), channels[0])
+	daily := channels[len(channels)-1]
+	one := s.start(jsonBytes(s.bootstrapAs(s.lab.Reader.SessionToken, daily)))
+	if len(one.Items) != 1 || one.Items[0].ChannelID != daily {
+		t.Fatalf("single-channel scope returned %d items, want only %s", len(one.Items), daily)
 	}
 
 	other := s.lab.Other.SessionToken
 	putPrefs(other, channels[:5])
 	partial := s.startAs(jsonBytes(s.bootstrapAs(other, "")), other)
-	if len(partial.Items) != 5 {
-		t.Fatalf("partial blocking returned %d items, want 5", len(partial.Items))
+	if len(partial.Items) != 6 {
+		t.Fatalf("partial blocking returned %d items, want 6", len(partial.Items))
 	}
 	allowed := map[string]bool{}
 	for _, channel := range channels[5:] {
@@ -328,8 +327,8 @@ func TestRecommendationHTTPSChannelsBlockingHideAndSingleScopePostgres(t *testin
 	}
 	s.lab.Hide(t, []string{moderated}, true)
 	after := s.start(jsonBytes(s.bootstrap()))
-	if len(after.Items) != 8 {
-		t.Fatalf("hidden posts returned %d items, want 8", len(after.Items))
+	if len(after.Items) != 9 {
+		t.Fatalf("hidden posts returned %d items, want 9", len(after.Items))
 	}
 	for _, item := range after.Items {
 		if item.PostID == accountHidden || item.PostID == moderated {

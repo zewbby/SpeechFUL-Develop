@@ -1165,6 +1165,7 @@ const communitySettingsTranslations = <String, (String, String, String)>{
   '人工智能': ('人工智慧', 'Artificial intelligence', '人工知能'),
   '社团活动': ('社團活動', 'Club activities', 'サークル活動'),
   '求职经验': ('求職經驗', 'Career experiences', '就職活動の経験'),
+  '日常分享': ('日常分享', 'Daily life', '日常シェア'),
   '校友评论': ('校友評論', 'Alumni perspectives', '卒業生の声'),
   '吐槽': ('吐槽', 'Venting', 'つぶやき'),
   '避雷': ('避雷', 'Warnings', '注意情報'),

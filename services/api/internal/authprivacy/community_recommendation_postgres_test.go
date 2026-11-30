@@ -946,8 +946,8 @@ func TestRecommendationFormalGooseEmptyInstallAndMainlineUpgradePostgres(t *test
 	t.Run("empty_install", func(t *testing.T) {
 		l := newLabThrough(t, 0)
 		ctx := context.Background()
-		if got := count(t, l.cp, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`); got != 58 {
-			t.Fatalf("empty install Goose version %d != 58", got)
+		if got := count(t, l.cp, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`); got != 59 {
+			t.Fatalf("empty install Goose version %d != 59", got)
 		}
 		if e := checkRecommendationSchema(ctx, l.cp, true); e != nil {
 			t.Fatal("empty install schema", e)
@@ -970,11 +970,11 @@ func TestRecommendationFormalGooseEmptyInstallAndMainlineUpgradePostgres(t *test
 		if got := count(t, l.cp, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`); got != 55 {
 			t.Fatalf("mainline baseline Goose version %d != 55", got)
 		}
-		if e := sharedGooseCommand(t, "../../migrations", l.cp.Config().ConnString(), "up-to", "58"); e != nil {
-			t.Fatal("formal Goose 55->58 failed", e)
+		if e := sharedGooseCommand(t, "../../migrations", l.cp.Config().ConnString(), "up-to", "59"); e != nil {
+			t.Fatal("formal Goose 55->59 failed", e)
 		}
-		if got := count(t, l.cp, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`); got != 58 {
-			t.Fatalf("mainline upgrade Goose version %d != 58", got)
+		if got := count(t, l.cp, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`); got != 59 {
+			t.Fatalf("mainline upgrade Goose version %d != 59", got)
 		}
 		if count(t, l.cp, `SELECT count(*) FROM c_auth.accounts WHERE account_id=$1`, a.AccountID) != 1 {
 			t.Fatal("upgrade discarded existing auth data")

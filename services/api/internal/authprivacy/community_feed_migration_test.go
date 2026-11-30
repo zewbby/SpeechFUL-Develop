@@ -97,7 +97,7 @@ func TestFeedGooseFreshAndUpgradePostgres(t *testing.T) {
 			if e = run("up"); e != nil {
 				t.Fatal("latest migration failed", e)
 			}
-			if count(t, pool, `SELECT count(*) FROM public.goose_db_version WHERE is_applied`) != 58 || count(t, pool, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`) != 58 {
+			if count(t, pool, `SELECT count(*) FROM public.goose_db_version WHERE is_applied`) != 59 || count(t, pool, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`) != 59 {
 				t.Fatal("incomplete migration chain")
 			}
 			// 0049 installs writers immediately but leaves populated upgrades
@@ -113,7 +113,7 @@ func TestFeedGooseFreshAndUpgradePostgres(t *testing.T) {
 				t.Fatal("upgraded search documents", err)
 			}
 			catalog, err := channels.NewService(channels.NewPostgresRepository(pool)).List(ctx)
-			if err != nil || len(catalog) != 10 || count(t, pool, `SELECT count(*) FROM c_posts.ranking_inputs`) != 10 {
+			if err != nil || len(catalog) != 11 || count(t, pool, `SELECT count(*) FROM c_posts.ranking_inputs`) != 11 {
 				t.Fatalf("campus catalog or ranking inputs incomplete: %v", err)
 			}
 			if e = checkPostSearchHistorySchema(ctx, pool, true); e != nil {
@@ -173,7 +173,7 @@ func TestFeedGooseFreshAndUpgradePostgres(t *testing.T) {
 				}
 				mustExec(t, pool, `UPDATE c_posts.feed_preferences SET blocked_channel_ids=
 					(SELECT array_agg(id ORDER BY display_order) FROM public.channels)`)
-				if count(t, pool, `SELECT cardinality(blocked_channel_ids) FROM c_posts.feed_preferences`) != 10 {
+				if count(t, pool, `SELECT cardinality(blocked_channel_ids) FROM c_posts.feed_preferences`) != 11 {
 					t.Fatal("cannot block the complete campus catalog")
 				}
 				mustExec(t, pool, `INSERT INTO c_posts.hot_snapshots(version,generation,bucket,channel_ids)
@@ -194,7 +194,7 @@ func TestFeedGooseFreshAndUpgradePostgres(t *testing.T) {
 			if e = run("down-to", "49"); e == nil {
 				t.Fatal("cumulative facts rolled back")
 			}
-			if count(t, pool, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`) != 58 {
+			if count(t, pool, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`) != 59 {
 				t.Fatal("failed Down changed ledger")
 			}
 		})
