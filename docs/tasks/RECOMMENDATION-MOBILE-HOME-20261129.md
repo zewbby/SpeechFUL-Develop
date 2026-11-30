@@ -3,14 +3,14 @@
 - 模式：常规
 - 负责人／状态维护人：当前 Session
 - 执行 Session（指挥模式）：无
-- 分支／Worktree／PR：`codex/feat/recommendation-mobile-home`；`E:/speechful-recommendation-mobile`；基线 `develop/main@01def80bcff0532f9138cf0153d42ad05f092604`（Merge PR #45，含 #43 推荐算法、#45 推荐后端与 #46）；PR 未创建，未推送
+- 分支／Worktree／PR：`codex/feat/recommendation-mobile-home`；`E:/speechful-recommendation-mobile`；基线 `develop/main@01def80bcff0532f9138cf0153d42ad05f092604`（Merge PR #45，含 #43 推荐算法、#45 推荐后端与 #46）；已按用户授权推送至 `develop` 远端（`zewbby/SpeechFUL-Develop`）；PR 未创建
 - 本轮规则版本（指挥模式）：不适用
 - 授权依据与边界：用户 2026-11-29 指令：基于最新 main 新建任务分支，实现 App 首页推荐接入、容量测量过期修复、正式环境启用路径，并保留原首页续页；跑移动端首页推荐与原续页回归，以及隔离 PostgreSQL／HTTPS 后端测试；交付基线 SHA、实现提交、测试命令和结果，标明跳过或未运行项。项目服务器原生 J 验收、300 活跃账号共享出口 1 小时、整请求 SQL、P95、72 小时曝光保留、到限拒绝与清理积压在用户服务器隔离副本单独验收。本次仅代码与隔离环境验证；不合并、不部署、不操作生产库。
 - 需求确认：
   - 仓库已确认要求（[导航模块 ENTRY-01／NAV-01](../design/modules/navigation.md)）：首页选择器“推荐”第一，启动默认“推荐”；“推荐”为跨通道入口，具体频道页面保留“最新发布”排序。移动端入口、默认模式和选中态依此实现，未另造产品取舍。
   - 本次实现解释（工具内询问未获用户选择，按最佳判断落地，供复核）：服务端 `Recommendation-Available: true` 时，“推荐”跨通道 scope 显示算法轮次；关闭或暂不可用时在**同一位置**回退现有时间序 Feed；“最新”和具体频道 scope 始终时间序。卡片与视口相交即视为已展示，按交付页回执分批上报。
   - 无阻塞实现的未决取舍；若复核要求“推荐”在算法不可用时改变入口或提示，需单独调整。
-- 更新日期：2026-11-29
+- 更新日期：2026-11-30
 - 状态：实现 已完成；验证 PASS（隔离与本地范围）；合并 未合并；发布 未发布
 
 ## 目标与范围
@@ -58,4 +58,4 @@
 
 - 无代码或环境阻碍。建议复核本次“推荐 scope 算法优先、同位置时间序回退”的解释是否符合产品预期。
 - 另行授权的验收仍未执行并保持 NOT_RUN：项目服务器原生 J、300 活跃账号共享出口连续 1 小时、整请求 SQL 与 P95、72 小时曝光保留、到限拒绝、清理积压；真机安装与体验亦未执行。本地与隔离结果不代表上述生产或设备结论。
-- Push／PR 未执行；如需提交远端，请按仓库规则指定目标（用户 fork 或 `develop` 远端）。
+- 分支已按用户选择推送至 `develop` 远端（head 见 `develop/codex/feat/recommendation-mobile-home`）；本机无 `gh` CLI／token，PR 需在 GitHub 网页从该分支创建，目标 `main`。合并、部署与生产库操作仍未授权、未执行。
