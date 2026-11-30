@@ -77,7 +77,7 @@ func newTestCache(t *testing.T, cfg Config, client redisDoer) *Cache {
 	cfg = cfg.Effective()
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &Cache{config: cfg, client: client, now: time.Now,
-		fill: make(chan fillJob, cfg.FillQueueEntries), fillDone: make(chan struct{}), cancel: cancel}
+		fill: make(chan fillJob, cfg.FillQueueEntries), fillIdle: make(chan struct{}, 1), fillDone: make(chan struct{}), cancel: cancel}
 	c.breaker = breaker{limit: cfg.CircuitFailures, cooldown: time.Duration(cfg.CircuitCooldownMilliseconds) * time.Millisecond}
 	go c.runFill(ctx)
 	t.Cleanup(func() { _ = c.Close() })
@@ -361,6 +361,49 @@ func TestEnqueueBoundedQueue(t *testing.T) {
 	}
 	if byBytes.Stats().FillsDropped != 1 || byBytes.Stats().QueueBytes != 800<<10 {
 		t.Fatal("byte accounting", byBytes.Stats())
+	}
+}
+
+func TestConcurrentFillReservations(t *testing.T) {
+	for _, tc := range []struct{ entries, budget, want int }{{64, 8, 8}, {3, 8, 3}} {
+		record := testRecord(1024)
+		cfg := testConfig()
+		cfg.FillQueueBytes = int64(tc.budget * len(record.Bytes))
+		c := &Cache{config: cfg, now: time.Now, fill: make(chan fillJob, tc.entries)}
+		var producers sync.WaitGroup
+		start := make(chan struct{})
+		for range 64 {
+			producers.Add(1)
+			go func() {
+				defer producers.Done()
+				<-start
+				c.Enqueue("test", record, time.Now().Add(time.Minute))
+			}()
+		}
+		close(start)
+		producers.Wait()
+		s := c.Stats()
+		if s.QueueEntries != tc.want || s.QueueBytes != int64(tc.want*len(record.Bytes)) || s.FillsDropped != uint64(64-tc.want) {
+			t.Fatal("reservation limit or rollback", s)
+		}
+	}
+}
+
+func TestCloseWaitsForReservedFill(t *testing.T) {
+	c := newTestCache(t, testConfig(), &fakeDoer{})
+	// Pause a producer between reserving bytes and its final admission check.
+	c.fillBytes.Add(12)
+	done := make(chan struct{})
+	go func() { _ = c.Close(); close(done) }()
+	waitFor(t, c.closed.Load)
+	c.releaseBytes(12)
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("shutdown missed the returned reservation")
+	}
+	if s := c.Stats(); s.QueueBytes != 0 || s.QueueEntries != 0 {
+		t.Fatal(s)
 	}
 }
 

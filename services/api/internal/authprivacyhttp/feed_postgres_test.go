@@ -30,6 +30,15 @@ func testRealHTTPSFeedViewsPreferencesAndCompatibility(t *testing.T, prepared bo
 		t.Fatal(err)
 	}
 	post := created["postId"].(string)
+	initialURL := s.cPublic.URL + "/api/v1/feed?paging=incremental-v1"
+	headers := map[string]string{"Authorization": "Bearer " + reader, "X-Post-Preview": "thumbnail-v1", "X-Feed-Initial-Extras": "previews-v1"}
+	initial := e2eJSON(t, s.client, "GET", initialURL, nil, headers, 200)
+	postHTTPSFields(t, initial, "items", "nextCursor", "refreshCursor", "insertAfter", "previews")
+	previews := initial["previews"].(map[string]any)
+	items := previews["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["postId"] != post || len(previews["imageManifests"].([]any)) != 0 {
+		t.Fatal("initial interactions must match the visible text post")
+	}
 	feed := postHTTPSJSON(t, s, "GET", "/api/v1/feed", reader, "", nil, 200)
 	item := feed["items"].([]any)[0].(map[string]any)
 	postHTTPSFields(t, item, "postId", "channelId", "title", "body", "author", "publishedAt", "viewCount")
@@ -56,6 +65,10 @@ func testRealHTTPSFeedViewsPreferencesAndCompatibility(t *testing.T, prepared bo
 	if len(prefs["blockedChannelIds"].([]any)) != 1 {
 		t.Fatal("preference lost")
 	}
+	filtered := e2eJSON(t, s.client, "GET", initialURL, nil, headers, 200)
+	if _, extras := filtered["previews"]; extras || len(filtered["items"].([]any)) != 0 {
+		t.Fatal("blocked channel left items or previews in the initial home page")
+	}
 	feed = postHTTPSJSON(t, s, "GET", "/api/v1/feed?channelId="+channel, reader, "", nil, 200)
 	if len(feed["items"].([]any)) != 0 {
 		t.Fatal("blocked selection bypass")
@@ -69,6 +82,7 @@ func testRealHTTPSFeedViewsPreferencesAndCompatibility(t *testing.T, prepared bo
 	if err := s.gate.Freeze(context.Background(), "feed HTTPS regression"); err != nil {
 		t.Fatal(err)
 	}
+	e2eJSON(t, s.client, "GET", initialURL, nil, headers, 503)
 	postHTTPSJSON(t, s, "GET", "/api/v1/feed", reader, "", nil, 503)
 	postHTTPSJSON(t, s, "PUT", "/api/v1/me/feed-preferences", reader, "", posts.FeedPreferences{BlockedChannelIDs: []string{}}, 503)
 }
