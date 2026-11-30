@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/channels"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/posts"
 )
 
@@ -29,7 +30,7 @@ func feedTestChannels(t *testing.T, l *lab) []string {
 		}
 		ids = append(ids, id)
 	}
-	if rows.Err() != nil || len(ids) != 10 {
+	if rows.Err() != nil || len(ids) != channels.CatalogSize {
 		t.Fatal("missing channel catalog")
 	}
 	return ids
