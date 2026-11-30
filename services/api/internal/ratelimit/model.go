@@ -8,7 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -91,39 +91,60 @@ type Metric struct {
 	Nanoseconds                                             uint64
 }
 type Metrics struct {
-	mu      sync.Mutex
-	actions map[string]Metric
+	// The action map is populated before the controller starts serving.
+	actions map[string]*metricCounters
+}
+
+type metricCounters struct {
+	allowed, denied, wouldDeny, errors, fallbacks atomic.Uint64
+	other, nanoseconds                            atomic.Uint64
+}
+
+func newMetrics(rules []Rule) Metrics {
+	actions := make(map[string]*metricCounters, len(rules)+2)
+	actions[metadataLoadAction] = &metricCounters{}
+	actions[metadataRecoverAction] = &metricCounters{}
+	for _, rule := range rules {
+		actions[rule.Action] = &metricCounters{}
+	}
+	return Metrics{actions: actions}
 }
 
 func (m *Metrics) add(action, outcome string, elapsed time.Duration) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.actions == nil {
-		m.actions = make(map[string]Metric)
-	}
 	v := m.actions[action]
-	v.Requests++
-	v.Nanoseconds += uint64(elapsed)
+	if v == nil {
+		return
+	}
+	v.nanoseconds.Add(uint64(elapsed))
 	switch outcome {
 	case "allow":
-		v.Allowed++
+		v.allowed.Add(1)
 	case "deny":
-		v.Denied++
+		v.denied.Add(1)
 	case "would-deny":
-		v.WouldDeny++
+		v.wouldDeny.Add(1)
 	case "error":
-		v.Errors++
+		v.errors.Add(1)
 	case "fallback":
-		v.Fallbacks++
+		v.fallbacks.Add(1)
+	default:
+		v.other.Add(1)
 	}
-	m.actions[action] = v
 }
+
+// Snapshot samples each monitoring counter independently.
 func (m *Metrics) Snapshot() map[string]Metric {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	out := make(map[string]Metric, len(m.actions))
-	for k, v := range m.actions {
-		out[k] = v
+	for action, v := range m.actions {
+		metric := Metric{
+			Allowed: v.allowed.Load(), Denied: v.denied.Load(),
+			WouldDeny: v.wouldDeny.Load(), Errors: v.errors.Load(), Fallbacks: v.fallbacks.Load(),
+			Nanoseconds: v.nanoseconds.Load(),
+		}
+		metric.Requests = metric.Allowed + metric.Denied + metric.WouldDeny + metric.Errors + metric.Fallbacks + v.other.Load()
+		if metric.Requests > 0 {
+			out[action] = metric
+		}
 	}
 	return out
 }

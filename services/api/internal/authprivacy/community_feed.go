@@ -15,21 +15,22 @@ import (
 var feedDayZone = time.FixedZone("Asia/Shanghai", 8*60*60)
 
 func recordPostView(ctx context.Context, tx pgx.Tx, account uuid.UUID, id string, at time.Time) (posts.PostView, error) {
-	_, _, err := readPublicPost(ctx, tx, account, id)
+	var owner uuid.UUID
+	var authorAvailable bool
+	result := posts.PostView{PostID: id}
+	// Preserve projectPublicPostAuthor's integrity check without projecting the author.
+	err := tx.QueryRow(ctx, `SELECT p.owner_account_id,COALESCE(v.view_count,0),
+ (a.state='CLOSED' OR i.deleted_at IS NOT NULL OR (i.nickname IS NOT NULL AND i.avatar IS NOT NULL))`+
+		publicPostFromSQL+` LEFT JOIN c_posts.post_view_totals v ON v.post_id=p.post_id`+publicPostWhereSQL,
+		id, account).Scan(&owner, &result.ViewCount, &authorAvailable)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return posts.PostView{}, postError("POST_NOT_FOUND", 404)
 	}
 	if err != nil {
 		return posts.PostView{}, err
 	}
-	views, err := readPostViewCount(ctx, tx, id)
-	if err != nil {
-		return posts.PostView{}, err
-	}
-	result := posts.PostView{PostID: id, ViewCount: views}
-	var owner uuid.UUID
-	if err = tx.QueryRow(ctx, `SELECT owner_account_id FROM c_posts.posts WHERE post_id=$1`, id).Scan(&owner); err != nil {
-		return result, err
+	if !authorAvailable {
+		return posts.PostView{}, ErrAuthorizationUnavailable
 	}
 	if owner == account {
 		return result, nil
