@@ -50,7 +50,7 @@ func (f *RecommendationHTTPLab) Community() *Community { return f.p.service }
 func (f *RecommendationHTTPLab) UsePreparedFeed()      { f.p.service.posts.preparedFeedReads = true }
 
 // PublishAllChannels creates one published post in every catalog channel so
-// the public recommendation path can prove the mainline ten-channel scope.
+// the public recommendation path can prove the complete channel scope.
 func (f *RecommendationHTTPLab) PublishAllChannels(t *testing.T) []string {
 	t.Helper()
 	ctx := context.Background()
