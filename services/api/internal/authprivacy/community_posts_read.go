@@ -261,6 +261,17 @@ func readPostComposerContext(ctx context.Context, tx pgx.Tx, account uuid.UUID) 
 // 投影只读取当前公开状态。没有账号ID、身份ID或本人权能进入公共DTO。
 const publicPostImageCount = `COALESCE(jsonb_array_length(NULLIF(to_jsonb(p)->'edited_image_ids','null'::jsonb)),(to_jsonb(x)->>'image_count')::int,0)`
 
+// Detail and view registration use the same visibility and publication facts.
+const publicPostFromSQL = ` FROM c_posts.posts p
+ JOIN c_posts.publication_tasks t ON t.post_id=p.post_id
+ JOIN c_posts.attempt_contents x ON x.task_id=t.task_id AND x.version=p.published_attempt_version
+ JOIN public.community_identities i ON i.identity_id=t.identity_id
+ JOIN c_auth.accounts a ON a.account_id=p.owner_account_id
+ JOIN c_posts.identity_public_labels l ON l.identity_id=i.identity_id`
+
+const publicPostWhereSQL = ` WHERE p.post_id=$1 AND p.visibility='PUBLISHED' AND NOT COALESCE((to_jsonb(p)->>'moderation_hidden')::boolean,false) AND x.erased_at IS NULL
+ AND NOT c_posts.accounts_blocked($2, p.owner_account_id)`
+
 func readPublicPost(ctx context.Context, tx pgx.Tx, viewer uuid.UUID, id string) (posts.PublicPost, int64, error) {
 	var r posts.PublicPost
 	var ordinal int64
@@ -268,11 +279,8 @@ func readPublicPost(ctx context.Context, tx pgx.Tx, viewer uuid.UUID, id string)
 	var deleted *time.Time
 	var nickname, avatar *string
 	var short string
-	err := tx.QueryRow(ctx, `SELECT p.post_id,p.channel_id,COALESCE(to_jsonb(p)->>'edited_title',x.title),COALESCE(to_jsonb(p)->>'edited_body',x.body),p.published_at,p.publication_ordinal,a.state,i.deleted_at,i.nickname,i.avatar,l.short_code,`+publicPostImageCount+`,(to_jsonb(p)->>'edited_at')::timestamptz,to_jsonb(p)->>'edited_image_ids' IS NOT NULL,COALESCE(to_jsonb(p)->'tags','[]'::jsonb)
- FROM c_posts.posts p JOIN c_posts.publication_tasks t ON t.post_id=p.post_id JOIN c_posts.attempt_contents x ON x.task_id=t.task_id AND x.version=p.published_attempt_version
- JOIN public.community_identities i ON i.identity_id=t.identity_id JOIN c_auth.accounts a ON a.account_id=p.owner_account_id JOIN c_posts.identity_public_labels l ON l.identity_id=i.identity_id
- WHERE p.post_id=$1 AND p.visibility='PUBLISHED' AND NOT COALESCE((to_jsonb(p)->>'moderation_hidden')::boolean,false) AND x.erased_at IS NULL
- AND NOT c_posts.accounts_blocked($2, p.owner_account_id)`, id, viewer).Scan(&r.PostID, &r.ChannelID, &r.Title, &r.Body, &r.PublishedAt, &ordinal, &accountState, &deleted, &nickname, &avatar, &short, &r.ImageCount, &r.EditedAt, &r.ImagesEdited, &r.Tags)
+	err := tx.QueryRow(ctx, `SELECT p.post_id,p.channel_id,COALESCE(to_jsonb(p)->>'edited_title',x.title),COALESCE(to_jsonb(p)->>'edited_body',x.body),p.published_at,p.publication_ordinal,a.state,i.deleted_at,i.nickname,i.avatar,l.short_code,`+publicPostImageCount+`,(to_jsonb(p)->>'edited_at')::timestamptz,to_jsonb(p)->>'edited_image_ids' IS NOT NULL,COALESCE(to_jsonb(p)->'tags','[]'::jsonb)`+
+		publicPostFromSQL+publicPostWhereSQL, id, viewer).Scan(&r.PostID, &r.ChannelID, &r.Title, &r.Body, &r.PublishedAt, &ordinal, &accountState, &deleted, &nickname, &avatar, &short, &r.ImageCount, &r.EditedAt, &r.ImagesEdited, &r.Tags)
 	if err != nil {
 		return r, 0, err
 	}
