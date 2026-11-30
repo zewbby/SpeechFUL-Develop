@@ -59,6 +59,76 @@ func commentTextPost(t *testing.T, l *lab, b [32]byte, i uuid.UUID) string {
 	return r.PostID
 }
 
+func TestCommentPublicationWaitsBeforeGatePostgres(t *testing.T) {
+	l := commentTextLab(t)
+	owner := sessionTestAccount(t, l, "comment_notice_owner")
+	author := sessionTestAccount(t, l, "comment_notice_author")
+	if owner.AccountID.String() > author.AccountID.String() {
+		owner, author = author, owner
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ownerID := identityChange(t, l.c, owner.SessionToken, "CREATE", uuid.Nil, "帖子作者").IdentityID
+	authorID := identityChange(t, l.c, author.SessionToken, "CREATE", uuid.Nil, "评论作者").IdentityID
+	post := commentTextPost(t, l, owner.SessionToken, ownerID)
+	root := comments.Intent{Operation: comments.Create, TaskID: uuid.NewString(), PostID: post, IdentityID: authorID.String(), Body: "评论"}
+	commentTextSend(t, l, author.SessionToken, postTestKey(t), root)
+	// A root notifies the post owner. A reply from the post owner notifies
+	// the target comment author, even on the owner's own post.
+	publishWhileRecipientBusy := func(task string, writer, recipient uuid.UUID, freeze bool) {
+		t.Helper()
+		hold, err := l.cp.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer hold.Rollback(context.Background())
+		if _, err = hold.Exec(ctx, `SELECT 1 FROM c_auth.accounts WHERE account_id=$1 FOR UPDATE`, recipient); err != nil {
+			t.Fatal(err)
+		}
+		result := make(chan error, 1)
+		go func() { result <- l.c.publishComment(ctx, writer, uuid.MustParse(task)) }()
+		waitLock(t, l.cp, "transactionid", 1)
+		if recipient.String() < writer.String() {
+			if _, err = hold.Exec(ctx, `SELECT 1 FROM c_auth.accounts WHERE account_id=$1 FOR UPDATE NOWAIT`, writer); err != nil {
+				t.Fatal("publication locked the larger account before the recipient", err)
+			}
+		}
+		if freeze {
+			err = l.gate.Freeze(ctx, "comment publication fence")
+		} else {
+			_, err = l.gate.Snapshot(ctx)
+		}
+		if err != nil {
+			t.Fatal("recipient wait occupied the Gate", err)
+		}
+		if err = hold.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		err = <-result
+		if freeze && !errors.Is(err, ErrAuthorizationUnavailable) || !freeze && err != nil {
+			t.Fatal("publication after recipient lock release", err)
+		}
+	}
+	publishWhileRecipientBusy(root.TaskID, author.AccountID, owner.AccountID, false)
+	rootID := *commentTextOwn(t, l, author.SessionToken, root.TaskID).PublishedCommentID
+	if count(t, l.cp, `SELECT count(*) FROM c_inbox.records WHERE account_id=$1 AND comment_id=$2`, owner.AccountID, rootID) != 1 {
+		t.Fatal("published root must notify its recipient exactly once")
+	}
+	third := sessionTestAccount(t, l, "comment_nested_target")
+	thirdID := identityChange(t, l.c, third.SessionToken, "CREATE", uuid.Nil, "被回复者").IdentityID
+	child := comments.Intent{Operation: comments.Create, TaskID: uuid.NewString(), PostID: post, IdentityID: thirdID.String(), RootCommentID: rootID, TargetCommentID: rootID, Body: "楼内评论"}
+	commentTextSend(t, l, third.SessionToken, postTestKey(t), child)
+	commentTextPublish(t, l)
+	childID := *commentTextOwn(t, l, third.SessionToken, child.TaskID).PublishedCommentID
+	reply := comments.Intent{Operation: comments.Create, TaskID: uuid.NewString(), PostID: post, IdentityID: ownerID.String(), RootCommentID: rootID, TargetCommentID: childID, Body: "回复楼内评论"}
+	commentTextSend(t, l, owner.SessionToken, postTestKey(t), reply)
+	publishWhileRecipientBusy(reply.TaskID, owner.AccountID, third.AccountID, true)
+	if count(t, l.cp, `SELECT count(*) FROM c_comments.attempts WHERE task_id=$1 AND state='ACCEPTED'`, reply.TaskID) != 1 ||
+		count(t, l.cp, `SELECT count(*) FROM c_inbox.records WHERE account_id=$1 AND kind='COMMENT'`, third.AccountID) != 0 {
+		t.Fatal("freeze must leave the reply pending without a notification")
+	}
+}
+
 func TestCommentTextTransactionsPostgres(t *testing.T) {
 	l := commentTextLab(t)
 	ctx := context.Background()

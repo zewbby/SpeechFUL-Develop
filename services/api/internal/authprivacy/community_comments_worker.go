@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/comments"
 )
 
@@ -47,6 +48,43 @@ func (c *Community) PublishAcceptedComments(ctx context.Context, limit int) (int
 	}
 	return n, nil
 }
+
+// The inbox trigger references either the post identity or the targeted reply
+// identity. Their account bindings are immutable. Acquire both account locks in
+// the same UUID order as moderation before the Gate; the trigger still checks
+// notification eligibility in the final publication transaction.
+func lockCommentPublicationAccounts(ctx context.Context, tx pgx.Tx, account, task uuid.UUID) (string, error) {
+	var recipient uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT i.account_id FROM c_comments.tasks t
+ LEFT JOIN c_posts.publication_tasks p ON t.target_comment_id IS NULL AND p.post_id=t.post_id
+ LEFT JOIN c_comments.tasks target ON target.comment_id=t.target_comment_id
+ JOIN public.community_identities i ON i.identity_id=COALESCE(target.identity_id,p.identity_id)
+ WHERE t.task_id=$1 AND t.owner_account_id=$2`, task, account).Scan(&recipient)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	ids := []uuid.UUID{account}
+	if recipient != uuid.Nil && recipient != account {
+		ids = append(ids, recipient)
+		if recipient.String() < account.String() {
+			ids[0], ids[1] = recipient, account
+		}
+	}
+	var state string
+	for _, id := range ids {
+		if id == account {
+			// Protect author state while allowing a foreign key to reference it.
+			err = tx.QueryRow(ctx, `SELECT state FROM c_auth.accounts WHERE account_id=$1 FOR NO KEY UPDATE`, account).Scan(&state)
+		} else {
+			_, err = lockAuthorAccountRow(ctx, tx, id)
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	return state, nil
+}
+
 func (c *Community) publishComment(ctx context.Context, account, task uuid.UUID) error {
 	decision, e := c.gate.Snapshot(ctx)
 	if e != nil {
@@ -57,8 +95,8 @@ func (c *Community) publishComment(ctx context.Context, account, task uuid.UUID)
 		return ErrAuthorizationUnavailable
 	}
 	defer c.gate.Abort(ctx, tx)
-	var state string
-	if e = tx.QueryRow(ctx, `SELECT state FROM c_auth.accounts WHERE account_id=$1 FOR UPDATE`, account).Scan(&state); e != nil {
+	state, e := lockCommentPublicationAccounts(ctx, tx, account, task)
+	if e != nil {
 		return e
 	}
 	ban, e := lockRestriction(ctx, tx, account)
