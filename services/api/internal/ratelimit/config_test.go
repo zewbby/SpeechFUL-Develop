@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -106,6 +107,38 @@ func TestMetricsAreOperationallyReadableAndBoundedWithoutSubjects(t *testing.T) 
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("metric worker did not stop")
+	}
+}
+
+func TestMetricsCountConcurrentUpdatesAndBoundActions(t *testing.T) {
+	metrics := newMetrics([]Rule{{Action: "entry.query"}, {Action: "entry.mutation"}})
+	const iterations = 500
+	var workers sync.WaitGroup
+	for _, outcome := range []string{"allow", "deny", "would-deny", "error", "fallback"} {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for i := 0; i < iterations; i++ {
+				metrics.add("entry.query", outcome, time.Nanosecond)
+				_ = metrics.Snapshot()
+			}
+		}()
+	}
+	metrics.add(metadataLoadAction, "allow", time.Nanosecond)
+	metrics.add(metadataRecoverAction, "error", 2*time.Nanosecond)
+	metrics.add("unconfigured", "allow", time.Nanosecond)
+	workers.Wait()
+	metrics.add("entry.query", "other", time.Nanosecond)
+
+	snapshot := metrics.Snapshot()
+	want := Metric{
+		Requests: 5*iterations + 1, Allowed: iterations, Denied: iterations,
+		WouldDeny: iterations, Errors: iterations, Fallbacks: iterations, Nanoseconds: 5*iterations + 1,
+	}
+	if len(snapshot) != 3 || snapshot["entry.query"] != want ||
+		snapshot[metadataLoadAction] != (Metric{Requests: 1, Allowed: 1, Nanoseconds: 1}) ||
+		snapshot[metadataRecoverAction] != (Metric{Requests: 1, Errors: 1, Nanoseconds: 2}) {
+		t.Fatalf("unexpected counters: %#v", snapshot)
 	}
 }
 

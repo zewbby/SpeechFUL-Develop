@@ -116,7 +116,10 @@ func New(config Config, password string, store NamespaceStore, subjectKey ...[32
 	}
 	deadline := time.Duration(config.DeadlineMilliseconds) * time.Millisecond
 	client := redis.NewClient(&redis.Options{Addr: config.Address, Username: config.Username, Password: password, PoolSize: config.PoolSize, MinIdleConns: 0, MaxRetries: -1, DialTimeout: deadline, ReadTimeout: deadline, WriteTimeout: deadline, PoolTimeout: deadline, ContextTimeoutEnabled: true})
-	c := &Controller{config: config, client: client, store: store, rules: map[string]Rule{}, retention: time.Duration(config.DedupSeconds) * time.Second}
+	c := &Controller{
+		config: config, client: client, store: store, rules: map[string]Rule{},
+		retention: time.Duration(config.DedupSeconds) * time.Second, Metrics: newMetrics(config.Rules),
+	}
 	c.recoveryWindow = time.Millisecond
 	for _, r := range config.Rules {
 		c.rules[r.Action] = r
@@ -633,7 +636,7 @@ func (c *Controller) loadNamespace(ctx context.Context) (Namespace, error) {
 	if err != nil {
 		outcome = "error"
 	}
-	c.Metrics.add("metadata.load", outcome, time.Since(started))
+	c.Metrics.add(metadataLoadAction, outcome, time.Since(started))
 	return n, err
 }
 func (c *Controller) recoverNamespace(ctx context.Context, g int64, id string, window time.Duration) (Namespace, error) {
@@ -643,6 +646,6 @@ func (c *Controller) recoverNamespace(ctx context.Context, g int64, id string, w
 	if err != nil {
 		outcome = "error"
 	}
-	c.Metrics.add("metadata.recover", outcome, time.Since(started))
+	c.Metrics.add(metadataRecoverAction, outcome, time.Since(started))
 	return n, err
 }
