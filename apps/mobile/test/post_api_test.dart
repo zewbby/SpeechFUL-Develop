@@ -598,6 +598,14 @@ void main() {
       endpoint.respond = (r) =>
           _json(r, 200, page(next: 'opaque_cursor', refresh: 'refresh_cursor'));
       final first = await api.timelineWindow(sessionToken: _token);
+      expect(first.value.previews, isNull);
+      expect(endpoint.requests.last.headers['x-feed-initial-extras'], [
+        'previews-v1',
+      ]);
+      expect(
+        endpoint.requests.last.headers['x-feed-continuation-extras'],
+        isNull,
+      );
       expect(endpoint.requests.last.uri.queryParameters, {
         'paging': 'incremental-v1',
         'limit': '10',
@@ -616,6 +624,15 @@ void main() {
         'limit': '5',
         'cursor': 'opaque_cursor',
       });
+      endpoint.respond = (r) => _json(r, 200, {
+        ...page(refresh: 'head'),
+        'previews': {
+          'items': [interaction()],
+          'imageManifests': [],
+        },
+      });
+      final initial = await api.timelineWindow(sessionToken: _token);
+      expect(initial.value.previews!.items.single.likedByMe, isTrue);
       endpoint.respond = (r) => _json(r, 200, {
         ...page(),
         'previews': {
@@ -638,6 +655,7 @@ void main() {
         'limit': '5',
         'refreshCursor': 'refresh_cursor',
       });
+      expect(endpoint.requests.last.headers['x-feed-initial-extras'], isNull);
       endpoint.respond = (r) =>
           _json(r, 200, {...page(refresh: 'next_refresh'), 'accountId': _id});
       await expectLater(

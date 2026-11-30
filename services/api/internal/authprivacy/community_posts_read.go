@@ -131,7 +131,11 @@ func (c *Community) ReadPosts(ctx context.Context, bearer [32]byte, query PostQu
 		return PostResponse{}, posts.ErrInvalidIntent
 	}
 	if c.PostsEnabled() && c.posts.preparedFeedReads && c.nativePreparedReads() && (query.Kind == PostFeed || query.Kind == PostChannelFeed) {
-		return c.readPreparedFeed(ctx, bearer, query)
+		response, err := c.readPreparedFeed(ctx, bearer, query)
+		if err == nil {
+			capFeedPreviewExpiry(&response)
+		}
+		return response, err
 	}
 	var capability *rw.Capability
 	response, err := c.withPostSession(ctx, bearer, func(tx pgx.Tx, account uuid.UUID, final AuthorizationDecision, mute restriction) (any, error) {
@@ -207,6 +211,9 @@ func (c *Community) ReadPosts(ctx context.Context, bearer [32]byte, query PostQu
 			value, e := c.listPublicPosts(ctx, tx, account, query, final.TrustedAt)
 			if e == nil && query.Kind == PostFeed {
 				capability, e = c.recommendationFeedCapability(ctx, tx, account, bearer, final, query.ID)
+				if page, ok := value.(posts.IncrementalFeedPage); e == nil && ok && query.initialHomePreviews() {
+					return c.feedWindowPreviews(ctx, tx, account, final.TrustedAt, page, feedWindowPostIDs(page))
+				}
 			}
 			return value, e
 		}
@@ -214,6 +221,7 @@ func (c *Community) ReadPosts(ctx context.Context, bearer [32]byte, query PostQu
 	})
 	if err == nil {
 		response.Recommendation = capability
+		capFeedPreviewExpiry(&response)
 	}
 	return response, err
 }

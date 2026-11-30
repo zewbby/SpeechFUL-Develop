@@ -33,12 +33,42 @@ func FeedPreviewImagePosts(items []posts.FeedPost) []string {
 	return ids
 }
 
-func (c *Community) continuationPreviews(ctx context.Context, tx pgx.Tx, account uuid.UUID, at time.Time, page posts.IncrementalFeedPage, ids []string) (any, error) {
+func feedWindowPostIDs(page posts.IncrementalFeedPage) []string {
+	ids := make([]string, len(page.Items))
+	for i, item := range page.Items {
+		ids[i] = item.PostID
+	}
+	return ids
+}
+
+func (q PostQuery) initialHomePreviews() bool {
+	return q.WindowPreviews && q.Kind == PostFeed && q.Incremental && q.ID == "" && q.Cursor == "" && q.RefreshCursor == ""
+}
+
+func capFeedPreviewExpiry(response *PostResponse) {
+	window, ok := response.Value.(FeedWindowPreviews)
+	if !ok {
+		return
+	}
+	for i := range window.Previews.ImageManifests {
+		group := &window.Previews.ImageManifests[i]
+		until, _ := time.Parse(time.RFC3339Nano, group.AccessValidUntil)
+		if until.After(response.ExpiresAt) {
+			group.AccessValidUntil = response.ExpiresAt.UTC().Format(time.RFC3339Nano)
+		}
+	}
+}
+
+func (c *Community) feedWindowPreviews(ctx context.Context, tx pgx.Tx, account uuid.UUID, at time.Time, page posts.IncrementalFeedPage, ids []string) (any, error) {
+	mediaIDs := FeedPreviewImagePosts(page.Items)
+	if len(ids) == 0 || len(mediaIDs) > 0 && !c.PostImageThumbnailsEnabled() {
+		return page, nil
+	}
 	child, err := tx.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	extras, err := readContinuationPreviews(ctx, child, account, at, ids, FeedPreviewImagePosts(page.Items))
+	extras, err := readContinuationPreviews(ctx, child, account, at, ids, mediaIDs)
 	if err != nil {
 		if rollbackErr := child.Rollback(ctx); rollbackErr != nil {
 			return nil, rollbackErr

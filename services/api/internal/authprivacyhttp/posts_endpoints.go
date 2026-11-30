@@ -388,6 +388,14 @@ func (b *boundary) communityPostsPublic(w http.ResponseWriter, r *http.Request, 
 			query.ImageSizes = route.preview
 			route.id = query.ID
 		}
+		if hasHeader(r.Header, "X-Feed-Initial-Extras") {
+			extras, e := singleHeader(r.Header, "X-Feed-Initial-Extras")
+			if e != nil || extras != "previews-v1" || route.kind != authprivacy.PostFeed || !route.preview || route.windowDirection != "initial" || query.ID != "" {
+				b.postBad(w, errMalformed)
+				return
+			}
+			query.WindowPreviews, route.windowPreviews = true, true
+		}
 		if hasHeader(r.Header, "X-Feed-Continuation-Extras") {
 			extras, e := singleHeader(r.Header, "X-Feed-Continuation-Extras")
 			if e != nil || extras != "previews-v1" || route.kind != authprivacy.PostFeed || !route.preview || route.windowDirection != "older" {

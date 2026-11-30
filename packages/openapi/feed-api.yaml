@@ -266,6 +266,10 @@ paths:
         Account-hidden posts are excluded before LIMIT. Reading/exposing the
         feed never increments views.
       parameters:
+        - name: X-Feed-Initial-Extras
+          in: header
+          schema: {type: string, enum: [previews-v1]}
+          description: Request optional previews on the initial cross-channel incremental-v1 home page with thumbnail-v1. Omit on refresh and channel-specific reads. If the server returns a plain page, fetch interactions and manifests separately.
         - name: X-Feed-Continuation-Extras
           in: header
           schema: {type: string, enum: [previews-v1]}
@@ -830,7 +834,7 @@ components:
           items: {$ref: '#/components/schemas/FeedPost'}
         previews:
           type: object
-          description: Negotiated on nonempty continuations. The server may omit the field when optional metadata is unavailable. Fetching the bytes requires a fresh authorization for each selected thumbnail.
+          description: Negotiated on a nonempty initial home page or continuation. The server may omit the field when optional metadata is unavailable. Fetching the bytes requires a fresh authorization for each selected thumbnail.
           additionalProperties: false
           required: [items, imageManifests]
           properties:
