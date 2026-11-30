@@ -10,6 +10,8 @@ extension _FeedHttp on HttpPostApi {
     if (cursor != null && refreshCursor != null) {
       throw const FormatException('Conflicting feed directions');
     }
+    final initialHome =
+        channelId == null && cursor == null && refreshCursor == null;
     final limit = cursor == null && refreshCursor == null ? 10 : 5;
     return _send(
       sessionToken,
@@ -17,6 +19,7 @@ extension _FeedHttp on HttpPostApi {
       '/api/v1/feed',
       headers: {
         'X-Post-Preview': 'thumbnail-v1',
+        if (initialHome) 'X-Feed-Initial-Extras': 'previews-v1',
         if (cursor != null) 'X-Feed-Continuation-Extras': 'previews-v1',
       },
       query: {
@@ -28,7 +31,10 @@ extension _FeedHttp on HttpPostApi {
       },
       maxResponseBytes: 24 * 1024 * 1024,
       decode: (raw) {
-        final page = FeedWindow.fromJson(raw, allowPreviews: cursor != null);
+        final page = FeedWindow.fromJson(
+          raw,
+          allowPreviews: initialHome || cursor != null,
+        );
         if (page.items.length > limit ||
             channelId != null &&
                 page.items.any((p) => p.channelId != channelId) ||

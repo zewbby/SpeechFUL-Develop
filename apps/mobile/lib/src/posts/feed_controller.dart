@@ -293,6 +293,7 @@ class FeedController extends ChangeNotifier {
       }
       timelineRead = true;
       FeedWindow? window;
+      FeedPreviewReadSession? previewSession;
       final PostsPage<FeedPost> page;
       if (_api case final IncrementalFeedApi incremental) {
         Future<PostResponse<FeedWindow>> send(String token) =>
@@ -302,9 +303,13 @@ class FeedController extends ChangeNotifier {
               cursor: cursor,
               refreshCursor: refreshing ? _timelineRefreshCursor : null,
             );
-        final received = more && a is FeedPreviewReadSession
-            ? await a.requestWindow(send)
-            : await a.request(send);
+        if ((more || (!refreshing && channelId == null)) &&
+            a is FeedPreviewReadSession) {
+          previewSession = a;
+        }
+        final received = previewSession == null
+            ? await a.request(send)
+            : await previewSession.requestWindow(send);
         window = received;
         page = PostsPage(
           items: received.items,
@@ -366,10 +371,8 @@ class FeedController extends ChangeNotifier {
       _timelineLoaded = true;
       if (!more && !refreshing) _timelineGeneration++;
       final inline =
-          more &&
           window != null &&
-          a is FeedPreviewReadSession &&
-          a.applyWindowPreviews(window);
+          (previewSession?.applyWindowPreviews(window) ?? false);
       _notify();
       final found =
           inline ||

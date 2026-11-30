@@ -20,6 +20,29 @@ func TestFeedContinuationPreviewsPostgres(t *testing.T) {
 	}
 	identity := identityChange(t, f.l.c, f.owner.SessionToken, "CREATE", uuid.Nil, "续页作者").IdentityID
 	textPost := preparedFeedPublish(t, f.l, f.owner.SessionToken, identity, "续页文字")
+	initialQuery := PostQuery{Kind: PostFeed, Incremental: true, WindowPreviews: true, ImageSizes: true}
+	initialCtx, trace := readtiming.Start(ctx)
+	response, err := f.l.c.ReadPosts(initialCtx, f.viewer.SessionToken, initialQuery)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial := response.Value.(FeedWindowPreviews)
+	if initial.RefreshCursor == nil || initial.InsertAfter != nil || len(initial.Items) != 2 ||
+		len(initial.Previews.Items) != 2 || initial.Previews.Items[0].PostID != textPost ||
+		initial.Previews.Items[1].PostID != f.post || len(initial.Previews.ImageManifests) != 1 ||
+		initial.Previews.ImageManifests[0].PostID != f.post || trace.Snapshot().Stages["feed.sql_commit"].Calls != 1 {
+		t.Fatal("initial home previews must cover the authorized page in one commit", initial)
+	}
+	// A server without thumbnail support can still serve the plain image page.
+	withoutMedia := *f.l.c
+	withoutMedia.postImages = nil
+	bare, err := withoutMedia.ReadPosts(ctx, f.viewer.SessionToken, initialQuery)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page, ok := bare.Value.(posts.IncrementalFeedPage); !ok || len(page.Items) != 2 {
+		t.Fatal("expected ordinary image-page fallback")
+	}
 	for range 10 {
 		preparedFeedPublish(t, f.l, f.owner.SessionToken, identity, "首屏文字")
 	}
@@ -60,7 +83,7 @@ func TestFeedContinuationPreviewsPostgres(t *testing.T) {
 	// plain page instead of failing or fabricating previews.
 	plain := *f.l.c
 	plain.postImages = nil
-	response, err := plain.ReadPosts(ctx, f.viewer.SessionToken, query)
+	response, err = plain.ReadPosts(ctx, f.viewer.SessionToken, query)
 	if err != nil {
 		t.Fatal(err)
 	}

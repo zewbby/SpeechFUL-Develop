@@ -3,7 +3,6 @@ package authprivacy
 import (
 	"bytes"
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -180,10 +179,7 @@ func (c *Community) readPreparedFeed(ctx context.Context, bearer [32]byte, q Pos
 						}
 						page.RefreshCursor = &token
 					}
-					ids := make([]string, len(page.Items))
-					for i := range page.Items {
-						ids[i] = page.Items[i].PostID
-					}
+					ids := feedWindowPostIDs(page)
 					views := finalViews
 					if !batchViews {
 						var e error
@@ -195,8 +191,8 @@ func (c *Community) readPreparedFeed(ctx context.Context, bearer [32]byte, q Pos
 					for i := range page.Items {
 						page.Items[i].ViewCount = views[page.Items[i].PostID]
 					}
-					if q.WindowPreviews && q.Cursor != "" && len(ids) > 0 && c.PostImageThumbnailsEnabled() {
-						return c.continuationPreviews(ctx, tx, a, d.TrustedAt, page, ids)
+					if q.initialHomePreviews() || q.WindowPreviews && q.Cursor != "" && c.PostImageThumbnailsEnabled() {
+						return c.feedWindowPreviews(ctx, tx, a, d.TrustedAt, page, ids)
 					}
 					return page, nil
 				case posts.CrossChannelFeedPage:
@@ -229,16 +225,6 @@ func (c *Community) readPreparedFeed(ctx context.Context, bearer [32]byte, q Pos
 	})
 	if err == nil {
 		response.Recommendation = capability
-	}
-	if window, ok := response.Value.(FeedWindowPreviews); err == nil && ok {
-		for i := range window.Previews.ImageManifests {
-			group := &window.Previews.ImageManifests[i]
-			until, _ := time.Parse(time.RFC3339Nano, group.AccessValidUntil)
-			if until.After(response.ExpiresAt) {
-				group.AccessValidUntil = response.ExpiresAt.UTC().Format(time.RFC3339Nano)
-			}
-		}
-		response.Value = window
 	}
 	return response, err
 }

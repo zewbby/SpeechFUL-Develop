@@ -418,6 +418,7 @@ func (b *boundary) preflight(w http.ResponseWriter, r *http.Request) {
 	} else {
 		allowed["authorization"] = true
 		if method == http.MethodGet && r.URL.Path == "/api/v1/feed" {
+			allowed["x-feed-initial-extras"] = true
 			allowed["x-feed-continuation-extras"] = true
 		}
 		if method == http.MethodGet && (r.URL.Path == "/api/v1/feed" || isPostImagePath(r.URL.Path)) {

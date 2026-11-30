@@ -6,6 +6,11 @@ import (
 	"time"
 )
 
+const (
+	metadataLoadAction    = "metadata.load"
+	metadataRecoverAction = "metadata.recover"
+)
+
 // LogMetrics has a fixed configuration-bounded series count and no subject,
 // request, credential, content, email, or network labels. It uses the runtime's
 // private structured logger; no public metrics endpoint is created.
@@ -29,7 +34,7 @@ func (c *Controller) WriteMetrics(logger *slog.Logger) {
 		return
 	}
 	snapshot := c.Metrics.Snapshot()
-	for _, phase := range []string{"metadata.load", "metadata.recover"} {
+	for _, phase := range []string{metadataLoadAction, metadataRecoverAction} {
 		metric := snapshot[phase]
 		logger.Info("shared_rate_limit_metadata", "phase", phase, "requests", metric.Requests, "errors", metric.Errors, "duration_ns_total", metric.Nanoseconds)
 	}

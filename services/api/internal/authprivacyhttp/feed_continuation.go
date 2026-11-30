@@ -7,7 +7,7 @@ import (
 )
 
 func strictContinuationPreviews(window authprivacy.FeedWindowPreviews, response authprivacy.PostResponse, route postRoute) (any, error) {
-	if !route.windowPreviews || route.windowDirection != "older" {
+	if !route.windowPreviews {
 		return nil, errMalformed
 	}
 	base, err := strictPostValue(window.IncrementalFeedPage, route)

@@ -45,6 +45,31 @@ func TestFeedHTTPIncrementalInputsAndResponses(t *testing.T) {
 	}
 }
 
+func TestFeedInitialPreviewNegotiation(t *testing.T) {
+	backend, handler := newPostHTTP(t, httpTestLimits())
+	token := "YQ"
+	backend.value = posts.IncrementalFeedPage{Items: []posts.FeedPost{}, RefreshCursor: &token}
+	const home = "/api/v1/feed?paging=incremental-v1"
+	for _, tc := range []struct {
+		path, value string
+		status      int
+	}{
+		{home, "previews-v1", 200},
+		{home + "&channelId=00000000-0000-4000-8000-000000000001", "previews-v1", 400},
+		{home + "&cursor=YQ", "previews-v1", 400},
+		{home + "&refreshCursor=YQ", "previews-v1", 400},
+		{"/api/v1/feed", "previews-v1", 400}, {home, "unknown", 400},
+	} {
+		h := postHTTPHeaders(false)
+		h.Set("X-Post-Preview", "thumbnail-v1")
+		h.Set("X-Feed-Initial-Extras", tc.value)
+		w := postHTTPRequest(handler, http.MethodGet, tc.path, "", h)
+		if w.Code != tc.status || w.Code == 200 && !backend.query.WindowPreviews {
+			t.Fatal(tc.path, w.Code, w.Body.String())
+		}
+	}
+}
+
 func TestFeedContinuationPreviewNegotiation(t *testing.T) {
 	backend, handler := newPostHTTP(t, httpTestLimits())
 	backend.value = posts.IncrementalFeedPage{Items: []posts.FeedPost{}}

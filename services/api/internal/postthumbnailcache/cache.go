@@ -60,8 +60,8 @@ type Cache struct {
 	fillsQueued, fillsSet, fillsExisting, fillsDropped             atomic.Uint64
 	fillsExpired, fillsFailed, deletes, deleteErrors               atomic.Uint64
 
-	fillMu    sync.Mutex
-	fillBytes int64
+	fillBytes atomic.Int64  // Includes reserved, queued and in-flight payloads.
+	fillIdle  chan struct{} // Wakes the shutdown drain when the last reservation is returned.
 	fill      chan fillJob
 	fillDone  chan struct{}
 	cancel    context.CancelFunc
@@ -105,7 +105,7 @@ func New(config Config, password string) (*Cache, error) {
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &Cache{config: config, client: client, now: time.Now,
-		fill: make(chan fillJob, config.FillQueueEntries), fillDone: make(chan struct{}), cancel: cancel}
+		fill: make(chan fillJob, config.FillQueueEntries), fillIdle: make(chan struct{}, 1), fillDone: make(chan struct{}), cancel: cancel}
 	c.breaker = breaker{limit: config.CircuitFailures, cooldown: time.Duration(config.CircuitCooldownMilliseconds) * time.Millisecond}
 	go c.runFill(ctx)
 	return c, nil
@@ -206,14 +206,22 @@ func (c *Cache) Enqueue(key string, record postmedia.ThumbnailRecord, deadline t
 		return false
 	}
 	n := int64(len(record.Bytes))
-	c.fillMu.Lock()
-	if len(c.fill) >= cap(c.fill) || c.fillBytes+n > c.config.FillQueueBytes {
-		c.fillMu.Unlock()
+	for {
+		used := c.fillBytes.Load()
+		if n > c.config.FillQueueBytes-used || len(c.fill) == cap(c.fill) {
+			c.dropped()
+			return false
+		}
+		if c.fillBytes.CompareAndSwap(used, used+n) {
+			break
+		}
+	}
+	// A reservation made after the worker finished draining cannot publish.
+	if c.closed.Load() {
+		c.releaseBytes(n)
 		c.dropped()
 		return false
 	}
-	c.fillBytes += n
-	c.fillMu.Unlock()
 	job := fillJob{key: key, value: record.Bytes, deadline: deadline}
 	select {
 	case c.fill <- job:
@@ -298,9 +306,7 @@ func (c *Cache) Stats() Stats {
 	if c == nil {
 		return Stats{}
 	}
-	c.fillMu.Lock()
-	entries, bytes := len(c.fill), c.fillBytes
-	c.fillMu.Unlock()
+	entries, bytes := len(c.fill), c.fillBytes.Load()
 	return Stats{
 		Gets: c.gets.Load(), Hits: c.hits.Load(), Misses: c.misses.Load(),
 		Timeouts: c.timeouts.Load(), Errors: c.errorsCount.Load(), BadValues: c.badValues.Load(),
@@ -373,13 +379,16 @@ func (c *Cache) runFill(ctx context.Context) {
 
 func (c *Cache) drainFill() {
 	deadline := time.Now().Add(500 * time.Millisecond)
-	for time.Now().Before(deadline) {
+	for c.fillBytes.Load() != 0 {
 		select {
 		case job := <-c.fill:
-			c.setFill(job)
+			if time.Now().Before(deadline) {
+				c.setFill(job)
+			} else {
+				c.dropped()
+			}
 			c.releaseBytes(int64(len(job.value)))
-		default:
-			return
+		case <-c.fillIdle:
 		}
 	}
 }
@@ -413,12 +422,12 @@ func (c *Cache) setFill(job fillJob) {
 }
 
 func (c *Cache) releaseBytes(n int64) {
-	c.fillMu.Lock()
-	c.fillBytes -= n
-	if c.fillBytes < 0 {
-		c.fillBytes = 0
+	if c.fillBytes.Add(-n) == 0 && c.closed.Load() {
+		select {
+		case c.fillIdle <- struct{}{}:
+		default:
+		}
 	}
-	c.fillMu.Unlock()
 }
 
 func cmdBytes(cmd *redis.Cmd) ([]byte, error) {

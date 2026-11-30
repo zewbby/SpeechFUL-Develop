@@ -132,8 +132,13 @@ func TestAuthorBlockPostgres(t *testing.T) {
 	} {
 		_, err = l.c.ReadPosts(ctx, probe.token, PostQuery{Kind: PostDetail, ID: probe.post})
 		postTestError(t, err, "POST_NOT_FOUND", 404)
+		_, err = l.c.ReadPosts(ctx, probe.token, PostQuery{Kind: PostViewRecord, ID: probe.post})
+		postTestError(t, err, "POST_NOT_FOUND", 404)
 		_, err = l.c.ReadPosts(ctx, probe.token, PostQuery{Kind: PostAuthor, ID: probe.post})
 		postTestError(t, err, "POST_NOT_FOUND", 404)
+	}
+	if count(t, l.cp, `SELECT count(*) FROM c_posts.post_daily_views WHERE post_id IN($1,$2)`, blockerPost, targetPost) != 0 {
+		t.Fatal("view registration counted a blocked viewer")
 	}
 	blockerFeed := postTestRead(t, l, blocker.SessionToken, PostQuery{Kind: PostFeed}).(posts.CrossChannelFeedPage)
 	if feedContains(blockerFeed.Items, targetPost) || !feedContains(blockerFeed.Items, blockerPost) {

@@ -8,6 +8,7 @@ import 'package:hnuhole_mobile/src/posts/feed_controller.dart';
 import 'package:hnuhole_mobile/src/posts/post_api.dart';
 import 'package:hnuhole_mobile/src/posts/post_models.dart';
 
+import 'feed_interactions_test.dart' as interactions;
 import 'feed_ui_test.dart' as feed;
 import 'identity_test_support.dart';
 
@@ -29,6 +30,32 @@ class _Api extends feed.FeedTestApi implements IncrementalFeedApi {
     this.failure = null;
     if (failure != null) throw failure;
     return feed.reply(pages.removeAt(0));
+  }
+}
+
+class _InitialApi extends interactions.InteractionTestApi
+    implements IncrementalFeedApi {
+  _InitialApi(this.inline);
+  final bool inline;
+  int windows = 0;
+
+  @override
+  Future<PostResponse<FeedWindow>> timelineWindow({
+    required String sessionToken,
+    String? channelId,
+    String? cursor,
+    String? refreshCursor,
+  }) async {
+    windows++;
+    return feed.reply(
+      FeedWindow(
+        items: [feed.post(id: feed.postId)],
+        previews: inline ? FeedPreviewPage([actual], {}) : null,
+        nextCursor: null,
+        refreshCursor: 'head',
+        insertAfter: null,
+      ),
+    );
   }
 }
 
@@ -102,6 +129,30 @@ FeedPost _refreshed(FeedPost old, {int viewCount = 1}) => FeedPost(
 );
 
 void main() {
+  for (final inline in [true, false]) {
+    testWidgets(
+      'initial home renders interactions with inline previews=$inline',
+      (tester) async {
+        final api = _InitialApi(inline)
+          ..actual = interactions.summary(liked: true);
+        final fixture = feed.FeedFixture(
+          await IdentityTestFixture.create(),
+          api,
+        );
+        addTearDown(fixture.dispose);
+        await tester.pumpWidget(feed.screen(fixture));
+        await tester.pumpAndSettle();
+        expect(api.windows, 1);
+        expect(api.reads, inline ? 0 : 1);
+        expect(interactions.state(fixture).value?.likedByMe, isTrue);
+        expect(
+          find.byKey(const ValueKey('like:${feed.postId}')),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
   testWidgets('pull refresh fills gaps and load more retains the old cursor', (
     tester,
   ) async {
