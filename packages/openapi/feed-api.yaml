@@ -927,7 +927,7 @@ components:
       properties:
         blockedChannelIds:
           type: array
-          maxItems: 10
+          maxItems: 11
           uniqueItems: true
           items: { $ref: '#/components/schemas/ResourceID' }
     PostView:

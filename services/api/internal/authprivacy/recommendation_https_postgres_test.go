@@ -252,8 +252,8 @@ func TestRecommendationHTTPSPreparedFeedBootstrapPostgres(t *testing.T) {
 func TestRecommendationHTTPSChannelsBlockingHideAndSingleScopePostgres(t *testing.T) {
 	s := newRecoHTTPS(t, 0)
 	channels := s.lab.PublishAllChannels(t)
-	if len(channels) != 10 {
-		t.Fatalf("mainline catalog has %d channels, want 10", len(channels))
+	if len(channels) != 11 {
+		t.Fatalf("mainline catalog has %d channels, want 11", len(channels))
 	}
 	putPrefs := func(bearer [32]byte, blocked []string) {
 		t.Helper()
@@ -262,7 +262,7 @@ func TestRecommendationHTTPSChannelsBlockingHideAndSingleScopePostgres(t *testin
 
 	all := s.start(jsonBytes(s.bootstrap()))
 	if len(all.Items) != 10 {
-		t.Fatalf("ten-channel round returned %d items", len(all.Items))
+		t.Fatalf("eleven-channel round returned %d items", len(all.Items))
 	}
 	seen := map[string]bool{}
 	for _, item := range all.Items {
@@ -270,7 +270,7 @@ func TestRecommendationHTTPSChannelsBlockingHideAndSingleScopePostgres(t *testin
 	}
 	for _, channel := range channels {
 		if !seen[channel] {
-			t.Fatalf("channel %s missing from the ten-channel round", channel)
+			t.Fatalf("channel %s missing from the eleven-channel round", channel)
 		}
 	}
 

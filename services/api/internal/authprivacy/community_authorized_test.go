@@ -18,7 +18,7 @@ func TestDirectoryRenewalAndInvalidCatalogRollbackPostgres(t *testing.T) {
     session := sessionTestAccount(t, l, "catalog_renewal_user")
     hash := sha256.Sum256(session.SessionToken[:])
     first, err := l.c.ListAuthorizedChannels(ctx, session.SessionToken)
-    if err != nil || len(first.Channels) != 10 || !first.ExpiresAt.Equal(session.ExpiresAt) {
+    if err != nil || len(first.Channels) != 11 || !first.ExpiresAt.Equal(session.ExpiresAt) {
         t.Fatalf("complete catalog changed a >7-day session: %v", err)
     }
     before := control.clock.now().Add(6*24*time.Hour)
@@ -39,7 +39,7 @@ func TestDirectoryRenewalAndInvalidCatalogRollbackPostgres(t *testing.T) {
         go func() {
             defer wg.Done()
             result, err := l.c.ListAuthorizedChannels(ctx, session.SessionToken)
-            if err == nil && (!result.ExpiresAt.Equal(control.clock.now().Add(sessionLifetime)) || len(result.Channels)!=10) {
+            if err == nil && (!result.ExpiresAt.Equal(control.clock.now().Add(sessionLifetime)) || len(result.Channels)!=11) {
                 err = errors.New("concurrent renewal accumulated lifetime or returned partial catalog")
             }
             errorsOut <- err

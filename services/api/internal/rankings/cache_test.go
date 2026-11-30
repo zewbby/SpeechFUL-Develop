@@ -64,16 +64,16 @@ func TestSnapshotRejectsStaleCrossGenerationAndMalformedMetadata(t *testing.T) {
 	}
 }
 
-func TestSnapshotCoversAllTenCampusCategories(t *testing.T) {
+func TestSnapshotCoversAllElevenCampusCategories(t *testing.T) {
 	now := time.Date(2026, 11, 14, 4, 5, 30, 0, time.UTC)
 	bucket := now.Truncate(Interval)
 	s := Snapshot{Version: Version(2, bucket), Generation: 2, Bucket: bucket}
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 11; i++ {
 		s.Channels = append(s.Channels, uuid.NewString())
 		s.Counts = append(s.Counts, int64(i))
 	}
 	if !s.ValidAt(2, now) {
-		t.Fatal("complete ten-category hotlist rejected")
+		t.Fatal("complete eleven-category hotlist rejected")
 	}
 	s.Channels = append(s.Channels, uuid.NewString())
 	s.Counts = append(s.Counts, 0)

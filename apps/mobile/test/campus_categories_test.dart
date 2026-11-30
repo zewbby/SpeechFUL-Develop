@@ -22,6 +22,7 @@ const _names = [
   '社团活动',
   '求职经验',
   '校友评论',
+  '日常分享',
 ];
 final _channels = [
   for (var i = 0; i < _names.length; i++)
@@ -55,12 +56,13 @@ Future<void> _capture(WidgetTester tester, String name) async {
 
 void main() {
   test(
-    'complete ten-category directory preserves identities and server names',
+    'complete eleven-category directory preserves identities and server names',
     () {
       final result = ChannelDirectory.validate(_channels.reversed);
       expect(result.map((c) => c.name), _names);
       expect(result.map((c) => c.id), _channels.map((c) => c.id));
       expect(ChannelDirectory.validate(_channels.take(7)), hasLength(7));
+      expect(ChannelDirectory.validate(_channels.take(10)), hasLength(10));
       for (final count in [0, 6, 8, 9]) {
         expect(
           () => ChannelDirectory.validate(_channels.take(count)),
@@ -69,18 +71,18 @@ void main() {
       }
       expect(
         () =>
-            ChannelDirectory.validate([..._channels.take(9), _channels.first]),
+            ChannelDirectory.validate([..._channels.take(10), _channels.first]),
         throwsFormatException,
       );
       expect(
         () => ChannelDirectory.validate([
-          ..._channels.take(9),
+          ..._channels.take(10),
           Channel(
             id: _channels.last.id,
             code: 'unknown',
             name: '未知',
             initiallyVisible: false,
-            displayOrder: 100,
+            displayOrder: 110,
           ),
         ]),
         throwsFormatException,
@@ -88,7 +90,7 @@ void main() {
     },
   );
 
-  test('all ten categories can be blocked and serialized', () {
+  test('all eleven categories can be blocked and serialized', () {
     final ids = _channels.map((c) => c.id).toList();
     expect(
       FeedPreferences.fromJson({'blockedChannelIds': ids}).blockedChannelIds,
@@ -121,7 +123,7 @@ void main() {
     (size: const Size(812, 375), scale: 1.0, brightness: Brightness.light),
   ]) {
     testWidgets(
-      'ten-category picker is scrollable at ${config.size}, scale ${config.scale}',
+      'eleven-category picker is scrollable at ${config.size}, scale ${config.scale}',
       (tester) async {
         await tester.runAsync(() async {
           final font = FontLoader('HhNotoSansSC')
@@ -190,7 +192,7 @@ void main() {
           tester,
           'picker-${config.size.width.toInt()}-scale-${config.scale}',
         );
-        await tester.tap(find.text('校友评论'));
+        await tester.tap(find.text('日常分享'));
         await tester.pumpAndSettle();
         expect(selected, _channels.last.id);
         expect(find.byKey(const ValueKey('channel-options')), findsNothing);

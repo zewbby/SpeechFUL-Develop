@@ -10,13 +10,15 @@ import (
 	"math"
 	"sort"
 	"time"
+
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/channels"
 )
 
 const (
 	Version            = 1
 	PageSize           = 10
 	MaxIDs             = 100
-	MaxChannels        = 10
+	MaxChannels        = channels.CatalogSize
 	MaxDeliveryHistory = 1024
 	MaxExposureHistory = 2048
 	MaxHistory         = MaxExposureHistory

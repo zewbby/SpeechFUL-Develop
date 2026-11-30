@@ -87,19 +87,19 @@ func TestSearchCursorFitsAllChannelsAndBindsSearchKey(t *testing.T) {
 		LastAt: now.Add(-time.Hour), LastOrdinal: 9223372036854775806, Limit: 50,
 		ExpiresAt: now.Add(CursorTTL), FilterRevision: 9223372036854775807,
 		SearchKey:   base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)),
-		SearchGroup: 10, SearchRank: 3, SearchRevision: 9223372036854775807,
+		SearchGroup: 11, SearchRank: 3, SearchRevision: 9223372036854775807,
 		SearchGroups: strings.Join([]string{
 			"00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002",
 			"00000000-0000-4000-8000-000000000003", "00000000-0000-4000-8000-000000000004",
 			"00000000-0000-4000-8000-000000000005", "00000000-0000-4000-8000-000000000006",
 			"00000000-0000-4000-8000-000000000007",
 			"00000000-0000-4000-8000-000000000008", "00000000-0000-4000-8000-000000000009",
-			"00000000-0000-4000-8000-000000000010",
+			"00000000-0000-4000-8000-000000000010", "00000000-0000-4000-8000-000000000011",
 		}, ","),
 	}
 	token, err := codec.Encode(position)
 	if err != nil || len(token) > 1024 {
-		t.Fatalf("ten-channel cursor exceeds wire limit: %v", err)
+		t.Fatalf("eleven-channel cursor exceeds wire limit: %v", err)
 	}
 	if got, err := codec.Decode(token, position, now); err != nil || got != position {
 		t.Fatalf("search cursor roundtrip: %v", err)

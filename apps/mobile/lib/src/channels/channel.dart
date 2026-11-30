@@ -153,12 +153,16 @@ class ChannelDirectory {
   ];
 
   /// Accept the legacy directory while the server migration is being deployed.
-  /// Only complete seven- or ten-category catalogs are accepted.
-  static const List<String> catalogCodes = <String>[
+  static const List<String> _previousCatalogCodes = <String>[
     ...requiredCodes,
     'clubs',
     'careers',
     'alumni',
+  ];
+
+  static const List<String> catalogCodes = <String>[
+    ..._previousCatalogCodes,
+    'daily_sharing',
   ];
 
   static const Set<String> initiallyVisibleCodes = <String>{
@@ -171,9 +175,11 @@ class ChannelDirectory {
 
   static List<Channel> validate(Iterable<Channel> input) {
     final channels = input.toList(growable: false);
-    final expectedCodes = channels.length == requiredCodes.length
-        ? requiredCodes
-        : catalogCodes;
+    final expectedCodes = switch (channels.length) {
+      7 => requiredCodes,
+      10 => _previousCatalogCodes,
+      _ => catalogCodes,
+    };
     if (channels.length != expectedCodes.length) {
       throw const FormatException('The channel directory is incomplete');
     }

@@ -283,7 +283,7 @@ PGPASSWORD=$C_RUNTIME_PASSWORD psql -X -v ON_ERROR_STOP=1 "$AUTHRUNTIME_C_DSN" >
 DO $$ BEGIN
  IF current_user <> 'hnuhole_c_runtime' OR pg_has_role(current_user,'hnuhole_c_owner','MEMBER')
   OR has_schema_privilege(current_user,'c_auth','CREATE') OR has_database_privilege(current_user,current_database(),'CREATE,TEMP') THEN RAISE EXCEPTION 'runtime privilege boundary'; END IF;
- IF (SELECT count(*) FROM public.channels)<>10 THEN RAISE EXCEPTION 'ten channels absent'; END IF;
+ IF (SELECT count(*) FROM public.channels)<>11 THEN RAISE EXCEPTION 'eleven channels absent'; END IF;
  BEGIN PERFORM 1 FROM public.sessions; RAISE EXCEPTION 'legacy read unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN CREATE TABLE c_auth.runtime_ddl_forbidden(i int); RAISE EXCEPTION 'DDL unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN UPDATE c_auth.authorization_gate SET gate_state='OPEN',authorization_generation=1,evidence_version=1,evidence_issued_at=clock_timestamp(),evidence_valid_until=clock_timestamp()+interval '1 minute',freeze_reason=NULL WHERE singleton_id=1; RAISE EXCEPTION 'API recovery unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
