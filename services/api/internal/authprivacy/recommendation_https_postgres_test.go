@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	ap "github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy"
 	ah "github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacyhttp"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/channels"
 	rw "github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/recommendation/transport"
 )
 
@@ -75,6 +76,7 @@ func (s *recoHTTPS) request(method, path string, bearer [32]byte, body []byte) r
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Origin", "https://client.example")
+	req.Header.Set(channels.CatalogHeader, channels.CatalogV2)
 	response, err := s.server.Client().Do(req)
 	if err != nil {
 		return recoHTTPResult{err: err}
