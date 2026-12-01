@@ -151,7 +151,7 @@ func (c *Community) ReadPosts(ctx context.Context, bearer [32]byte, query PostQu
 		switch query.Kind {
 		case PostFeedPreferences:
 			preferences, _, err := readFeedPreferences(ctx, tx, account)
-			return preferences, err
+			return visibleFeedPreferences(ctx, preferences), err
 		case PostViewRecord:
 			return recordPostView(ctx, tx, account, query.ID, final.TrustedAt)
 		case PostComposerContext:
@@ -443,7 +443,7 @@ func (c *Community) listPublicPostsLegacyCaptured(ctx context.Context, tx pgx.Tx
 		if e != nil {
 			return nil, e
 		}
-		blocked = preferences.BlockedChannelIDs
+		blocked = effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs)
 	}
 	hiddenFilter := ""
 	if c.posts.hiddenPostsEnabled {

@@ -179,7 +179,7 @@ func (p *probe) request(ctx context.Context, method, origin, path string, body a
 	return result, response.Header, nil
 }
 func (p *probe) directory(ctx context.Context, token string, want int) (time.Time, error) {
-	body, headers, err := p.request(ctx, "GET", p.c, "/api/v1/channels", nil, map[string]string{"Authorization": "Bearer " + token}, want)
+	body, headers, err := p.request(ctx, "GET", p.c, "/api/v1/channels", nil, map[string]string{"Authorization": "Bearer " + token, channels.CatalogHeader: channels.CatalogV2}, want)
 	if err != nil {
 		return time.Time{}, err
 	}

@@ -58,6 +58,7 @@ class HttpChannelRepository implements ChannelRepository {
       request.followRedirects = false;
       request.maxRedirects = 0;
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      request.headers.set(ChannelDirectory.catalogHeader, ChannelDirectory.catalogVersion);
       request.headers.set(
         HttpHeaders.authorizationHeader,
         'Bearer ${sessionToken.trim()}',

@@ -14,6 +14,8 @@ type catalogEntry struct {
 	initiallyVisible bool
 }
 
+const DailySharingID = "5f6f4f88-8f64-4bb2-9d34-000000000011"
+
 var expectedCatalog = [...]catalogEntry{
 	{id: uuid.MustParse("5f6f4f88-8f64-4bb2-9d34-000000000001"), code: "vent", name: "校园吐槽", displayOrder: 10, initiallyVisible: true},
 	{id: uuid.MustParse("5f6f4f88-8f64-4bb2-9d34-000000000002"), code: "warning", name: "避雷指南", displayOrder: 20, initiallyVisible: true},
@@ -25,7 +27,7 @@ var expectedCatalog = [...]catalogEntry{
 	{id: uuid.MustParse("5f6f4f88-8f64-4bb2-9d34-000000000008"), code: "clubs", name: "社团活动", displayOrder: 80, initiallyVisible: false},
 	{id: uuid.MustParse("5f6f4f88-8f64-4bb2-9d34-000000000009"), code: "careers", name: "求职经验", displayOrder: 90, initiallyVisible: false},
 	{id: uuid.MustParse("5f6f4f88-8f64-4bb2-9d34-000000000010"), code: "alumni", name: "校友评论", displayOrder: 100, initiallyVisible: false},
-	{id: uuid.MustParse("5f6f4f88-8f64-4bb2-9d34-000000000011"), code: "daily_sharing", name: "日常分享", displayOrder: 110, initiallyVisible: false},
+	{id: uuid.MustParse(DailySharingID), code: "daily_sharing", name: "日常分享", displayOrder: 110, initiallyVisible: false},
 }
 
 const CatalogSize = len(expectedCatalog)

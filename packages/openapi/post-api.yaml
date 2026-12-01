@@ -847,6 +847,7 @@ paths:
   /api/v1/post-search:
     parameters:
       - $ref: '#/components/parameters/PostTagsVersion'
+      - $ref: '#/components/parameters/ChannelCatalog'
     post:
       operationId: searchPosts
       summary: Search visible posts by title and body
@@ -957,6 +958,7 @@ paths:
   /api/v1/post-tags/posts:
     parameters:
       - $ref: '#/components/parameters/PostTagsVersion'
+      - $ref: '#/components/parameters/ChannelCatalog'
     post:
       operationId: listExactPostTag
       summary: Browse currently accessible posts with one exact public label
@@ -998,6 +1000,7 @@ paths:
   /api/v1/post-tags/suggestions:
     parameters:
       - $ref: '#/components/parameters/PostTagsVersion'
+      - $ref: '#/components/parameters/ChannelCatalog'
     post:
       operationId: suggestExistingPostTags
       summary: Suggest existing visible labels by a literal prefix
@@ -1047,6 +1050,14 @@ components:
       scheme: bearer
       bearerFormat: canonical-unpadded-base64url-32-bytes
   parameters:
+    ChannelCatalog:
+      name: X-Channel-Catalog
+      in: header
+      required: false
+      description: Include the new category in discovery. Requests without the header exclude it.
+      schema:
+        type: string
+        enum: [v2]
     PostTagsVersion:
       name: X-Post-Tags
       in: header

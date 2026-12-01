@@ -11,7 +11,7 @@ paths:
       operationId: listChannels
       summary: List the channel directory
       description: >-
-        Returns the complete server-owned channel directory in stable order only after
+        Returns the server-owned channel directory in stable order only after
         the C authorization transaction commits. Session-Expires-At is the authoritative
         UTC deadline committed for this same Bearer token; a successful foreground
         request may renew a still-valid session with at most seven days remaining to
@@ -20,9 +20,17 @@ paths:
         token and request before publishing nodes. No query string is accepted.
       security:
         - bearerAuth: []
+      parameters:
+        - name: X-Channel-Catalog
+          in: header
+          required: false
+          description: Request the eleven-category directory. Omit for the ten-category legacy directory.
+          schema:
+            type: string
+            enum: [v2]
       responses:
         '200':
-          description: Complete channel directory.
+          description: Stable directory for the requested catalog.
           headers:
             Session-Expires-At:
               $ref: '#/components/headers/SessionExpiresAt'
@@ -113,7 +121,7 @@ components:
       properties:
         channels:
           type: array
-          minItems: 11
+          minItems: 10
           maxItems: 11
           items:
             $ref: '#/components/schemas/Channel'
@@ -206,7 +214,7 @@ components:
     ServiceUnavailable:
       description: >-
         503 SERVICE_UNAVAILABLE for C Gate, evidence, anchor, database or unknown commit outcome;
-        CHANNEL_DIRECTORY_UNAVAILABLE when the complete eleven-channel directory cannot
+        CHANNEL_DIRECTORY_UNAVAILABLE when the server channel directory cannot
         be read or validated. Preserve a safely persisted token, hide all nodes and permit
         a foreground retry. The result does not prove whether renewal committed.
       headers:

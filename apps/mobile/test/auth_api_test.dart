@@ -667,6 +667,7 @@ void main() {
       expect(result.channels, hasLength(7));
       expect(result.expiresAt, DateTime.parse(_expiry));
       expect(community.requests.single.path, '/api/v1/channels');
+      expect(community.requests.single.headers['x-channel-catalog'], 'v2');
       expect(
         community.requests.single.headers['authorization'],
         'Bearer $_token',

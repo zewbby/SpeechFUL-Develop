@@ -23,6 +23,8 @@ security:
 x-design-document: ../../docs/design/feed-backend-contract.md
 paths:
   /api/v1/feed/hot-posts:
+    parameters:
+      - $ref: '#/components/parameters/ChannelCatalog'
     get:
       operationId: readGlobalHotPosts
       summary: Read up to twenty currently accessible ranked posts
@@ -241,6 +243,7 @@ paths:
   /api/v1/feed:
     parameters:
       - $ref: '#/components/parameters/PostTagsVersion'
+      - $ref: '#/components/parameters/ChannelCatalog'
     get:
       operationId: getChronologicalFeed
       summary: List published posts across channels, after account blocking
@@ -463,6 +466,7 @@ paths:
   /api/v1/me/feed-preferences:
     parameters:
       - $ref: '#/components/parameters/PostTagsVersion'
+      - $ref: '#/components/parameters/ChannelCatalog'
     get:
       operationId: getOwnFeedPreferences
       summary: Read the current account's blocked channels
@@ -546,6 +550,14 @@ paths:
         '503': { $ref: '#/components/responses/Error' }
 components:
   parameters:
+    ChannelCatalog:
+      name: X-Channel-Catalog
+      in: header
+      required: false
+      description: Opt in to discovery and preferences for all eleven channels. Requests without the header retain the ten-category view.
+      schema:
+        type: string
+        enum: [v2]
     PostTagsVersion:
       name: X-Post-Tags
       in: header
