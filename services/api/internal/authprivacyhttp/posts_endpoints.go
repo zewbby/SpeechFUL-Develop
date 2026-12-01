@@ -274,6 +274,14 @@ func (b *boundary) communityPostsPublic(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 	}
+	legacy, err := channelCatalogMode(r.Header)
+	if err != nil {
+		b.postBad(w, err)
+		return
+	}
+	if legacy {
+		r = r.WithContext(channels.WithLegacyCatalog(r.Context()))
+	}
 	if hasHeader(r.Header, "Authorization") {
 		if _, err := singleHeader(r.Header, "Authorization"); err != nil {
 			b.postBad(w, errMalformed)

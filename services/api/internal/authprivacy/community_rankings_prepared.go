@@ -32,6 +32,7 @@ func (c *Community) readPreparedRankings(ctx context.Context, bearer [32]byte) (
 			if e != nil {
 				return e
 			}
+			blocked := effectiveFeedBlocks(prepareCtx, preferences.BlockedChannelIDs)
 			// Preserve the original cache/SQL availability combinations and
 			// frozen version. All source projection and mirror fallback reads
 			// now share this transaction's consistent resource snapshot.
@@ -51,10 +52,10 @@ func (c *Community) readPreparedRankings(ctx context.Context, bearer [32]byte) (
 			if useCache {
 				snapshot = cached
 				proof.ids = cachedIDs[:min(len(cachedIDs), rankings.ReadLimit)]
-				page, e = c.preparedRankingProjection(prepareCtx, tx, s.account, snapshot, proof.ids, preferences.BlockedChannelIDs, at, true)
+				page, e = c.preparedRankingProjection(prepareCtx, tx, s.account, snapshot, proof.ids, blocked, at, true)
 				if errors.Is(e, errRankingNeedsMore) && len(cachedIDs) > rankings.ReadLimit {
 					proof.ids = cachedIDs
-					page, e = c.preparedRankingProjection(prepareCtx, tx, s.account, snapshot, cachedIDs, preferences.BlockedChannelIDs, at, false)
+					page, e = c.preparedRankingProjection(prepareCtx, tx, s.account, snapshot, cachedIDs, blocked, at, false)
 				}
 				if e == nil {
 					return nil
@@ -72,7 +73,7 @@ func (c *Community) readPreparedRankings(ctx context.Context, bearer [32]byte) (
 			}
 			snapshot.Bucket = snapshot.Bucket.UTC()
 			page = posts.PostRanking{AsOf: snapshot.Bucket, Items: []posts.RankedPost{}}
-			ids, e := c.preparedRankingCandidates(prepareCtx, tx, snapshot, preferences.BlockedChannelIDs, s.account, at)
+			ids, e := c.preparedRankingCandidates(prepareCtx, tx, snapshot, blocked, s.account, at)
 			proof.ids = ids
 			if e != nil {
 				return e
@@ -81,7 +82,7 @@ func (c *Community) readPreparedRankings(ctx context.Context, bearer [32]byte) (
 				return nil
 			}
 			projection := projectRankedPostsSQL
-			args := []any{ids, preferences.BlockedChannelIDs, at, s.account}
+			args := []any{ids, blocked, at, s.account}
 			if c.posts.hiddenPostsEnabled {
 				projection = strings.Replace(projection, rankedPostVisibleSQL, rankedPostVisibleSQL+` AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$5 AND hp.post_id=p.post_id AND hp.hidden)`, 1)
 				args = append(args, s.account)

@@ -282,7 +282,7 @@ func (c *Community) preparePostSearch(ctx context.Context, account uuid.UUID, qu
 		candidateSQL = documentSearchCandidatesSQL
 	}
 	args := []any{query.Sort == posts.SearchRelevance, query.Keyword, position.Ceiling,
-		nullablePostID(query.ChannelID), preferences.BlockedChannelIDs, groups, lastAt,
+		nullablePostID(query.ChannelID), effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs), groups, lastAt,
 		position.SearchGroup, position.SearchRank, position.LastOrdinal, query.Limit + 1, account}
 	if c.posts.hiddenPostsEnabled {
 		candidateSQL = strings.Replace(candidateSQL, "AND NOT c_posts.accounts_blocked($12,p.owner_account_id)", "AND NOT c_posts.accounts_blocked($12,p.owner_account_id) AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$13 AND hp.post_id=p.post_id AND hp.hidden)", 1)
@@ -386,7 +386,7 @@ func (c *Community) finishPostSearch(ctx context.Context, tx pgx.Tx, account uui
 	if c.posts.typedSearchEnabled {
 		projectionSQL = typedProjectSearchCandidatesSQL
 	}
-	args := []any{ids, nullablePostID(query.ChannelID), preferences.BlockedChannelIDs, query.Keyword, account}
+	args := []any{ids, nullablePostID(query.ChannelID), effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs), query.Keyword, account}
 	if c.posts.hiddenPostsEnabled {
 		projectionSQL = strings.Replace(projectionSQL, "AND NOT c_posts.accounts_blocked($5,p.owner_account_id)", "AND NOT c_posts.accounts_blocked($5,p.owner_account_id) AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$6 AND hp.post_id=p.post_id AND hp.hidden)", 1)
 		args = append(args, account)

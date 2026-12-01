@@ -3,6 +3,7 @@ package authprivacy
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"time"
 
@@ -65,6 +66,25 @@ func readFeedPreferences(ctx context.Context, tx pgx.Tx, account uuid.UUID) (pos
 	return p, revision, err
 }
 
+// visibleFeedPreferences is the account setting as seen by this client.
+func visibleFeedPreferences(ctx context.Context, p posts.FeedPreferences) posts.FeedPreferences {
+	if channels.UsesLegacyCatalog(ctx) {
+		p.BlockedChannelIDs = slices.DeleteFunc(slices.Clone(p.BlockedChannelIDs), func(id string) bool {
+			return id == channels.DailySharingID
+		})
+	}
+	return p
+}
+
+// effectiveFeedBlocks leaves stored preferences intact and excludes the new
+// channel from discovery surfaces on legacy clients.
+func effectiveFeedBlocks(ctx context.Context, ids []string) []string {
+	if channels.UsesLegacyCatalog(ctx) && !slices.Contains(ids, channels.DailySharingID) {
+		return append(slices.Clone(ids), channels.DailySharingID)
+	}
+	return ids
+}
+
 // ReplaceFeedPreferences replaces the complete account preference atomically.
 // Replaying the same set is idempotent and does not invalidate existing cursors.
 func (c *Community) ReplaceFeedPreferences(ctx context.Context, bearer [32]byte, input posts.FeedPreferences) (PostResponse, error) {
@@ -73,6 +93,10 @@ func (c *Community) ReplaceFeedPreferences(ctx context.Context, bearer [32]byte,
 	}
 	ids := append([]string{}, input.BlockedChannelIDs...)
 	sort.Strings(ids)
+	legacy := channels.UsesLegacyCatalog(ctx)
+	if legacy && slices.Contains(ids, channels.DailySharingID) {
+		return PostResponse{}, postError("MALFORMED_REQUEST", 400)
+	}
 	for i, id := range ids {
 		if _, err := posts.ParseResourceID(id); err != nil || i > 0 && id == ids[i-1] {
 			return PostResponse{}, postError("MALFORMED_REQUEST", 400)
@@ -90,16 +114,14 @@ func (c *Community) ReplaceFeedPreferences(ctx context.Context, bearer [32]byte,
 		if err != nil {
 			return nil, err
 		}
-		equal := len(previous.BlockedChannelIDs) == len(ids)
-		for i := range ids {
-			if !equal || previous.BlockedChannelIDs[i] != ids[i] {
-				equal = false
-				break
-			}
+		stored := ids
+		if legacy && slices.Contains(previous.BlockedChannelIDs, channels.DailySharingID) {
+			stored = append(slices.Clone(ids), channels.DailySharingID)
+			sort.Strings(stored)
 		}
-		if !equal {
+		if !slices.Equal(previous.BlockedChannelIDs, stored) {
 			if _, err = tx.Exec(ctx, `INSERT INTO c_posts.feed_preferences(account_id,blocked_channel_ids,revision) VALUES($1,$2,1)
- ON CONFLICT(account_id) DO UPDATE SET blocked_channel_ids=EXCLUDED.blocked_channel_ids,revision=c_posts.feed_preferences.revision+1`, account, ids); err != nil {
+ ON CONFLICT(account_id) DO UPDATE SET blocked_channel_ids=EXCLUDED.blocked_channel_ids,revision=c_posts.feed_preferences.revision+1`, account, stored); err != nil {
 				return nil, err
 			}
 		}

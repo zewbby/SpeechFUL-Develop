@@ -58,7 +58,7 @@ func (c *Community) TaggedPosts(ctx context.Context, bearer [32]byte, query post
 		// One statement projects the matched public version as well as its
 		// labels, so concurrent edits cannot change membership between reads.
 		hiddenFilter := ` AND NOT c_posts.accounts_blocked($8,p.owner_account_id)`
-		args := []any{strings.ToLower(tag), position.Ceiling, nullablePostID(query.ChannelID), preferences.BlockedChannelIDs, lastAt, lastOrdinal, query.Limit + 1, account}
+		args := []any{strings.ToLower(tag), position.Ceiling, nullablePostID(query.ChannelID), effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs), lastAt, lastOrdinal, query.Limit + 1, account}
 		if c.posts.hiddenPostsEnabled {
 			hiddenFilter = ` AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$9 AND hp.post_id=p.post_id AND hp.hidden)` + hiddenFilter
 			args = append(args, account)
@@ -133,7 +133,7 @@ func (c *Community) SuggestPostTags(ctx context.Context, bearer [32]byte, prefix
 		}
 		escaped := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(strings.ToLower(prefix))
 		hiddenFilter := ` AND NOT c_posts.accounts_blocked($3,p.owner_account_id)`
-		args := []any{escaped + "%", preferences.BlockedChannelIDs, account}
+		args := []any{escaped + "%", effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs), account}
 		if c.posts.hiddenPostsEnabled {
 			hiddenFilter = ` AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$4 AND hp.post_id=p.post_id AND hp.hidden)` + hiddenFilter
 			args = append(args, account)

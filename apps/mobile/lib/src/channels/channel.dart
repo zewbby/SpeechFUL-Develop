@@ -140,6 +140,9 @@ class Channel {
 class ChannelDirectory {
   const ChannelDirectory._();
 
+  static const catalogHeader = 'X-Channel-Catalog';
+  static const catalogVersion = 'v2';
+
   /// The contract's stable order. These are protocol identifiers, not a
   /// client-owned display list.
   static const List<String> requiredCodes = <String>[

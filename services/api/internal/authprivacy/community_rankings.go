@@ -79,6 +79,7 @@ func (c *Community) readRankings(ctx context.Context, bearer [32]byte) (PostResp
 		return PostResponse{}, ErrAuthorizationUnavailable
 	}
 
+	blocked = effectiveFeedBlocks(ctx, blocked)
 	candidateAt := decision.TrustedAt
 	var verifiedAt *time.Time
 	project := func(snapshot rankings.Snapshot, ids []string, expected int, preparedBlocked []string, preparedRevision *int64, completePrefix bool) (PostResponse, error) {
@@ -94,7 +95,7 @@ func (c *Community) readRankings(ctx context.Context, bearer [32]byte) (PostResp
 				if err != nil {
 					return nil, err
 				}
-				blocked = prefs.BlockedChannelIDs
+				blocked = effectiveFeedBlocks(ctx, prefs.BlockedChannelIDs)
 				if preparedBlocked != nil && (!slices.Equal(preparedBlocked, blocked) || preparedRevision == nil || *preparedRevision != revision) {
 					preferenceRevision = revision
 					return nil, errRankingNeedsMore

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../auth/auth_crypto.dart';
+import '../channels/channel.dart';
 import '../rate_limit.dart';
 import 'post_api.dart';
 import 'post_media_api.dart';
@@ -92,6 +93,7 @@ class PostHttpTransport {
         request.persistentConnection = method == 'GET' || keepAlive;
         request.headers.set(HttpHeaders.acceptHeader, 'application/json');
         request.headers.set('X-Post-Tags', 'v1');
+        request.headers.set(ChannelDirectory.catalogHeader, ChannelDirectory.catalogVersion);
         request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
         for (final entry in headers.entries) {
           request.headers.set(entry.key, entry.value);

@@ -55,6 +55,9 @@ func (c *Community) publicListPosition(ctx context.Context, tx pgx.Tx, account u
 	if !exists {
 		return p, blocked, postError("POST_CHANNEL_UNAVAILABLE", 404)
 	}
+	if q.Kind == PostFeed {
+		blocked = effectiveFeedBlocks(ctx, blocked)
+	}
 	if q.Cursor != "" {
 		p, e = c.posts.cursors.Decode(q.Cursor, p, at)
 	}

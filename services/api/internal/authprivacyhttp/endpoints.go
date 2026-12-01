@@ -20,6 +20,7 @@ import (
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authcaptcha"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy/protocol"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/channels"
 )
 
 type EligibilityBackend interface {
@@ -417,6 +418,9 @@ func (b *boundary) preflight(w http.ResponseWriter, r *http.Request) {
 		allowed["authorization"] = true
 	} else {
 		allowed["authorization"] = true
+		if r.URL.Path == "/api/v1/channels" || isPostPath(r.URL.Path) {
+			allowed[strings.ToLower(channels.CatalogHeader)] = true
+		}
 		if method == http.MethodGet && r.URL.Path == "/api/v1/feed" {
 			allowed["x-feed-initial-extras"] = true
 			allowed["x-feed-continuation-extras"] = true
