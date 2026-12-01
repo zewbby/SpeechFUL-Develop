@@ -166,13 +166,13 @@ func (c *Community) ReadOwnComments(ctx context.Context, b [32]byte, identity, c
 			before = &at
 			cid = cursor
 		}
-		rows, e := tx.Query(ctx, `SELECT t.comment_id::text FROM c_comments.tasks t JOIN c_comments.attempts x ON x.task_id=t.task_id AND x.state='PUBLISHED' JOIN c_posts.posts p ON p.post_id=t.post_id AND p.visibility='PUBLISHED' AND NOT p.moderation_hidden WHERE t.owner_account_id=$1 AND NOT c_posts.accounts_blocked($1,p.owner_account_id) AND t.identity_id=$2 AND t.deleted_at IS NULL AND NOT COALESCE((to_jsonb(t)->>'moderation_hidden')::boolean,false) AND NOT EXISTS(SELECT 1 FROM c_comments.tasks root_row WHERE root_row.comment_id=t.root_comment_id AND (root_row.deleted_at IS NOT NULL OR COALESCE((to_jsonb(root_row)->>'moderation_hidden')::boolean,false))) AND ($3::timestamptz IS NULL OR (x.terminal_at,t.comment_id)<($3,$4::uuid)) ORDER BY x.terminal_at DESC,t.comment_id DESC LIMIT 21`, a, identity, before, cid)
+		rows, e := tx.Query(ctx, `SELECT t.comment_id FROM c_comments.tasks t JOIN c_comments.attempts x ON x.task_id=t.task_id AND x.state='PUBLISHED' JOIN c_posts.posts p ON p.post_id=t.post_id AND p.visibility='PUBLISHED' AND NOT p.moderation_hidden WHERE t.owner_account_id=$1 AND NOT c_posts.accounts_blocked($1,p.owner_account_id) AND t.identity_id=$2 AND t.deleted_at IS NULL AND NOT COALESCE((to_jsonb(t)->>'moderation_hidden')::boolean,false) AND NOT EXISTS(SELECT 1 FROM c_comments.tasks root_row WHERE root_row.comment_id=t.root_comment_id AND (root_row.deleted_at IS NOT NULL OR COALESCE((to_jsonb(root_row)->>'moderation_hidden')::boolean,false))) AND ($3::timestamptz IS NULL OR (x.terminal_at,t.comment_id)<($3,$4::uuid)) ORDER BY x.terminal_at DESC,t.comment_id DESC LIMIT 21`, a, identity, before, cid)
 		if e != nil {
 			return nil, e
 		}
-		ids := []string{}
+		ids := []uuid.UUID{}
 		for rows.Next() {
-			var id string
+			var id uuid.UUID
 			if e = rows.Scan(&id); e != nil {
 				break
 			}
@@ -185,22 +185,13 @@ func (c *Community) ReadOwnComments(ctx context.Context, b [32]byte, identity, c
 		if e != nil {
 			return nil, e
 		}
-		r := OwnCommentsPage{Items: []TextComment{}}
+		r := OwnCommentsPage{}
 		if len(ids) > 20 {
 			ids = ids[:20]
-			r.NextCursor = commentString(ids[19])
+			r.NextCursor = commentString(ids[19].String())
 		}
-		for _, id := range ids {
-			row, e := readTextComment(ctx, tx, id, a)
-			if errors.Is(e, pgx.ErrNoRows) {
-				continue
-			}
-			if e != nil {
-				return nil, e
-			}
-			r.Items = append(r.Items, row)
-		}
-		return r, nil
+		r.Items, e = readTextComments(ctx, tx, ids, a)
+		return r, e
 	})
 }
 
@@ -238,7 +229,10 @@ func (c *Community) UploadCommentImage(ctx context.Context, b [32]byte, task str
 	if e != nil {
 		return PostResponse{}, e
 	}
-	return c.withCommentSession(ctx, b, func(tx pgx.Tx, a uuid.UUID, d AuthorizationDecision, m restriction) (any, error) {
+	var stored, committed bool
+	c.comments.publication.beginWrite()
+	defer func() { c.comments.publication.finishWrite(stored && committed) }()
+	response, err := c.withCommentSession(ctx, b, func(tx pgx.Tx, a uuid.UUID, d AuthorizationDecision, m restriction) (any, error) {
 		if err := requireSharedPolicyFence(ctx, tx); err != nil {
 			return nil, err
 		}
@@ -269,7 +263,8 @@ func (c *Community) UploadCommentImage(ctx context.Context, b [32]byte, task str
 		if e != nil {
 			return nil, e
 		}
-		if tag.RowsAffected() == 0 {
+		stored = tag.RowsAffected() == 1
+		if !stored {
 			var equal bool
 			if e = tx.QueryRow(ctx, `SELECT payload=$3 AND erased_at IS NULL FROM c_comments.images WHERE task_id=$1 AND version=$2`, task, version, data).Scan(&equal); e != nil {
 				return nil, e
@@ -280,6 +275,8 @@ func (c *Community) UploadCommentImage(ctx context.Context, b [32]byte, task str
 		}
 		return CommentMediaAck{true}, nil
 	})
+	committed = err == nil
+	return response, err
 }
 
 func (c *Community) ReadCommentImage(ctx context.Context, b [32]byte, post, comment, content string) (PostResponse, error) {

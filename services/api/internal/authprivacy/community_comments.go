@@ -37,6 +37,7 @@ type commentServices struct {
 	snapshotStore              *commentsnapshot.Store
 	observeRead                func(CommentReadTiming)
 	preparedReads              bool
+	publication                commentPublicationHints
 }
 
 type CommentReceipt struct {
@@ -91,6 +92,7 @@ func (c *Community) WithComments(ctx context.Context, cfg CommentConfig) (*Commu
 	clone.comments = &commentServices{codec: codec, commandTag: postKeyCommitment("HNUHOLE/COMMENT-KEY-COMMITMENT/V1", cfg.KeyKey), fingerprintTag: postKeyCommitment("HNUHOLE/COMMENT-FINGERPRINT-COMMITMENT/V1", cfg.FingerprintKey)}
 	clone.comments.observeRead = cfg.ObserveRead
 	clone.comments.preparedReads = cfg.PreparedReads
+	clone.comments.publication.wake = make(chan struct{}, 1)
 	if cfg.Snapshots != nil {
 		settings := *cfg.Snapshots
 		if e = settings.Validate(); e != nil {
@@ -265,7 +267,12 @@ func (c *Community) executeCommentCommandOnce(ctx context.Context, b [32]byte, k
 	if e != nil {
 		return PostResponse{}, e
 	}
-	return c.withCommentSession(ctx, b, func(tx pgx.Tx, a uuid.UUID, d AuthorizationDecision, m restriction) (any, error) {
+	var accepted, committed bool
+	if in.Image == nil && (in.Operation == comments.Create || in.Operation == comments.Retry) {
+		c.comments.publication.beginWrite()
+		defer func() { c.comments.publication.finishWrite(accepted && committed) }()
+	}
+	response, err := c.withCommentSession(ctx, b, func(tx pgx.Tx, a uuid.UUID, d AuthorizationDecision, m restriction) (any, error) {
 		k, _ := c.comments.codec.KeyDigest(a.String(), key)
 		fp := c.comments.codec.IntentFingerprint(digest)
 		r, f, found, e := readCommentReceipt(ctx, tx, k)
@@ -300,8 +307,11 @@ func (c *Community) executeCommentCommandOnce(ctx context.Context, b [32]byte, k
 		if business != nil {
 			return r, errPostRejectionRecorded
 		}
+		accepted = r.State == "ACCEPTED"
 		return r, nil
 	})
+	committed = err == nil
+	return response, err
 }
 
 // Keep the frozen public contract's rejection vocabulary. Detailed current

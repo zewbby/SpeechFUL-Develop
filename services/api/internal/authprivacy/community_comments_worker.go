@@ -3,6 +3,7 @@ package authprivacy
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -10,16 +11,76 @@ import (
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/comments"
 )
 
+// Give overlapping receipt transactions the first turn at the shared Gate.
+// Sustained completions release another hint after half a second; periodic
+// polling independently covers a stalled writer, a restart or an unknown commit.
+type commentPublicationHints struct {
+	wake       chan struct{}
+	mu         sync.Mutex
+	writers    int
+	firstReady time.Time
+}
+
+func (p *commentPublicationHints) beginWrite() {
+	p.mu.Lock()
+	p.writers++
+	p.mu.Unlock()
+}
+
+func (p *commentPublicationHints) finishWrite(ready bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.writers--
+	if ready && p.firstReady.IsZero() {
+		p.firstReady = time.Now()
+	}
+	if !p.firstReady.IsZero() && (p.writers == 0 || time.Since(p.firstReady) >= 500*time.Millisecond) {
+		p.firstReady = time.Time{}
+		p.signal()
+	}
+}
+
+func (p *commentPublicationHints) signal() {
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
+}
+
 // PublishAcceptedComments is bounded and restart-safe in PostgreSQL. A DB/Gate
 // failure leaves ACCEPTED; transport uncertainty never becomes task failure.
 func (c *Community) PublishAcceptedComments(ctx context.Context, limit int) (int64, error) {
+	return c.driveAcceptedComments(ctx, limit, false)
+}
+
+// A send/upload hint need only drive tasks with all their inputs. Periodic
+// polling also visits incomplete uploads to enforce expiry and account stops.
+func (c *Community) publishReadyComments(ctx context.Context, limit int) (int64, error) {
+	n, err := c.driveAcceptedComments(ctx, limit, true)
+	if err == nil && n == int64(limit) {
+		c.comments.publication.signal() // A burst may have coalesced more than one batch.
+	}
+	return n, err
+}
+
+func (c *Community) driveAcceptedComments(ctx context.Context, limit int, readyOnly bool) (int64, error) {
 	if !c.CommentsEnabled() {
 		return 0, nil
 	}
 	if limit < 1 || limit > 100 {
 		return 0, ErrIntentInvalid
 	}
-	rows, e := c.pool.Query(ctx, `SELECT t.task_id,t.owner_account_id FROM c_comments.tasks t JOIN c_comments.attempts x USING(task_id) WHERE x.state='ACCEPTED' ORDER BY (x.image IS NULL OR EXISTS(SELECT 1 FROM c_comments.images m WHERE m.task_id=x.task_id AND m.version=x.version AND m.payload IS NOT NULL) OR x.accepted_at<=clock_timestamp()-interval '15 minutes') DESC,x.accepted_at,t.task_id LIMIT $1`, limit)
+	const ready = `x.image IS NULL OR EXISTS (
+ SELECT 1 FROM c_comments.images m WHERE m.task_id=x.task_id AND m.version=x.version
+ AND m.payload IS NOT NULL AND m.erased_at IS NULL)`
+	query := `SELECT t.task_id,t.owner_account_id FROM c_comments.tasks t
+ JOIN c_comments.attempts x USING(task_id) WHERE x.state='ACCEPTED'`
+	if readyOnly {
+		query += ` AND (` + ready + `) ORDER BY `
+	} else {
+		query += ` ORDER BY (` + ready + ` OR x.accepted_at<=clock_timestamp()-interval '15 minutes') DESC,`
+	}
+	rows, e := c.pool.Query(ctx, query+`x.accepted_at,t.task_id LIMIT $1`, limit)
 	if e != nil {
 		return 0, ErrAuthorizationUnavailable
 	}
@@ -99,12 +160,10 @@ func (c *Community) publishComment(ctx context.Context, account, task uuid.UUID)
 	if e != nil {
 		return e
 	}
-	ban, e := lockRestriction(ctx, tx, account)
-	if e != nil {
-		return e
-	}
-	var mute restriction
-	if e = tx.QueryRow(ctx, `SELECT mute_state,mute_ends_at FROM c_auth.account_restrictions WHERE account_id=$1`, account).Scan(&mute.state, &mute.ends); e != nil {
+	var ban, mute restriction
+	if e = tx.QueryRow(ctx, `SELECT ban_state,ban_ends_at,mute_state,mute_ends_at
+ FROM c_auth.account_restrictions WHERE account_id=$1 FOR UPDATE`, account).
+		Scan(&ban.state, &ban.ends, &mute.state, &mute.ends); e != nil {
 		return e
 	}
 	_, e = c.gate.CommitAuthorized(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {
