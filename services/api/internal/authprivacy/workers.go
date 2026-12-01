@@ -148,13 +148,47 @@ func (w *DurableWorker) runTask(ctx context.Context, task durableTask) (WorkerOb
 // RunOnce has no overlapping rounds. Context cancellation stops accepting work
 // and waits for the bounded in-flight tasks, including their durable finalizers.
 func (w *DurableWorker) RunOnce(ctx context.Context) error {
+	return w.runRound(ctx, nil)
+}
+
+func (w *DurableWorker) runRound(ctx context.Context, wake <-chan struct{}) error {
 	if w == nil || w.config.Validate() != nil {
 		return errors.New("invalid durable worker")
 	}
 	jobs := make(chan durableTask)
 	var wg sync.WaitGroup
 	var lock sync.Mutex
+	var commentClass sync.Mutex
 	var failures []error
+	run := func(task durableTask) {
+		observation, err := w.runTask(ctx, task)
+		lock.Lock()
+		defer lock.Unlock()
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", task.name, err))
+		}
+		if w.observe != nil {
+			w.observe(observation)
+		}
+	}
+	// Give a queued publication one turn between maintenance classes. It uses
+	// the same worker slot; a full batch cannot starve the next regular task.
+	tryPublication := func() {
+		if wake == nil || !commentClass.TryLock() {
+			return
+		}
+		defer commentClass.Unlock()
+		lock.Lock()
+		healthy := len(failures) == 0
+		lock.Unlock()
+		if healthy {
+			select {
+			case <-wake:
+				run(w.commentTask)
+			default:
+			}
+		}
+	}
 	concurrency := min(w.config.Concurrency, len(w.tasks))
 	for i := 0; i < concurrency; i++ {
 		wg.Add(1)
@@ -164,15 +198,16 @@ func (w *DurableWorker) RunOnce(ctx context.Context) error {
 				if ctx.Err() != nil {
 					return
 				}
-				observation, err := w.runTask(ctx, task)
-				lock.Lock()
-				if err != nil {
-					failures = append(failures, fmt.Errorf("%s: %w", task.name, err))
+				if task.name == "comments" {
+					commentClass.Lock()
+					run(task)
+					commentClass.Unlock()
+				} else {
+					tryPublication()
+					if ctx.Err() == nil {
+						run(task)
+					}
 				}
-				if w.observe != nil {
-					w.observe(observation)
-				}
-				lock.Unlock()
 			}
 		}()
 	}
@@ -199,18 +234,21 @@ func (w *DurableWorker) Run(ctx context.Context) error {
 		return errors.New("invalid durable worker")
 	}
 	delay := w.config.Interval
+	wake := w.commentWake
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
-		err := w.RunOnce(ctx)
+		err := w.runRound(ctx, wake)
 		if ctx.Err() != nil {
 			return nil
 		}
 		if err == nil {
 			delay = w.config.Interval
+			wake = w.commentWake
 		} else {
 			delay = min(w.config.MaxBackoff, delay*2)
+			wake = nil
 		}
 		w.waitForNextRound(ctx, delay, err == nil)
 	}

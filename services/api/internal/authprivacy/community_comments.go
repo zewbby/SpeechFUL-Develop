@@ -393,62 +393,59 @@ func (c *Community) applyCommentIntent(ctx context.Context, tx pgx.Tx, a uuid.UU
 	if e = checkCommentContext(ctx, tx, a, v.Binding); e != nil {
 		return CommentReceipt{}, e
 	}
-	var bound string
-	e = tx.QueryRow(ctx, `SELECT identity_id::text FROM c_posts.post_identity_bindings WHERE account_id=$1 AND post_id=$2`, a, v.Binding.PostID).Scan(&bound)
-	var existing *comments.ThreadIdentityBinding
-	if e == nil {
-		existing = &comments.ThreadIdentityBinding{PostID: v.Binding.PostID, IdentityID: bound}
-	} else if !errors.Is(e, pgx.ErrNoRows) {
+	var bound *string
+	var live int
+	e = tx.QueryRow(ctx, `SELECT
+ (SELECT identity_id::text FROM c_posts.post_identity_bindings WHERE account_id=$1 AND post_id=$2),
+ CASE WHEN $3 THEN (SELECT count(*) FROM c_comments.tasks t JOIN c_comments.attempts x USING(task_id)
+ WHERE t.owner_account_id=$1 AND t.owner_visible AND x.version=(SELECT max(version) FROM c_comments.attempts WHERE task_id=t.task_id)
+ AND x.state IN ('ACCEPTED','FAILED')) ELSE 0 END`, a, v.Binding.PostID, in.Operation == comments.Create).Scan(&bound, &live)
+	if e != nil {
 		return CommentReceipt{}, e
+	}
+	var existing *comments.ThreadIdentityBinding
+	if bound != nil {
+		existing = &comments.ThreadIdentityBinding{PostID: v.Binding.PostID, IdentityID: *bound}
 	}
 	_, insert, e := comments.AcceptanceBinding(v.Binding.PostID, v.Binding.IdentityID, existing)
 	if e != nil {
 		return reject("POST_IDENTITY_BOUND")
 	}
-	var live int
-	if e = tx.QueryRow(ctx, `SELECT count(*) FROM c_comments.tasks t JOIN c_comments.attempts x USING(task_id) WHERE t.owner_account_id=$1 AND t.owner_visible AND x.version=(SELECT max(version) FROM c_comments.attempts WHERE task_id=t.task_id) AND x.state IN ('ACCEPTED','FAILED')`, a).Scan(&live); e != nil {
-		return CommentReceipt{}, e
-	}
 	if in.Operation == comments.Create && live >= 128 {
 		return reject("TASK_LIMIT_REACHED")
 	}
 	// All checks above precede the first business write.
+	writes := &pgx.Batch{}
 	if insert {
-		if _, e = tx.Exec(ctx, `INSERT INTO c_posts.post_identity_bindings(account_id,post_id,identity_id,bound_at) VALUES($1,$2,$3,$4)`, a, v.Binding.PostID, v.Binding.IdentityID, at); e != nil {
-			return CommentReceipt{}, e
-		}
+		writes.Queue(`INSERT INTO c_posts.post_identity_bindings(account_id,post_id,identity_id,bound_at) VALUES($1,$2,$3,$4)`, a, v.Binding.PostID, v.Binding.IdentityID, at)
 	}
 	if in.Operation == comments.Create {
-		_, e = tx.Exec(ctx, `INSERT INTO c_comments.tasks(task_id,comment_id,owner_account_id,post_id,identity_id,root_comment_id,target_comment_id) VALUES($1,$2,$3,$4,$5,$6,$7)`, v.TaskID, v.CommentID, a, v.Binding.PostID, v.Binding.IdentityID, nullablePostID(v.Binding.RootCommentID), nullablePostID(v.Binding.TargetCommentID))
-		if e != nil {
-			return CommentReceipt{}, e
-		}
+		writes.Queue(`INSERT INTO c_comments.tasks(task_id,comment_id,owner_account_id,post_id,identity_id,root_comment_id,target_comment_id) VALUES($1,$2,$3,$4,$5,$6,$7)`, v.TaskID, v.CommentID, a, v.Binding.PostID, v.Binding.IdentityID, nullablePostID(v.Binding.RootCommentID), nullablePostID(v.Binding.TargetCommentID))
 	}
 	var image any
 	if in.Image != nil {
 		data, _ := json.Marshal(in.Image)
 		image = data
 	}
-	_, e = tx.Exec(ctx, `INSERT INTO c_comments.attempts(task_id,version,state,accepted_at,accepted_stop_generation,body,image) SELECT $1,$2,'ACCEPTED',$3,stop_generation,$4,$6 FROM c_posts.account_publication_control WHERE account_id=$5`, v.TaskID, v.AttemptVersion, at, in.Body, a, image)
-	if e == nil && in.Image != nil {
-		_, e = tx.Exec(ctx, `INSERT INTO c_comments.images(task_id,version,content_version_id) VALUES($1,$2,$3)`, v.TaskID, v.AttemptVersion, uuid.New())
+	writes.Queue(`INSERT INTO c_comments.attempts(task_id,version,state,accepted_at,accepted_stop_generation,body,image) SELECT $1,$2,'ACCEPTED',$3,stop_generation,$4,$6 FROM c_posts.account_publication_control WHERE account_id=$5`, v.TaskID, v.AttemptVersion, at, in.Body, a, image)
+	if in.Image != nil {
+		writes.Queue(`INSERT INTO c_comments.images(task_id,version,content_version_id) VALUES($1,$2,$3)`, v.TaskID, v.AttemptVersion, uuid.New())
 	}
+	e = tx.SendBatch(ctx, writes).Close()
 	return CommentReceipt{State: "ACCEPTED", Operation: in.Operation, TaskID: v.TaskID, AttemptVersion: v.AttemptVersion}, e
 }
 
 // Account lock is already held. Lock the post next, serializing deletion and
 // publication without taking another author's account lock.
 func checkCommentContext(ctx context.Context, tx pgx.Tx, account uuid.UUID, b comments.Binding) error {
-	var visibility string
-	e := tx.QueryRow(ctx, `SELECT CASE WHEN moderation_hidden THEN 'HIDDEN' ELSE visibility END FROM c_posts.posts WHERE post_id=$1 AND NOT c_posts.accounts_blocked($2,owner_account_id) FOR UPDATE`, b.PostID, account).Scan(&visibility)
-	if errors.Is(e, pgx.ErrNoRows) || e == nil && visibility != "PUBLISHED" {
+	var visible, active bool
+	e := tx.QueryRow(ctx, `SELECT p.visibility='PUBLISHED' AND NOT p.moderation_hidden,
+ EXISTS(SELECT 1 FROM public.community_identities WHERE account_id=$2 AND identity_id=$3 AND deleted_at IS NULL)
+ FROM c_posts.posts p WHERE p.post_id=$1 AND NOT c_posts.accounts_blocked($2,p.owner_account_id) FOR UPDATE OF p`, b.PostID, account, b.IdentityID).Scan(&visible, &active)
+	if errors.Is(e, pgx.ErrNoRows) || e == nil && !visible {
 		return postError("POST_UNAVAILABLE", 409)
 	}
 	if e != nil {
-		return e
-	}
-	var active bool
-	if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.community_identities WHERE account_id=$1 AND identity_id=$2 AND deleted_at IS NULL)`, account, b.IdentityID).Scan(&active); e != nil {
 		return e
 	}
 	if !active {

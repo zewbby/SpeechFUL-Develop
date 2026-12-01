@@ -3,6 +3,7 @@ package authprivacy
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -132,5 +133,49 @@ func TestCommentTextPublicationHintsWaitForConcurrentReceipts(t *testing.T) {
 	p.finishWrite(false)
 	if len(p.wake) != 0 {
 		t.Fatal("previously released hint was sent twice")
+	}
+}
+
+func TestCommentTextPublicationHintsReleaseAFullBatch(t *testing.T) {
+	hints := commentPublicationHints{wake: make(chan struct{}, 1)}
+	for i := 0; i <= commentPublicationBatchSize; i++ {
+		hints.beginWrite()
+	}
+	for i := 0; i < commentPublicationBatchSize-1; i++ {
+		hints.finishWrite(true)
+	}
+	if len(hints.wake) != 0 {
+		t.Fatal("sent an early partial batch while writes were still in flight")
+	}
+	hints.finishWrite(true)
+	if len(hints.wake) != 1 {
+		t.Fatal("a full batch waited for the remaining writer")
+	}
+	<-hints.wake
+	hints.finishWrite(false)
+	if len(hints.wake) != 0 {
+		t.Fatal("the last writer replayed an already consumed hint")
+	}
+}
+
+func TestCommentTextPublicationRoundPreservesMaintenanceProgress(t *testing.T) {
+	hints := commentPublicationHints{wake: make(chan struct{}, 1)}
+	var order []string
+	task := func(name string) durableTask {
+		return durableTask{name, func(context.Context, int) (int, error) {
+			order = append(order, name)
+			hints.signal()
+			return 0, nil
+		}}
+	}
+	worker := &DurableWorker{
+		config: DefaultWorkerConfig(), commentTask: task("ready"), commentWake: hints.wake,
+		tasks: []durableTask{task("first"), task("second"), task("comments"), task("last")},
+	}
+	if err := worker.runRound(context.Background(), hints.wake); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(order, []string{"first", "ready", "second", "comments", "ready", "last"}) {
+		t.Fatalf("a ready batch must get one turn between maintenance tasks: %v", order)
 	}
 }
