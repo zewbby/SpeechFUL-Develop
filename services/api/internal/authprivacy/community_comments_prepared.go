@@ -400,22 +400,20 @@ func (c *Community) prepareCommentRead(ctx context.Context, tx pgx.Tx, s readSub
 		}
 		for scanned := 0; scanned < scans && offset < len(p.snapshot.IDs); scanned++ {
 			end := min(offset+limit, len(p.snapshot.IDs))
-			for _, id := range p.snapshot.IDs[offset:end] {
-				p.scanned = append(p.scanned, id)
-				p.dependencies = append(p.dependencies, id)
-				item, e := readTextComment(ctx, tx, id.String(), s.account)
-				if errors.Is(e, pgx.ErrNoRows) {
-					continue
-				}
-				if e != nil {
-					return p, e
-				}
+			ids := p.snapshot.IDs[offset:end]
+			p.scanned = append(p.scanned, ids...)
+			p.dependencies = append(p.dependencies, ids...)
+			items, e := readTextComments(ctx, tx, ids, s.account)
+			if e != nil {
+				return p, e
+			}
+			for _, item := range items {
 				if cfg != nil && (item.PostID != post || root == uuid.Nil && item.RootCommentID != nil || root != uuid.Nil && (item.RootCommentID == nil || *item.RootCommentID != root.String())) {
 					return p, postError("COMMENT_SNAPSHOT_INTEGRITY", 503)
 				}
 				page.Comments = append(page.Comments, item)
 				if item.RootCommentID == nil {
-					p.countRoots = append(p.countRoots, id)
+					p.countRoots = append(p.countRoots, uuid.MustParse(item.ID))
 				}
 			}
 			offset = end

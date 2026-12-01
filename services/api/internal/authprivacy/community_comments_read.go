@@ -6,9 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
-	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/readtiming"
 	"time"
 
 	"github.com/google/uuid"
@@ -232,17 +230,11 @@ func (c *Community) readCommentsLegacy(ctx context.Context, b [32]byte, q Commen
 			}
 		}
 		end := min(offset+limit, len(ids))
-		r := TextCommentPage{SnapshotID: base64.RawURLEncoding.EncodeToString(snapshotID[:]), Comments: []TextComment{}}
-		for _, id := range ids[offset:end] {
-			item, e := readTextComment(ctx, tx, id.String(), account)
-			if errors.Is(e, pgx.ErrNoRows) {
-				continue
-			}
-			if e != nil {
-				return nil, e
-			}
-			r.Comments = append(r.Comments, item)
+		items, e := readTextComments(ctx, tx, ids[offset:end], account)
+		if e != nil {
+			return nil, e
 		}
+		r := TextCommentPage{SnapshotID: base64.RawURLEncoding.EncodeToString(snapshotID[:]), Comments: items}
 		if end < len(ids) {
 			cursor := c.commentCursor(snapshotID, end)
 			r.NextCursor = &cursor
@@ -261,87 +253,6 @@ func (c *Community) readCommentsLegacy(ctx context.Context, b [32]byte, q Commen
 		}
 		return r, nil
 	})
-}
-func readCommentAuthor(ctx context.Context, tx pgx.Tx, viewer uuid.UUID, identity string) (CommentAuthor, error) {
-	var r CommentAuthor
-	var nickname, avatar *string
-	var deleted *time.Time
-	var state string
-	e := tx.QueryRow(ctx, `SELECT l.short_code,i.nickname,i.avatar,i.deleted_at,a.state FROM public.community_identities i JOIN c_auth.accounts a ON a.account_id=i.account_id JOIN c_posts.identity_public_labels l USING(identity_id) WHERE i.identity_id=$1 AND NOT c_posts.accounts_blocked($2,i.account_id)`, identity, viewer).Scan(&r.Ref, &nickname, &avatar, &deleted, &state)
-	if e != nil {
-		return r, e
-	}
-	r.State = "ACTIVE"
-	if state == "CLOSED" {
-		r.State = "ACCOUNT_CLOSED"
-	} else if deleted != nil {
-		r.State = "IDENTITY_DELETED"
-	}
-	if r.State == "ACTIVE" {
-		if nickname == nil || avatar == nil {
-			return r, ErrAuthorizationUnavailable
-		}
-		r.Nickname = *nickname
-		r.Avatar = *avatar
-	} else {
-		r.Nickname = "已停用身份 " + r.Ref
-		r.Avatar = "inactive-v1"
-	}
-	return r, nil
-}
-func readTextComment(ctx context.Context, tx pgx.Tx, id string, account uuid.UUID) (TextComment, error) {
-	defer readtiming.Span(ctx, "comment_projection")()
-	var r TextComment
-	var identity string
-	e := tx.QueryRow(ctx, `SELECT t.comment_id::text,t.post_id::text,t.root_comment_id::text,t.target_comment_id::text,x.body,x.terminal_at,t.identity_id::text,(t.identity_id=p.identity_id),CASE WHEN t.root_comment_id IS NULL THEN (SELECT count(*) FROM c_comments.tasks z JOIN c_comments.attempts a ON a.task_id=z.task_id AND a.state='PUBLISHED' JOIN public.community_identities zi ON zi.identity_id=z.identity_id WHERE z.root_comment_id=t.comment_id AND z.post_id=t.post_id AND z.deleted_at IS NULL AND NOT COALESCE((to_jsonb(z)->>'moderation_hidden')::boolean,false) AND NOT c_posts.accounts_blocked($2,zi.account_id)) ELSE 0 END FROM c_comments.tasks t JOIN c_comments.attempts x ON x.task_id=t.task_id AND x.state='PUBLISHED' JOIN public.community_identities ci ON ci.identity_id=t.identity_id JOIN c_posts.posts pp ON pp.post_id=t.post_id AND pp.visibility='PUBLISHED' AND NOT pp.moderation_hidden JOIN c_posts.publication_tasks p ON p.post_id=t.post_id WHERE t.comment_id=$1 AND t.deleted_at IS NULL AND NOT c_posts.accounts_blocked($2,ci.account_id) AND NOT c_posts.accounts_blocked($2,pp.owner_account_id) AND NOT COALESCE((to_jsonb(t)->>'moderation_hidden')::boolean,false) AND NOT EXISTS(SELECT 1 FROM c_comments.tasks root_row WHERE root_row.comment_id=t.root_comment_id AND (root_row.deleted_at IS NOT NULL OR COALESCE((to_jsonb(root_row)->>'moderation_hidden')::boolean,false)))`, id, account).Scan(&r.ID, &r.PostID, &r.RootCommentID, &r.TargetCommentID, &r.Body, &r.PublishedAt, &identity, &r.IsPostAuthor, &r.ReplyCount)
-	if e != nil {
-		return r, e
-	}
-	if e = tx.QueryRow(ctx, `SELECT count(*),EXISTS(SELECT 1 FROM c_comments.likes WHERE comment_id=$1 AND account_id=$2) FROM c_comments.likes WHERE comment_id=$1`, id, account).Scan(&r.LikeCount, &r.LikedByMe); e != nil {
-		return r, e
-	}
-	var raw []byte
-	var content string
-	e = tx.QueryRow(ctx, `SELECT metadata,content_version_id::text FROM c_comments.images m JOIN c_comments.tasks t USING(task_id) JOIN c_comments.attempts x ON x.task_id=m.task_id AND x.version=m.version AND x.state='PUBLISHED' WHERE t.comment_id=$1 AND m.payload IS NOT NULL AND m.erased_at IS NULL`, id).Scan(&raw, &content)
-	if e == nil {
-		var meta struct {
-			Width  int    `json:"displayWidth"`
-			Height int    `json:"displayHeight"`
-			MIME   string `json:"mimeType"`
-		}
-		if json.Unmarshal(raw, &meta) != nil {
-			return r, ErrAuthorizationUnavailable
-		}
-		var media string
-		if e = tx.QueryRow(ctx, `SELECT x.image->>'mediaId' FROM c_comments.tasks t JOIN c_comments.attempts x ON x.task_id=t.task_id AND x.state='PUBLISHED' WHERE t.comment_id=$1`, id).Scan(&media); e != nil {
-			return r, e
-		}
-		r.Image = PublishedCommentImage{media, content, meta.Width, meta.Height, meta.MIME, true}
-	} else if !errors.Is(e, pgx.ErrNoRows) {
-		return r, e
-	}
-	r.PublishedAt = r.PublishedAt.UTC()
-	r.Author, e = readCommentAuthor(ctx, tx, account, identity)
-	if e != nil {
-		return r, e
-	}
-	if r.TargetCommentID != nil {
-		var targetIdentity string
-		if e = tx.QueryRow(ctx, `SELECT identity_id::text FROM c_comments.tasks WHERE comment_id=$1`, *r.TargetCommentID).Scan(&targetIdentity); e != nil {
-			return r, e
-		}
-		// A reply target whose author is blocked is invisible to this viewer.
-		// Keep the reply content and drop only the reply-to relation.
-		author, e := readCommentAuthor(ctx, tx, account, targetIdentity)
-		if errors.Is(e, pgx.ErrNoRows) {
-			return r, nil
-		}
-		if e != nil {
-			return r, e
-		}
-		r.ReplyTo = &CommentRelation{CommentID: *r.TargetCommentID, Author: author}
-	}
-	return r, nil
 }
 
 type PublishedCommentImage struct {

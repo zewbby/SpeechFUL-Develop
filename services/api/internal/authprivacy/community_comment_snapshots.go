@@ -364,14 +364,11 @@ func (c *Community) readCommentsWithSnapshots(ctx context.Context, bearer [32]by
 		page := TextCommentPage{SnapshotID: base64.RawURLEncoding.EncodeToString(ref.ID[:]), Comments: []TextComment{}}
 		for scanned := 0; scanned < 3 && offset < len(snapshot.IDs); scanned++ {
 			end := min(offset+limit, len(snapshot.IDs))
-			for _, id := range snapshot.IDs[offset:end] {
-				item, e := readTextComment(ctx, tx, id.String(), account)
-				if errors.Is(e, pgx.ErrNoRows) {
-					continue
-				}
-				if e != nil {
-					return nil, e
-				}
+			items, e := readTextComments(ctx, tx, snapshot.IDs[offset:end], account)
+			if e != nil {
+				return nil, e
+			}
+			for _, item := range items {
 				if item.PostID != post || (root == uuid.Nil && item.RootCommentID != nil) || (root != uuid.Nil && (item.RootCommentID == nil || *item.RootCommentID != root.String())) {
 					return nil, postError("COMMENT_SNAPSHOT_INTEGRITY", 503)
 				}

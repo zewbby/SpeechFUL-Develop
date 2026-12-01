@@ -51,9 +51,11 @@ type durableTask struct {
 }
 
 type DurableWorker struct {
-	config  WorkerConfig
-	tasks   []durableTask
-	observe WorkerObserver
+	config      WorkerConfig
+	tasks       []durableTask
+	observe     WorkerObserver
+	commentWake <-chan struct{}
+	commentTask durableTask
 }
 
 func NewCommunityWorker(c *Community, config WorkerConfig, sign Signer, receive ReceiptReceiver, observe WorkerObserver) (*DurableWorker, error) {
@@ -107,7 +109,12 @@ func NewCommunityWorker(c *Community, config WorkerConfig, sign Signer, receive 
 	if c.recommendation != nil && c.recommendation.installed {
 		tasks = append(tasks, durableTask{"recommendation_cleanup", c.CleanRecommendation})
 	}
-	return &DurableWorker{config: config, tasks: tasks, observe: observe}, nil
+	w := &DurableWorker{config: config, tasks: tasks, observe: observe}
+	if c.CommentsEnabled() {
+		w.commentWake = c.comments.publication.wake
+		w.commentTask = durableTask{"comments", countTask(c.publishReadyComments)}
+	}
+	return w, nil
 }
 
 func NewVerifierWorker(e *Eligibility, config WorkerConfig, observe WorkerObserver) (*DurableWorker, error) {
@@ -126,16 +133,62 @@ func NewVerifierWorker(e *Eligibility, config WorkerConfig, observe WorkerObserv
 	return &DurableWorker{config: config, tasks: tasks, observe: observe}, nil
 }
 
+func (w *DurableWorker) runTask(ctx context.Context, task durableTask) (WorkerObservation, error) {
+	started := time.Now()
+	taskCtx, cancel := context.WithTimeout(ctx, w.config.TaskTimeout)
+	defer cancel()
+	limit := w.config.BatchSize
+	if task.name == "recommendation_cleanup" {
+		limit = min(limit*2048, 32768)
+	}
+	count, err := task.run(taskCtx, limit)
+	return WorkerObservation{Name: task.name, Processed: count, Duration: time.Since(started), Failed: err != nil, BatchLimit: limit}, err
+}
+
 // RunOnce has no overlapping rounds. Context cancellation stops accepting work
 // and waits for the bounded in-flight tasks, including their durable finalizers.
 func (w *DurableWorker) RunOnce(ctx context.Context) error {
+	return w.runRound(ctx, nil)
+}
+
+func (w *DurableWorker) runRound(ctx context.Context, wake <-chan struct{}) error {
 	if w == nil || w.config.Validate() != nil {
 		return errors.New("invalid durable worker")
 	}
 	jobs := make(chan durableTask)
 	var wg sync.WaitGroup
 	var lock sync.Mutex
+	var commentClass sync.Mutex
 	var failures []error
+	run := func(task durableTask) {
+		observation, err := w.runTask(ctx, task)
+		lock.Lock()
+		defer lock.Unlock()
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", task.name, err))
+		}
+		if w.observe != nil {
+			w.observe(observation)
+		}
+	}
+	// Give a queued publication one turn between maintenance classes. It uses
+	// the same worker slot; a full batch cannot starve the next regular task.
+	tryPublication := func() {
+		if wake == nil || !commentClass.TryLock() {
+			return
+		}
+		defer commentClass.Unlock()
+		lock.Lock()
+		healthy := len(failures) == 0
+		lock.Unlock()
+		if healthy {
+			select {
+			case <-wake:
+				run(w.commentTask)
+			default:
+			}
+		}
+	}
 	concurrency := min(w.config.Concurrency, len(w.tasks))
 	for i := 0; i < concurrency; i++ {
 		wg.Add(1)
@@ -145,22 +198,16 @@ func (w *DurableWorker) RunOnce(ctx context.Context) error {
 				if ctx.Err() != nil {
 					return
 				}
-				started := time.Now()
-				taskCtx, cancel := context.WithTimeout(ctx, w.config.TaskTimeout)
-				limit := w.config.BatchSize
-				if task.name == "recommendation_cleanup" {
-					limit = min(limit*2048, 32768)
+				if task.name == "comments" {
+					commentClass.Lock()
+					run(task)
+					commentClass.Unlock()
+				} else {
+					tryPublication()
+					if ctx.Err() == nil {
+						run(task)
+					}
 				}
-				count, err := task.run(taskCtx, limit)
-				cancel()
-				lock.Lock()
-				if err != nil {
-					failures = append(failures, fmt.Errorf("%s: %w", task.name, err))
-				}
-				if w.observe != nil {
-					w.observe(WorkerObservation{Name: task.name, Processed: count, Duration: time.Since(started), Failed: err != nil, BatchLimit: limit})
-				}
-				lock.Unlock()
 			}
 		}()
 	}
@@ -187,25 +234,50 @@ func (w *DurableWorker) Run(ctx context.Context) error {
 		return errors.New("invalid durable worker")
 	}
 	delay := w.config.Interval
+	wake := w.commentWake
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
-		err := w.RunOnce(ctx)
+		err := w.runRound(ctx, wake)
 		if ctx.Err() != nil {
 			return nil
 		}
 		if err == nil {
 			delay = w.config.Interval
+			wake = w.commentWake
 		} else {
 			delay = min(w.config.MaxBackoff, delay*2)
+			wake = nil
 		}
-		timer := time.NewTimer(delay)
+		w.waitForNextRound(ctx, delay, err == nil)
+	}
+}
+
+// Only the comment class runs on a hint, with the normal batch and timeout.
+// A fixed deadline preserves maintenance progress under continuous sends.
+func (w *DurableWorker) waitForNextRound(ctx context.Context, delay time.Duration, healthy bool) {
+	var wake <-chan struct{}
+	if healthy {
+		wake = w.commentWake
+	}
+	deadline := time.Now().Add(delay)
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	for ctx.Err() == nil && time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
-			timer.Stop()
-			return nil
+			return
 		case <-timer.C:
+			return
+		case <-wake:
+			observation, err := w.runTask(ctx, w.commentTask)
+			if w.observe != nil {
+				w.observe(observation)
+			}
+			if err != nil {
+				wake = nil // Retry on the normal polling/backoff schedule.
+			}
 		}
 	}
 }
