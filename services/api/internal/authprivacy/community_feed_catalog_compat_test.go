@@ -11,7 +11,7 @@ import (
 )
 
 func TestFeedLegacyCatalogKeepsDiscoveryAndPreferencesCompatiblePostgres(t *testing.T) {
-	l := newPostLab(t)
+	l := preparedFeedLab(t)
 	ctx := context.Background()
 	legacy := channels.WithLegacyCatalog(ctx)
 	owner := sessionTestAccount(t, l, "legacy_catalog_owner")
@@ -20,8 +20,11 @@ func TestFeedLegacyCatalogKeepsDiscoveryAndPreferencesCompatiblePostgres(t *test
 	intent := postTestIntent(t, l, identity)
 	intent.Title = "分类兼容校验"
 	existing := intent.ChannelID
-	for _, id := range []string{existing, channels.DailySharingID, existing} {
-		intent.ChannelID = id
+	for i := range 12 {
+		intent.ChannelID = existing
+		if i == 11 {
+			intent.ChannelID = channels.DailySharingID
+		}
 		postTestCommand(t, l, owner.SessionToken, postTestKey(t), intent)
 	}
 	postTestPublish(t, l)
@@ -31,11 +34,11 @@ func TestFeedLegacyCatalogKeepsDiscoveryAndPreferencesCompatiblePostgres(t *test
 		ctx  context.Context
 		want int
 	}{
-		{"legacy", legacy, 2},
-		{"v2", ctx, 3},
+		{"legacy", legacy, 11},
+		{"v2", ctx, 12},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			q := PostQuery{Kind: PostFeed, Limit: 1, Incremental: true}
+			q := PostQuery{Kind: PostFeed, Limit: 10, Incremental: true}
 			n := 0
 			for range tc.want + 1 {
 				response, err := l.c.ReadPosts(tc.ctx, reader.SessionToken, q)
@@ -52,7 +55,7 @@ func TestFeedLegacyCatalogKeepsDiscoveryAndPreferencesCompatiblePostgres(t *test
 				if page.NextCursor == nil {
 					break
 				}
-				q.Cursor = *page.NextCursor
+				q.Cursor, q.Limit = *page.NextCursor, 5
 			}
 			if n != tc.want {
 				t.Fatalf("feed count %d, want %d", n, tc.want)
