@@ -10,16 +10,25 @@ import (
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/readtiming"
 )
 
+// labGateNow reads the same clock the Gate uses for group election, so forced
+// windows stay exact under both the wall clock and a controlled test clock.
+func labGateNow(l *lab) time.Time {
+	if l.gate.clock != nil {
+		return l.gate.clock()
+	}
+	return time.Now()
+}
+
 // holdLabReadGroupWindow makes the next protected read a group follower with
 // half a window of margin so test scheduling cannot promote it to leader.
 func holdLabReadGroupWindow(l *lab) {
-	l.gate.readCommit.Store(time.Now().Add(-authorizationReadCommitInterval / 2).UnixNano())
+	l.gate.readCommit.Store(labGateNow(l).Add(-authorizationReadCommitInterval / 2).UnixNano())
 }
 
 // forceLabReadGroupLeader makes the next protected read lead its group window
 // so per-read checkpoint assertions observe the single leader anchor write.
 func forceLabReadGroupLeader(l *lab) {
-	l.gate.readCommit.Store(time.Now().Add(-2 * authorizationReadCommitInterval).UnixNano())
+	l.gate.readCommit.Store(labGateNow(l).Add(-2 * authorizationReadCommitInterval).UnixNano())
 }
 
 // The comment list is a protected read: a group follower validates under the

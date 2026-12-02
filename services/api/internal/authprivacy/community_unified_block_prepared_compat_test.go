@@ -129,6 +129,9 @@ func TestUnifiedDMBlockPreparedReadCompatibilityPostgres(t *testing.T) {
 		preparedReadPool(t, l, func(n int) {
 			finals = n
 			if n != 1 {
+				// The conflicting attempt consumed the election window; the
+				// rebuilt attempt still owns the one final checkpoint.
+				forceLabReadGroupLeader(f.l)
 				return
 			}
 			// The real block command commits after the feed's RO preparation

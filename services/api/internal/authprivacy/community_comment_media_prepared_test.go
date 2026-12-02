@@ -58,6 +58,9 @@ func TestPreparedCommentMediaOriginalAndFallbackPostgres(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// The shared prepared read is a group follower unless it is elected;
+		// pin the one expected checkpoint to this read.
+		forceLabReadGroupLeader(f.l)
 		ctx, trace := readtiming.Start(context.Background())
 		r, err := f.l.c.ReadCommentImage(ctx, f.viewer.SessionToken, f.post, f.comment, f.image)
 		if err != nil || !bytes.Equal(r.Value.(ImageBytes).Bytes, f.data) || r.Value.(ImageBytes).MIME != "image/png" {
@@ -124,6 +127,10 @@ func TestPreparedCommentMediaRacesPostgres(t *testing.T) {
 			if mode == "missing_session" {
 				post = uuid.NewString()
 			}
+			// Pin the ACK-loss attempt to the leader path so it owns the one
+			// final checkpoint; changed-visibility modes conflict before any
+			// anchor write regardless of election.
+			forceLabReadGroupLeader(f.l)
 			r, err := f.l.c.ReadCommentImage(ctx, f.viewer.SessionToken, post, f.comment, f.image)
 			if err == nil || r.Value != nil || !r.ExpiresAt.IsZero() {
 				t.Fatal("stale comment image released bytes or renewal", err)

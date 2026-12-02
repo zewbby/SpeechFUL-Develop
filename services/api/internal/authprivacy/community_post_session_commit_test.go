@@ -45,6 +45,7 @@ func TestFeedPostSessionPreparationSingleCheckpointPostgres(t *testing.T) {
 	post := postTestCommand(t, l, owner.SessionToken, postTestKey(t), postTestIntent(t, l, identity)).PostID
 	postTestPublish(t, l)
 	advanceClosureClock(t, control, control.clock.now().Add(time.Minute))
+	forceLabReadGroupLeader(l)
 	ctx, trace := readtiming.Start(context.Background())
 	response, err := l.c.ReadPosts(ctx, reader.SessionToken, PostQuery{Kind: PostDetail, ID: post})
 	if err != nil || response.Value.(posts.PublicPostResponse).Post.PostID != post {
