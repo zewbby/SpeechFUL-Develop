@@ -16,6 +16,12 @@ func holdLabReadGroupWindow(l *lab) {
 	l.gate.readCommit.Store(time.Now().Add(-authorizationReadCommitInterval / 2).UnixNano())
 }
 
+// forceLabReadGroupLeader makes the next protected read lead its group window
+// so per-read checkpoint assertions observe the single leader anchor write.
+func forceLabReadGroupLeader(l *lab) {
+	l.gate.readCommit.Store(time.Now().Add(-2 * authorizationReadCommitInterval).UnixNano())
+}
+
 // The comment list is a protected read: a group follower validates under the
 // shared Gate row and anchor locks, commits its session/snapshot writes, and
 // leaves the independent checkpoint to the elected leader.

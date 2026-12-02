@@ -474,6 +474,7 @@ func TestFeedPreparedBatchRestrictedRuntimePostgres(t *testing.T) {
 	if e = clone.checkPreparedFeedReadSchema(ctx); e != nil {
 		t.Fatal(e)
 	}
+	forceLabReadGroupLeader(l)
 	traced, trace := readtiming.Start(ctx)
 	r, e := clone.ReadPosts(traced, reader.SessionToken, PostQuery{Kind: PostFeed, Limit: 5})
 	if e != nil {
@@ -567,6 +568,7 @@ func checkNativePreparedProjection(t *testing.T, l *lab, bearer [32]byte, limit,
 	clone := *l.c
 	clone.pool = pool
 	clone.posts.preparedFeedReads = true
+	forceLabReadGroupLeader(l)
 	traced, spans := readtiming.Start(ctx)
 	result, e := clone.ReadPosts(traced, bearer, PostQuery{Kind: PostFeed, Limit: limit, ImageSizes: true})
 	if e != nil {

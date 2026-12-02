@@ -144,6 +144,7 @@ func TestUnifiedDMBlockPreparedReadCompatibilityPostgres(t *testing.T) {
 				t.Fatal("unified block did not use exactly one final C checkpoint", changed, writeTrace.Snapshot())
 			}
 		})
+		forceLabReadGroupLeader(f.l)
 		readCtx, trace := readtiming.Start(ctx)
 		response, e := l.c.ReadPosts(readCtx, f.viewer.SessionToken, PostQuery{Kind: PostFeed, Limit: 20})
 		if e != nil {

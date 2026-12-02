@@ -5,16 +5,18 @@
 - 执行 Session（指挥模式）：无
 - 分支／Worktree／PR：`perf/gate-read-path-20261202`；`E:\speechful-gate-perf`；PR 未创建（未推送）
 - 本轮规则版本（指挥模式）：不适用
-- 授权依据与边界：用户指令「按照这个优化，优化好之后直接再跑一轮测试」；要求报告只输出接口与参数；「我不发布先」。范围：本机实现、定向测试、200 VU 本地隔离压测。未授权 push、PR、合并、GitHub Release，未改动线上试用环境；`E:\SpeechFUL-build-v1.3.6` 的 APK 构建改动保持原样。
-- 需求确认：按用户引用清单执行：候选预检不再取独占行锁（仅写路径保留）、候选预检每请求只读一次 Gate 行、`last_activity_at` 超过 60s 才写、发布 worker 独立于请求路径、核对网络配额。无未决产品取舍。
+- 授权依据与边界：用户指令「按照这个优化，优化好之后直接再跑一轮测试」；要求报告只输出接口与参数；「我不发布先」。组提交方案经用户确认（引用「先做组提交（方案 1）：不动安全语义，预计能把每请求摊销成本从 8–9ms 降到亚毫秒级，这是当前性价比最高的一步」并批注「就按这个做一下吧」）。范围：本机实现、定向测试、200 VU 本地隔离压测。未授权 push、PR、合并、GitHub Release，未改动线上试用环境；`E:\SpeechFUL-build-v1.3.6` 的 APK 构建改动保持原样。
+- 需求确认：第一轮按用户引用清单执行候选预检与会话写入优化（`65bc490`）。第二轮在用户确认下实现读路径组提交：每个进程每秒选出一个 leader 执行原样 `CommitAuthorized`，其余读请求在 Gate 行与 anchor 共享锁下完成最终校验并提交；不改变冻结、代次、证据、回放语义。无未决产品取舍。
 - 更新日期：2026-12-02
-- 状态：实现 已完成；验证 PASS（定向测试）／FAIL（全量套件超时及环境依赖）；合并 未合并；发布 未发布
+- 状态：实现 已完成（`e1cd9db`）；验证 PASS（定向测试；1 项既有失败已归因）／全量套件 进行中；压测 PASS（200 VU 相邻 A/B）；合并 未合并；发布 未发布
 
 ## 目标与范围
 
-缩短受保护读路径的 Gate 预检与 `c_auth.sessions` 写入，同时保持 `CommitAuthorized` 为唯一最终授权点。覆盖 feed、帖子详情、评论列表、私信目录、私信发送、评论发布、帖子发布。不改变 Gate 安全语义，不绕过认证、冻结、代次或证据检查，不修改正式数据。
+缩短受保护读路径的 Gate 预检、最终提交与 `c_auth.sessions` 写入，同时保持 `CommitAuthorized` 为唯一最终授权点。覆盖 feed、帖子详情、评论列表、私信目录、私信发送、评论发布、帖子发布。不改变 Gate 安全语义，不绕过认证、冻结、代次或证据检查，不修改正式数据。
 
-实现（`65bc490`，8 files，+130/−7）：
+### 第一轮（`65bc490`，已完成）
+
+实现（8 files，+130/−7）：
 
 - `community_post_candidate_gate.go`：`postCandidateDecision` 先走共享只读路径；SQL Gate 行 `FOR SHARE`，anchor 文件 `flock(LOCK_SH)`；遇 checkpoint 回放、freeze 持久化或任何不一致时回退原独占路径。
 - `authorization_evidence.go`：新增 `withReadLocked`，共享锁读取 anchor，保持行→文件锁顺序；共享持有者不写 anchor。
@@ -24,31 +26,49 @@
 - `community_posts_lifecycle.go`：帖子发布与 payload 清理改用只读候选决定，去掉每任务 `Snapshot`；评论批量发布在 PR #53 已采用该方式。
 - 未新增独立 worker 池：现有 `DurableWorker` 已独立于 HTTP 请求路径运行，评论发布有独立唤醒通道；本轮只去除每任务 Snapshot 写。
 
+### 第二轮：读路径组提交（`e1cd9db`，本次）
+
+实现（15 files，+约 230）：每个进程维护一个 `authorizationReadCommitInterval = 1s` 的窗口。窗口内第一个读请求经 CAS 选为 leader，调用未改动的 `CommitAuthorized`（保留 checkpoint 推进、`ReadAdvance`、冻结、时间回拨检测；checkpoint 滞后 ≤1s，远小于 5s `authorizationSkew`）。其余读请求为 follower：Gate 行 `FOR SHARE` + anchor `LOCK_SH`，执行 `inspect` 与最终校验，业务动作与会话续期在同一事务内提交，但不写 checkpoint；PostgreSQL 对并发 WAL 提交做组提交。
+
+- `authorization_gate.go`：`readCommitDue` 窗口选举（时钟回拨时也选 leader，交由独占路径检测并冻结）、`CommitAuthorizedRead`（leader 直达原 `CommitAuthorized`；follower 共享锁校验、失败闭合、独立 10s commit 上下文）、`errSharedAuthorizationUnavailable`。
+- `authorization_checkpoint.go`：`pendingReadAdvance` 仅把「anchor 领先 SQL 且 `ReadAdvance.PreviousID == row.checkpoint`」视为待回放；SQL 已追上后的历史记账不阻断共享读。
+- `community_posts.go`：`withPostSessionMode(..., sharedRead)`；`withPostSessionRead` / `withPostSessionAtPreparedShared`。自定义 authority 仍走原 `CommitAuthorized`。
+- `community_posts_read.go`：`postReadOnlyKind` 覆盖 10 个只读 Post kind（ComposerContext、ChannelFeed、Feed、FeedPreferences、Detail、Author、OwnList、LikedList、FavoriteList、Capabilities）；`PostViewRecord`、`PostTaskDetail`、`PostTaskList` 等写路径保持独占。
+- `community_prepared_reads.go`：prepared 读最终复核改走共享变体。
+- `community_comments.go` / `community_comments_read.go` / `community_comment_snapshots.go`：评论列表（含快照签发）改走 `withCommentSessionRead`；评论命令回执与发布保持独占。
+- `community_direct_messages.go` / `community_direct_message_chat.go`：私信目录读改走 `withDMSessionRead`；发送、回执、ACK、设置保持独占。
+- 测试：新增 `authorization_gate_read_group_test.go`（leader 推进／follower 不写 checkpoint、共享并发校验、冻结等待已校验读、pending advance 闭合且 Abort 回放、leader 失败下窗口重选）；新增 `community_read_group_wiring_test.go`（评论列表与私信目录 follower 不写 anchor、SQL commit=1）；更新 prepared 生命周期与 plan 断言为组提交契约（follower `anchor_write=0`、`sql_commit=1`）。
+
 ## 接口与依赖
 
-无跨模块契约变化。所有受保护业务仍在一个最终 `CommitAuthorized` 事务内完成权威校验与提交。
+无跨模块契约变化。所有受保护业务仍在最终事务内完成权威校验与提交；leader 路径与第一轮完全一致。任何自定义 `AuthorizationGate` 实现保留原 `CommitAuthorized` 契约。
 
 ## 验收标准
 
 - 200 VU 混合读写无错误，HTTP 仅 200/202；Gate 保持 OPEN 且 generation 不漂移。
 - 定向测试覆盖：候选回退/冻结/回滚边界、最终事务冻结与续期、评论批量并发发布、会话最终复验、账号锁不跨冻结。
+- 组提交覆盖：leader 每秒至多一次 checkpoint 推进；follower 不写 anchor 且不改变 checkpoint；冻结等待已校验读提交；pending advance 失败闭合并由 Abort 回放；时间回拨由 leader 的独占路径检测。
 - 压测报告只包含接口与参数。
 
 ## 当前进度与证据
 
 | 项目 | 被测版本／环境 | 结果与证据 |
 | --- | --- | --- |
-| 实现 | `65bc490` | 完成上述 8 文件改动 |
-| 定向测试 | `65bc490`；WSL Ubuntu 24.04 / Go 1.22.2 / PostgreSQL 16.15 一次性集群；`COMMENT_SNAPSHOT_REDIS_SERVER=/usr/bin/redis-server`；`go test -race -count=1 -v -p 1 -run '<7 组 pattern>' ./internal/authprivacy` | PASS：20 tests，143.439s；日志 `docs/tasks/evidence/gate-read-path-tests-20261202.txt` |
-| 全量套件 | `65bc490`；同一环境 `go test -race ./internal/authprivacy` | FAIL：1200s 超时于 `TestFeedPostSearchHistorySchemaAndGatePostgres`（pgxpool 目录查询栈）。未归因于本改动；同名定向测试通过。 |
-| 环境依赖测试 | `65bc490` | BLOCKED：`TestCommentSnapshotHTTPSPostgres`（缺少 owned Redis）、`TestSharedRateRealTLSRuntimeNewSameKeyAndFaultIsolationPostgres`（owned Goose migration）、`TestSharedRateFourUploadPathsRealTLSWireBytesAndRetransmission`（pinned image fixture）。 |
-| 二进制部署 | `65bc490` | `community.new` sha256 `8dbc2171…41d3`；`verifier.new` sha256 `9a6416cc…f683`；8443 readiness 200；计时开关关闭。 |
-| 200 VU 压测 | `65bc490`（13:24 轮）／`24c5241`（13:38 轮） | 优化 43,395 req / 143.9 RPS / 0.00% 错误 / feed P50 994.9 / P99 2,034.1；基线 40,679 req / 135.0 RPS / 0.00% / P50 1,119.7 / P99 1,451.8。同基线代码 11:31 轮为 155.7 RPS / P50 901.0，顺序漂移大于构建差异。证据：`docs/tasks/evidence/gate-read-path-20261202/`。 |
-| 并发梯度 | 同上 | ≤100 VU 基本重合；200 VU：优化 139.3 vs 基线 148.0 RPS（10s 窗口；优化 13:33、基线 11:45）。 |
-| 网络配额 | 200 VU 轮 | 全部 200/202，无 429/5xx；每客户端 IP 低于 `networkMutationCapacity=120/min`、`networkQueryCapacity=240/min`。 |
+| 第一轮实现 | `65bc490` | 完成 8 文件改动 |
+| 第一轮定向测试 | `65bc490`；WSL Ubuntu 24.04 / Go 1.22.2 / PostgreSQL 16.15 一次性集群；`COMMENT_SNAPSHOT_REDIS_SERVER=/usr/bin/redis-server`；`go test -race -count=1 -v -p 1 -run '<7 组 pattern>' ./internal/authprivacy` | PASS：20 tests，143.439s；日志 `docs/tasks/evidence/gate-read-path-tests-20261202.txt` |
+| 第二轮实现 | `e1cd9db` | 完成组提交与评论/私信只读入口接入；见上节文件清单 |
+| 第二轮组提交定向 | 同上；`go test -race -count=1 -v -timeout=10m -run 'TestGateReadGroup\|TestCommentListReadUsesGateReadGroup\|TestDMChatDirectoryReadUsesGateReadGroup'` | PASS：5 + 2 tests；`authorization_gate_read_group_test.go`、`community_read_group_wiring_test.go` |
+| 第二轮组合定向 | 同上；`go test -race -count=1 -v -timeout=30m -run 'TestComment\|TestDM\|TestFeedPostSession\|TestAuthorizationGate\|TestGateReadGroup' ./internal/authprivacy` | PASS 66 / FAIL 1 / SKIP 17；失败项 `TestCommentSnapshotRedisSQLPublicationCompatibilityAndRecovery` 为 `65bc490` 既有失败（60s 会话写入节流使注入触发器不触发），已在控制树复现；详见 `docs/tasks/evidence/gate-read-path-20261202/gate-read-group-tests-20261202.md` 与完整日志 `gate-read-group-targeted-20261202.txt` |
+| 全量套件 | `65bc490` 上一轮 / `e1cd9db` 本轮 | 上一轮 FAIL：1200s 超时于 `TestFeedPostSearchHistorySchemaAndGatePostgres`；本轮待复跑 |
+| 环境依赖测试 | 两轮相同 | SKIP：`TestCommentBusinessMediaDeleteLikesNoticesPostgres`（dedicated real validator）、Goose 迁移链、部分 DM governance fixture；与改动无关 |
+| 二进制部署 | `e1cd9db` | `community.group` sha256 `f25dadd9…ce43`；`verifier.group` sha256 `ef123426…a1b`；对照 `community.ctl`（`65bc490`）sha256 `c8cab861…3556` |
+| 200 VU 压测 | `65bc490` 对照 → `e1cd9db` 组提交；WSL2 Ubuntu 24.04 / PostgreSQL 16.15 / 200 VU；预热 30s + 测量 300s | PASS：156.2 → 506.2 RPS（+224.1%）；读请求 145.4 → 478.6 RPS（+229.1%）；feed P50 889.3 → 6.0ms，P99 1,209.4 → 211.1ms；全部 200/202，0 错误；Gate 两轮均 `OPEN:4`。报告 `REPORT-2026-12-02-GATE-READ-GROUP.md`，证据 `gate-read-group-load-20261202.md` 与原始 JSON/CSV |
+| 网络配额 | 200 VU 轮 | PASS：组提交轮 200=150,001（98.62%）、202=2,098（1.38%），无 4xx/5xx/超时 |
 
 ## 阻碍与下一步
 
-- 最终 `CommitAuthorized` 的每请求持久化提交仍是串行上限；本轮安全子集未消除该提交。
-- 同代码不同时段 RPS 漂移 13.3%，跨时间轮次不能直接归因；需要固定宿主状态的多轮交错 A/B 才能给出统计结论。
+- 第一轮确认的瓶颈是每请求独占的最终 `CommitAuthorized`；第二轮组提交后，对照→组提交相邻 A/B 的总 RPS 提升 224.1%，读请求提升 229.1%，P50 从约 890ms 降至 5–8ms。
+- 本轮未做同构建重复轮；两轮为同宿主相邻执行，数据量随轮次增长（帖子 5,023→5,680，评论任务 11,151→12,807），且发布上限（评论 5/s、帖子 2/s）在组提交轮触发。差值含上述影响。
+- 组提交轮 CPU 均值 79.9%、峰值 104%，P99 仍为 200ms 量级；后续瓶颈转向 CPU 与长尾，不是 Gate 持久化。
+- 全量套件正在 `e1cd9db` 复跑；已知 `TestFeedPostSearchHistorySchemaAndGatePostgres` 在本环境曾超时。
 - 未推送、未创建 PR、未发布。

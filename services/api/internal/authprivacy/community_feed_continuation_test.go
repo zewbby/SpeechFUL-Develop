@@ -53,6 +53,7 @@ func TestFeedContinuationPreviewsPostgres(t *testing.T) {
 	query := PostQuery{Kind: PostFeed, Incremental: true, Cursor: *first.NextCursor, WindowPreviews: true, ImageSizes: true}
 	read := func() (FeedWindowPreviews, map[string]readtiming.Stage) {
 		t.Helper()
+		forceLabReadGroupLeader(f.l)
 		timed, trace := readtiming.Start(ctx)
 		response, err := f.l.c.ReadPosts(timed, f.viewer.SessionToken, query)
 		if err != nil {
