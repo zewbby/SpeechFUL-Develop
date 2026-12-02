@@ -542,6 +542,10 @@ func (g *PostgresAuthorizationGate) CommitAuthorizedRead(ctx context.Context, tx
 	finish, finishCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer finishCancel()
 	if err = observedAuthorizationCommit(finish, tx); err != nil {
+		// Shared readers never advance the checkpoint, so an uncertain commit
+		// leaves no anchor divergence for Abort to detect. Freeze explicitly:
+		// an ambiguous business outcome must remain fail closed.
+		_ = g.Freeze(finish, "UNCERTAIN_SHARED_READ_COMMIT")
 		return AuthorizationDecision{}, ErrAuthorizationUnavailable
 	}
 	return decision, nil
