@@ -159,8 +159,13 @@ func (s credentialSession) validate(a credentialAccount, final AuthorizationDeci
 }
 func (s credentialSession) renew(ctx context.Context, tx pgx.Tx, at time.Time) (time.Time, error) {
 	expires := s.expires
-	if expires.Sub(at) <= renewalWindow {
+	renew := expires.Sub(at) <= renewalWindow
+	if renew {
 		expires = at.Add(sessionLifetime)
+	} else if at.Sub(s.lastActivity) < sessionActivityWriteInterval {
+		// last_activity_at is advisory ordering metadata. Expiry renewal above
+		// stays exact; an ordinary read must not rewrite the session row.
+		return expires, nil
 	}
 	_, err := tx.Exec(ctx, `UPDATE c_auth.sessions SET last_activity_at=$2,expires_at=$3 WHERE token_digest=$1`, s.token[:], at, expires)
 	return expires, err

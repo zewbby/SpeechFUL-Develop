@@ -103,6 +103,20 @@ func (g *PostgresAuthorizationGate) readGateRow(ctx context.Context, tx pgx.Tx) 
 	return r, err
 }
 
+// readGateRowShared keeps a candidate precheck consistent with the concurrent
+// checkpoint without excluding other prechecks. The final business commit
+// still takes the row FOR UPDATE and remains the authority point.
+func (g *PostgresAuthorizationGate) readGateRowShared(ctx context.Context, tx pgx.Tx) (gateRow, error) {
+	defer readtiming.Span(ctx, "gate_row_lock")()
+	var r gateRow
+	err := tx.QueryRow(ctx, `SELECT gate_state,authorization_generation,trusted_high_watermark,evidence_version,COALESCE(checkpoint_id::text,'')
+		FROM `+g.schema+`.authorization_gate WHERE singleton_id=1 FOR SHARE`).Scan(&r.state, &r.generation, &r.highwater, &r.version, &r.checkpoint)
+	if err == nil {
+		observeGateRowAcquired(ctx, tx)
+	}
+	return r, err
+}
+
 func (g *PostgresAuthorizationGate) verifyEvidence(s SignedAuthorizationEvidence, at time.Time, key ed25519.PublicKey) (AuthorizationEvidence, error) {
 	return g.verifyEvidenceAt(s, at, key, false)
 }
@@ -317,6 +331,36 @@ func (g *PostgresAuthorizationGate) recheckLockedGateRow(ctx context.Context, tx
 		if reason != "" && !temporaryEvidenceReason(reason) && exists && !a.Frozen {
 			a.Frozen = true
 			return g.anchor.writeLocked(*a)
+		}
+		return nil
+	})
+	if err != nil || reason != "" {
+		return AuthorizationDecision{}, ErrAuthorizationUnavailable
+	}
+	return decision, nil
+}
+
+// recheckSharedGateRow verifies a candidate under a shared SQL row lock and a
+// shared cross-process anchor lock. It never writes; if the anchor is ahead of
+// SQL or any check fails, it returns unavailable so the caller can fall back to
+// the exclusive precheck, which owns checkpoint replay and freeze persistence.
+func (g *PostgresAuthorizationGate) recheckSharedGateRow(ctx context.Context, row gateRow) (AuthorizationDecision, error) {
+	if row.generation <= 0 {
+		return AuthorizationDecision{}, ErrAuthorizationUnavailable
+	}
+	var decision AuthorizationDecision
+	var reason string
+	err := g.observedSharedAnchorRead(ctx, func(a *authorizationAnchor, exists bool) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		// Reconciliation updates the SQL row and belongs to the write path.
+		if a.ReadAdvance != nil {
+			return ErrAuthorizationUnavailable
+		}
+		decision, _, _, reason = g.inspect(ctx, row, *a, exists)
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		return nil
 	})

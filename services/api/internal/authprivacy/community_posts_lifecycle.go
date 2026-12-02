@@ -158,7 +158,9 @@ func (c *Community) PublishAcceptedPosts(ctx context.Context, limit int) (int64,
 	return processed, nil
 }
 func (c *Community) publishPostCandidate(ctx context.Context, account, task uuid.UUID) error {
-	decision, err := c.gate.Snapshot(ctx)
+	// Publication needs a generation for the final authority, not a durable
+	// read checkpoint. The final CommitAuthorized still advances the checkpoint.
+	decision, err := c.postCandidateDecision(ctx, c.pool)
 	if err != nil {
 		return err
 	}
@@ -274,7 +276,7 @@ func (c *Community) CleanupPostPayloads(ctx context.Context, limit int) (int64, 
 	}
 	var count int64
 	for _, item := range items {
-		decision, e := c.gate.Snapshot(ctx)
+		decision, e := c.postCandidateDecision(ctx, c.pool)
 		if e != nil {
 			return count, e
 		}
