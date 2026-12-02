@@ -1,0 +1,6 @@
+=== RUN   TestSharedRateVerifierFallbackKeepsOriginalSQLBudgetAndDirtyAtomicity
+    community_rate_admission_test.go:574: ERROR: role "hnuhole_v_recovery" does not exist (SQLSTATE 42704)
+--- FAIL: TestSharedRateVerifierFallbackKeepsOriginalSQLBudgetAndDirtyAtomicity (2.58s)
+FAIL
+FAIL	github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy	2.600s
+FAIL

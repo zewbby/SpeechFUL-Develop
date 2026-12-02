@@ -1,0 +1,4 @@
+=== RUN   TestPrivacyDatabaseDiagnosticsPostgres
+--- PASS: TestPrivacyDatabaseDiagnosticsPostgres (2.30s)
+PASS
+ok  	github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy	3.329s

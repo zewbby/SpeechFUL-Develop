@@ -8,7 +8,7 @@
 - 授权依据与边界：用户指令「按照这个优化，优化好之后直接再跑一轮测试」；要求报告只输出接口与参数；「我不发布先」。组提交方案经用户确认（引用「先做组提交（方案 1）：不动安全语义，预计能把每请求摊销成本从 8–9ms 降到亚毫秒级，这是当前性价比最高的一步」并批注「就按这个做一下吧」）。范围：本机实现、定向测试、200 VU 本地隔离压测。未授权 push、PR、合并、GitHub Release，未改动线上试用环境；`E:\SpeechFUL-build-v1.3.6` 的 APK 构建改动保持原样。
 - 需求确认：第一轮按用户引用清单执行候选预检与会话写入优化（`65bc490`）。第二轮在用户确认下实现读路径组提交：每个进程每秒选出一个 leader 执行原样 `CommitAuthorized`，其余读请求在 Gate 行与 anchor 共享锁下完成最终校验并提交；不改变冻结、代次、证据、回放语义。无未决产品取舍。
 - 更新日期：2026-12-02
-- 状态：实现 已完成（`e1cd9db`）；验证 PASS（定向测试；1 项既有失败已归因）／全量套件 进行中；压测 PASS（200 VU 相邻 A/B）；合并 未合并；发布 未发布
+- 状态：实现 已完成（`e1cd9db`，测试口径修正 `c74d72a`）；验证 PASS（定向测试；全量套件 1 项既有失败已归因、1 项环境配置后 PASS）；压测 PASS（200 VU 相邻 A/B）；合并 未合并；发布 未发布
 
 ## 目标与范围
 
@@ -59,8 +59,9 @@
 | 第二轮实现 | `e1cd9db` | 完成组提交与评论/私信只读入口接入；见上节文件清单 |
 | 第二轮组提交定向 | 同上；`go test -race -count=1 -v -timeout=10m -run 'TestGateReadGroup\|TestCommentListReadUsesGateReadGroup\|TestDMChatDirectoryReadUsesGateReadGroup'` | PASS：5 + 2 tests；`authorization_gate_read_group_test.go`、`community_read_group_wiring_test.go` |
 | 第二轮组合定向 | 同上；`go test -race -count=1 -v -timeout=30m -run 'TestComment\|TestDM\|TestFeedPostSession\|TestAuthorizationGate\|TestGateReadGroup' ./internal/authprivacy` | PASS 66 / FAIL 1 / SKIP 17；失败项 `TestCommentSnapshotRedisSQLPublicationCompatibilityAndRecovery` 为 `65bc490` 既有失败（60s 会话写入节流使注入触发器不触发），已在控制树复现；详见 `docs/tasks/evidence/gate-read-path-20261202/gate-read-group-tests-20261202.md` 与完整日志 `gate-read-group-targeted-20261202.txt` |
-| 全量套件 | `65bc490` 上一轮 / `e1cd9db` 本轮 | 上一轮 FAIL：1200s 超时于 `TestFeedPostSearchHistorySchemaAndGatePostgres`；本轮待复跑 |
-| 环境依赖测试 | 两轮相同 | SKIP：`TestCommentBusinessMediaDeleteLikesNoticesPostgres`（dedicated real validator）、Goose 迁移链、部分 DM governance fixture；与改动无关 |
+| 全量套件 | `c74d72a`；同上环境 + `HNULIMIT_GOOSE=/home/dev/hnuhole-dev/bin/goose`；`go test -race -count=1 -v -timeout=60m -p 1 ./internal/authprivacy` | RUN 1091 / PASS 445 / FAIL 2 / SKIP 112，1950.5s。FAIL：`TestCommentSnapshotRedisSQLPublicationCompatibilityAndRecovery`（`65bc490` 既有，控制树复现）、`TestPrivacyDatabaseDiagnosticsPostgres`（一次性集群日志设置未加固；`ALTER SYSTEM` + reload 后单独复跑 PASS）。日志 `gate-read-group-full-20261202.txt`、`gate-read-group-full-privacy-rerun-20261202.txt` |
+| 测试口径修正 | `c74d72a` | 组提交 follower 不写 checkpoint，读断言改为先强制 leader 窗口；修正 6 个测试文件中的 7 处断言；定向复跑 PASS（`gate-read-group-fix-targeted-20261202.txt`） |
+| 环境依赖测试 | 两轮相同 | SKIP：`POST_MEDIA_PYTHON`/图像校验脚本权限（Windows 挂载 0777 触发 `0022` 拒绝）、`HNULIMIT_REDIS_SERVER`、推荐/Goose 专用 fixture。`TestSharedRateVerifierFallback…` 另需 `hnuhole_v_recovery` 角色与 `AUTHLAB_V_RUNTIME_DSN`，控制树同样失败 |
 | 二进制部署 | `e1cd9db` | `community.group` sha256 `f25dadd9…ce43`；`verifier.group` sha256 `ef123426…a1b`；对照 `community.ctl`（`65bc490`）sha256 `c8cab861…3556` |
 | 200 VU 压测 | `65bc490` 对照 → `e1cd9db` 组提交；WSL2 Ubuntu 24.04 / PostgreSQL 16.15 / 200 VU；预热 30s + 测量 300s | PASS：156.2 → 506.2 RPS（+224.1%）；读请求 145.4 → 478.6 RPS（+229.1%）；feed P50 889.3 → 6.0ms，P99 1,209.4 → 211.1ms；全部 200/202，0 错误；Gate 两轮均 `OPEN:4`。报告 `REPORT-2026-12-02-GATE-READ-GROUP.md`，证据 `gate-read-group-load-20261202.md` 与原始 JSON/CSV |
 | 网络配额 | 200 VU 轮 | PASS：组提交轮 200=150,001（98.62%）、202=2,098（1.38%），无 4xx/5xx/超时 |
@@ -70,5 +71,5 @@
 - 第一轮确认的瓶颈是每请求独占的最终 `CommitAuthorized`；第二轮组提交后，对照→组提交相邻 A/B 的总 RPS 提升 224.1%，读请求提升 229.1%，P50 从约 890ms 降至 5–8ms。
 - 本轮未做同构建重复轮；两轮为同宿主相邻执行，数据量随轮次增长（帖子 5,023→5,680，评论任务 11,151→12,807），且发布上限（评论 5/s、帖子 2/s）在组提交轮触发。差值含上述影响。
 - 组提交轮 CPU 均值 79.9%、峰值 104%，P99 仍为 200ms 量级；后续瓶颈转向 CPU 与长尾，不是 Gate 持久化。
-- 全量套件正在 `e1cd9db` 复跑；已知 `TestFeedPostSearchHistorySchemaAndGatePostgres` 在本环境曾超时。
+- 全量套件已在 `c74d72a` 完成：445 PASS / 2 FAIL / 112 SKIP；唯一代码相关失败为 `65bc490` 既有项，另一项经集群日志设置加固后 PASS。
 - 未推送、未创建 PR、未发布。

@@ -1,0 +1,2463 @@
+=== RUN   TestAuthorizationCheckpointSlotBufferOwnership
+--- PASS: TestAuthorizationCheckpointSlotBufferOwnership (0.23s)
+=== RUN   TestAuthorizationCheckpointSlotsBusinessReuseAndAtomicControl
+--- PASS: TestAuthorizationCheckpointSlotsBusinessReuseAndAtomicControl (0.68s)
+=== RUN   TestAuthorizationCheckpointSlotsV1Upgrade
+--- PASS: TestAuthorizationCheckpointSlotsV1Upgrade (0.03s)
+=== RUN   TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade
+=== RUN   TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade/short
+=== RUN   TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade/extra
+=== RUN   TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade/header
+=== RUN   TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade/signature
+=== RUN   TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade/length
+=== RUN   TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade/padding
+--- PASS: TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade (0.01s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade/short (0.00s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade/extra (0.00s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade/header (0.00s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade/signature (0.00s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade/length (0.00s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectDamagedV1Upgrade/padding (0.00s)
+=== RUN   TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot
+=== RUN   TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/header
+=== RUN   TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/older-signature
+=== RUN   TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/newer-signature
+=== RUN   TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/sequence
+=== RUN   TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/length
+=== RUN   TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/padding
+=== RUN   TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/signed-gap
+=== RUN   TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/signed-conflict
+=== RUN   TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/exhausted
+--- PASS: TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot (0.12s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/header (0.02s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/older-signature (0.02s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/newer-signature (0.01s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/sequence (0.01s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/length (0.01s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/padding (0.01s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/signed-gap (0.01s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/signed-conflict (0.01s)
+    --- PASS: TestAuthorizationCheckpointSlotsRejectEitherDamagedSlot/exhausted (0.01s)
+=== RUN   TestAuthorizationCheckpointPartialCrashChild
+    authorization_checkpoint_slots_test.go:225: private child process only
+--- SKIP: TestAuthorizationCheckpointPartialCrashChild (0.00s)
+=== RUN   TestAuthorizationCheckpointPartialPublicationPostgres
+=== RUN   TestAuthorizationCheckpointPartialPublicationPostgres/snapshot-atomic
+=== RUN   TestAuthorizationCheckpointPartialPublicationPostgres/snapshot-atomic/C
+=== RUN   TestAuthorizationCheckpointPartialPublicationPostgres/snapshot-atomic/V
+=== RUN   TestAuthorizationCheckpointPartialPublicationPostgres/business-slot
+=== RUN   TestAuthorizationCheckpointPartialPublicationPostgres/business-slot/C
+=== RUN   TestAuthorizationCheckpointPartialPublicationPostgres/business-slot/V
+--- PASS: TestAuthorizationCheckpointPartialPublicationPostgres (10.75s)
+    --- PASS: TestAuthorizationCheckpointPartialPublicationPostgres/snapshot-atomic (5.58s)
+        --- PASS: TestAuthorizationCheckpointPartialPublicationPostgres/snapshot-atomic/C (2.82s)
+        --- PASS: TestAuthorizationCheckpointPartialPublicationPostgres/snapshot-atomic/V (2.76s)
+    --- PASS: TestAuthorizationCheckpointPartialPublicationPostgres/business-slot (5.17s)
+        --- PASS: TestAuthorizationCheckpointPartialPublicationPostgres/business-slot/C (2.46s)
+        --- PASS: TestAuthorizationCheckpointPartialPublicationPostgres/business-slot/V (2.72s)
+=== RUN   TestAuthorizationCheckpointZeroPaddingEveryByte
+--- PASS: TestAuthorizationCheckpointZeroPaddingEveryByte (0.01s)
+=== RUN   TestGateReadCheckpointCrashChild
+--- PASS: TestGateReadCheckpointCrashChild (0.00s)
+=== RUN   TestGateCheckpointCrashPreservesExistingSessionPostgres
+=== RUN   TestGateCheckpointCrashPreservesExistingSessionPostgres/update
+=== RUN   TestGateCheckpointCrashPreservesExistingSessionPostgres/update/C
+=== RUN   TestGateCheckpointCrashPreservesExistingSessionPostgres/update/V
+=== RUN   TestGateCheckpointCrashPreservesExistingSessionPostgres/commit
+=== RUN   TestGateCheckpointCrashPreservesExistingSessionPostgres/commit/C
+=== RUN   TestGateCheckpointCrashPreservesExistingSessionPostgres/commit/V
+=== RUN   TestGateCheckpointCrashPreservesExistingSessionPostgres/repeated
+=== RUN   TestGateCheckpointCrashPreservesExistingSessionPostgres/repeated/C
+=== RUN   TestGateCheckpointCrashPreservesExistingSessionPostgres/repeated/V
+--- PASS: TestGateCheckpointCrashPreservesExistingSessionPostgres (15.17s)
+    --- PASS: TestGateCheckpointCrashPreservesExistingSessionPostgres/update (5.08s)
+        --- PASS: TestGateCheckpointCrashPreservesExistingSessionPostgres/update/C (2.78s)
+        --- PASS: TestGateCheckpointCrashPreservesExistingSessionPostgres/update/V (2.31s)
+    --- PASS: TestGateCheckpointCrashPreservesExistingSessionPostgres/commit (5.07s)
+        --- PASS: TestGateCheckpointCrashPreservesExistingSessionPostgres/commit/C (2.51s)
+        --- PASS: TestGateCheckpointCrashPreservesExistingSessionPostgres/commit/V (2.56s)
+    --- PASS: TestGateCheckpointCrashPreservesExistingSessionPostgres/repeated (5.01s)
+        --- PASS: TestGateCheckpointCrashPreservesExistingSessionPostgres/repeated/C (2.62s)
+        --- PASS: TestGateCheckpointCrashPreservesExistingSessionPostgres/repeated/V (2.40s)
+=== RUN   TestGateCheckpointCannotHideBusinessRollbackPostgres
+=== RUN   TestGateCheckpointCannotHideBusinessRollbackPostgres/C
+=== RUN   TestGateCheckpointCannotHideBusinessRollbackPostgres/V
+--- PASS: TestGateCheckpointCannotHideBusinessRollbackPostgres (4.90s)
+    --- PASS: TestGateCheckpointCannotHideBusinessRollbackPostgres/C (2.46s)
+    --- PASS: TestGateCheckpointCannotHideBusinessRollbackPostgres/V (2.44s)
+=== RUN   TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres
+=== RUN   TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres/wrong_predecessor
+=== RUN   TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres/wrong_predecessor/C
+=== RUN   TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres/wrong_predecessor/V
+=== RUN   TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres/explicit_freeze
+=== RUN   TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres/explicit_freeze/C
+=== RUN   TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres/explicit_freeze/V
+--- PASS: TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres (9.68s)
+    --- PASS: TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres/wrong_predecessor (4.90s)
+        --- PASS: TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres/wrong_predecessor/C (2.51s)
+        --- PASS: TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres/wrong_predecessor/V (2.39s)
+    --- PASS: TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres/explicit_freeze (4.78s)
+        --- PASS: TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres/explicit_freeze/C (2.43s)
+        --- PASS: TestGateReadReceiptRejectsWrongPredecessorAndFrozenPostgres/explicit_freeze/V (2.36s)
+=== RUN   TestGateTemporaryEvidenceOutagePreservesSessionPostgres
+=== RUN   TestGateTemporaryEvidenceOutagePreservesSessionPostgres/missing
+=== RUN   TestGateTemporaryEvidenceOutagePreservesSessionPostgres/expired
+--- PASS: TestGateTemporaryEvidenceOutagePreservesSessionPostgres (5.62s)
+    --- PASS: TestGateTemporaryEvidenceOutagePreservesSessionPostgres/missing (2.71s)
+    --- PASS: TestGateTemporaryEvidenceOutagePreservesSessionPostgres/expired (2.92s)
+=== RUN   TestGateLegacyCheckpointUpgradePreservesGenerationPostgres
+=== RUN   TestGateLegacyCheckpointUpgradePreservesGenerationPostgres/C
+=== RUN   TestGateLegacyCheckpointUpgradePreservesGenerationPostgres/V
+--- PASS: TestGateLegacyCheckpointUpgradePreservesGenerationPostgres (5.43s)
+    --- PASS: TestGateLegacyCheckpointUpgradePreservesGenerationPostgres/C (2.70s)
+    --- PASS: TestGateLegacyCheckpointUpgradePreservesGenerationPostgres/V (2.73s)
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/C
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/C/snapshot/cancelled-provider
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/C/snapshot/valid-result-after-cancel
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/C/recheck/cancelled-provider
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/C/recheck/valid-result-after-cancel
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/C/commit/cancelled-provider
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/C/commit/valid-result-after-cancel
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/V
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/V/snapshot/cancelled-provider
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/V/snapshot/valid-result-after-cancel
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/V/recheck/cancelled-provider
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/V/recheck/valid-result-after-cancel
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/V/commit/cancelled-provider
+=== RUN   TestGateCancelledEvidenceDoesNotFreezePostgres/V/commit/valid-result-after-cancel
+--- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres (5.82s)
+    --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/C (2.87s)
+        --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/C/snapshot/cancelled-provider (0.03s)
+        --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/C/snapshot/valid-result-after-cancel (0.03s)
+        --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/C/recheck/cancelled-provider (0.03s)
+        --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/C/recheck/valid-result-after-cancel (0.03s)
+        --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/C/commit/cancelled-provider (0.03s)
+        --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/C/commit/valid-result-after-cancel (0.03s)
+    --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/V (2.96s)
+        --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/V/snapshot/cancelled-provider (0.04s)
+        --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/V/snapshot/valid-result-after-cancel (0.03s)
+        --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/V/recheck/cancelled-provider (0.04s)
+        --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/V/recheck/valid-result-after-cancel (0.03s)
+        --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/V/commit/cancelled-provider (0.03s)
+        --- PASS: TestGateCancelledEvidenceDoesNotFreezePostgres/V/commit/valid-result-after-cancel (0.03s)
+=== RUN   TestGateCancellationAfterCheckpointCompletesPostgres
+=== RUN   TestGateCancellationAfterCheckpointCompletesPostgres/snapshot/update
+=== RUN   TestGateCancellationAfterCheckpointCompletesPostgres/snapshot/update/C
+=== RUN   TestGateCancellationAfterCheckpointCompletesPostgres/snapshot/update/V
+=== RUN   TestGateCancellationAfterCheckpointCompletesPostgres/snapshot/commit
+=== RUN   TestGateCancellationAfterCheckpointCompletesPostgres/snapshot/commit/C
+=== RUN   TestGateCancellationAfterCheckpointCompletesPostgres/snapshot/commit/V
+=== RUN   TestGateCancellationAfterCheckpointCompletesPostgres/commit/update
+=== RUN   TestGateCancellationAfterCheckpointCompletesPostgres/commit/update/C
+=== RUN   TestGateCancellationAfterCheckpointCompletesPostgres/commit/update/V
+=== RUN   TestGateCancellationAfterCheckpointCompletesPostgres/commit/commit
+=== RUN   TestGateCancellationAfterCheckpointCompletesPostgres/commit/commit/C
+=== RUN   TestGateCancellationAfterCheckpointCompletesPostgres/commit/commit/V
+--- PASS: TestGateCancellationAfterCheckpointCompletesPostgres (21.91s)
+    --- PASS: TestGateCancellationAfterCheckpointCompletesPostgres/snapshot/update (5.37s)
+        --- PASS: TestGateCancellationAfterCheckpointCompletesPostgres/snapshot/update/C (2.75s)
+        --- PASS: TestGateCancellationAfterCheckpointCompletesPostgres/snapshot/update/V (2.62s)
+    --- PASS: TestGateCancellationAfterCheckpointCompletesPostgres/snapshot/commit (5.39s)
+        --- PASS: TestGateCancellationAfterCheckpointCompletesPostgres/snapshot/commit/C (2.58s)
+        --- PASS: TestGateCancellationAfterCheckpointCompletesPostgres/snapshot/commit/V (2.81s)
+    --- PASS: TestGateCancellationAfterCheckpointCompletesPostgres/commit/update (5.65s)
+        --- PASS: TestGateCancellationAfterCheckpointCompletesPostgres/commit/update/C (3.00s)
+        --- PASS: TestGateCancellationAfterCheckpointCompletesPostgres/commit/update/V (2.65s)
+    --- PASS: TestGateCancellationAfterCheckpointCompletesPostgres/commit/commit (5.50s)
+        --- PASS: TestGateCancellationAfterCheckpointCompletesPostgres/commit/commit/C (2.68s)
+        --- PASS: TestGateCancellationAfterCheckpointCompletesPostgres/commit/commit/V (2.83s)
+=== RUN   TestGateCancellationBeforeCheckpointRollsBackPostgres
+=== RUN   TestGateCancellationBeforeCheckpointRollsBackPostgres/C
+=== RUN   TestGateCancellationBeforeCheckpointRollsBackPostgres/V
+--- PASS: TestGateCancellationBeforeCheckpointRollsBackPostgres (5.55s)
+    --- PASS: TestGateCancellationBeforeCheckpointRollsBackPostgres/C (2.91s)
+    --- PASS: TestGateCancellationBeforeCheckpointRollsBackPostgres/V (2.63s)
+=== RUN   TestGateDatabaseFailureAfterCheckpointStillFreezesPostgres
+=== RUN   TestGateDatabaseFailureAfterCheckpointStillFreezesPostgres/C
+=== RUN   TestGateDatabaseFailureAfterCheckpointStillFreezesPostgres/V
+--- PASS: TestGateDatabaseFailureAfterCheckpointStillFreezesPostgres (5.54s)
+    --- PASS: TestGateDatabaseFailureAfterCheckpointStillFreezesPostgres/C (2.80s)
+    --- PASS: TestGateDatabaseFailureAfterCheckpointStillFreezesPostgres/V (2.74s)
+=== RUN   TestGateCancelledTLSRequestDoesNotFreezePostgres
+=== RUN   TestGateCancelledTLSRequestDoesNotFreezePostgres/C
+=== RUN   TestGateCancelledTLSRequestDoesNotFreezePostgres/V
+--- PASS: TestGateCancelledTLSRequestDoesNotFreezePostgres (5.36s)
+    --- PASS: TestGateCancelledTLSRequestDoesNotFreezePostgres/C (2.64s)
+    --- PASS: TestGateCancelledTLSRequestDoesNotFreezePostgres/V (2.72s)
+=== RUN   TestGateReadGroupLeaderAdvancesAndFollowerDoesNotPostgres
+--- PASS: TestGateReadGroupLeaderAdvancesAndFollowerDoesNotPostgres (2.76s)
+=== RUN   TestGateReadGroupSharedReadersValidateConcurrentlyPostgres
+--- PASS: TestGateReadGroupSharedReadersValidateConcurrentlyPostgres (2.65s)
+=== RUN   TestGateReadGroupFreezeWaitsForValidatedReadPostgres
+--- PASS: TestGateReadGroupFreezeWaitsForValidatedReadPostgres (2.92s)
+=== RUN   TestGateReadGroupPendingAdvanceFailsClosedAndAbortReplaysPostgres
+--- PASS: TestGateReadGroupPendingAdvanceFailsClosedAndAbortReplaysPostgres (2.70s)
+=== RUN   TestGateReadGroupLeaderFailureRetriesNextWindowPostgres
+--- PASS: TestGateReadGroupLeaderFailureRetriesNextWindowPostgres (2.48s)
+=== RUN   TestAuthorizationGateRollbackBoundaryAndPersistence
+=== RUN   TestAuthorizationGateRollbackBoundaryAndPersistence/five_seconds_tolerated
+=== RUN   TestAuthorizationGateRollbackBoundaryAndPersistence/more_than_five_seconds_frozen
+--- PASS: TestAuthorizationGateRollbackBoundaryAndPersistence (5.31s)
+    --- PASS: TestAuthorizationGateRollbackBoundaryAndPersistence/five_seconds_tolerated (2.67s)
+    --- PASS: TestAuthorizationGateRollbackBoundaryAndPersistence/more_than_five_seconds_frozen (2.64s)
+=== RUN   TestAuthorizationGateEvidenceAndReplicaFailures
+=== RUN   TestAuthorizationGateEvidenceAndReplicaFailures/ttl_boundary
+=== RUN   TestAuthorizationGateEvidenceAndReplicaFailures/expired
+=== RUN   TestAuthorizationGateEvidenceAndReplicaFailures/missing
+=== RUN   TestAuthorizationGateEvidenceAndReplicaFailures/bad_signature
+=== RUN   TestAuthorizationGateEvidenceAndReplicaFailures/older_version
+=== RUN   TestAuthorizationGateEvidenceAndReplicaFailures/future
+=== RUN   TestAuthorizationGateEvidenceAndReplicaFailures/missing_anchor
+=== RUN   TestAuthorizationGateEvidenceAndReplicaFailures/replica
+=== RUN   TestAuthorizationGateEvidenceAndReplicaFailures/database_unavailable
+--- PASS: TestAuthorizationGateEvidenceAndReplicaFailures (23.82s)
+    --- PASS: TestAuthorizationGateEvidenceAndReplicaFailures/ttl_boundary (2.75s)
+    --- PASS: TestAuthorizationGateEvidenceAndReplicaFailures/expired (2.45s)
+    --- PASS: TestAuthorizationGateEvidenceAndReplicaFailures/missing (2.59s)
+    --- PASS: TestAuthorizationGateEvidenceAndReplicaFailures/bad_signature (2.55s)
+    --- PASS: TestAuthorizationGateEvidenceAndReplicaFailures/older_version (2.83s)
+    --- PASS: TestAuthorizationGateEvidenceAndReplicaFailures/future (2.94s)
+    --- PASS: TestAuthorizationGateEvidenceAndReplicaFailures/missing_anchor (2.65s)
+    --- PASS: TestAuthorizationGateEvidenceAndReplicaFailures/replica (2.44s)
+    --- PASS: TestAuthorizationGateEvidenceAndReplicaFailures/database_unavailable (2.61s)
+=== RUN   TestAuthorizationGateExplicitRecoveryFencesPendingAndBearer
+--- PASS: TestAuthorizationGateExplicitRecoveryFencesPendingAndBearer (3.07s)
+=== RUN   TestAuthorizationGateOldSnapshotCannotReopen
+=== RUN   TestAuthorizationGateOldSnapshotCannotReopen/generation
+=== RUN   TestAuthorizationGateOldSnapshotCannotReopen/evidence_version
+=== RUN   TestAuthorizationGateOldSnapshotCannotReopen/high_watermark
+--- PASS: TestAuthorizationGateOldSnapshotCannotReopen (8.23s)
+    --- PASS: TestAuthorizationGateOldSnapshotCannotReopen/generation (2.79s)
+    --- PASS: TestAuthorizationGateOldSnapshotCannotReopen/evidence_version (2.74s)
+    --- PASS: TestAuthorizationGateOldSnapshotCannotReopen/high_watermark (2.70s)
+=== RUN   TestAuthorizationGateRecoveryRequiresRestrictedSignedAction
+--- PASS: TestAuthorizationGateRecoveryRequiresRestrictedSignedAction (2.63s)
+=== RUN   TestAuthorizationGateOfflineBreakGlassExpiresWithoutProvider
+--- PASS: TestAuthorizationGateOfflineBreakGlassExpiresWithoutProvider (2.74s)
+=== RUN   TestAuthorizationGateFinalTransactionFreezeAndRenewal
+--- PASS: TestAuthorizationGateFinalTransactionFreezeAndRenewal (3.16s)
+=== RUN   TestAuthorizationGateVectorTimeRollback
+--- PASS: TestAuthorizationGateVectorTimeRollback (2.65s)
+=== RUN   TestAuthorizationGatePendingCommandGenerationFence
+--- PASS: TestAuthorizationGatePendingCommandGenerationFence (3.00s)
+=== RUN   TestGateNanosecondClockPersistsIdenticalSQLAndAnchorTimePostgres
+--- PASS: TestGateNanosecondClockPersistsIdenticalSQLAndAnchorTimePostgres (2.67s)
+=== RUN   TestAuthorizationCheckpointAppendFailures
+--- PASS: TestAuthorizationCheckpointAppendFailures (0.00s)
+=== RUN   TestAuthorizationCheckpointLegacyUpgradeAndAtomicPublication
+--- PASS: TestAuthorizationCheckpointLegacyUpgradeAndAtomicPublication (1.35s)
+=== RUN   TestAuthorizationCheckpointRejectsDamagedTail
+=== RUN   TestAuthorizationCheckpointRejectsDamagedTail/short
+=== RUN   TestAuthorizationCheckpointRejectsDamagedTail/extra
+=== RUN   TestAuthorizationCheckpointRejectsDamagedTail/length
+=== RUN   TestAuthorizationCheckpointRejectsDamagedTail/signature
+=== RUN   TestAuthorizationCheckpointRejectsDamagedTail/outer-signature
+=== RUN   TestAuthorizationCheckpointRejectsDamagedTail/slot0-padding
+=== RUN   TestAuthorizationCheckpointRejectsDamagedTail/slot1-padding
+=== RUN   TestAuthorizationCheckpointRejectsDamagedTail/header-padding
+=== RUN   TestAuthorizationCheckpointRejectsDamagedTail/header
+=== RUN   TestAuthorizationCheckpointRejectsDamagedTail/oversize
+--- PASS: TestAuthorizationCheckpointRejectsDamagedTail (0.24s)
+    --- PASS: TestAuthorizationCheckpointRejectsDamagedTail/short (0.02s)
+    --- PASS: TestAuthorizationCheckpointRejectsDamagedTail/extra (0.02s)
+    --- PASS: TestAuthorizationCheckpointRejectsDamagedTail/length (0.02s)
+    --- PASS: TestAuthorizationCheckpointRejectsDamagedTail/signature (0.02s)
+    --- PASS: TestAuthorizationCheckpointRejectsDamagedTail/outer-signature (0.02s)
+    --- PASS: TestAuthorizationCheckpointRejectsDamagedTail/slot0-padding (0.02s)
+    --- PASS: TestAuthorizationCheckpointRejectsDamagedTail/slot1-padding (0.02s)
+    --- PASS: TestAuthorizationCheckpointRejectsDamagedTail/header-padding (0.02s)
+    --- PASS: TestAuthorizationCheckpointRejectsDamagedTail/header (0.02s)
+    --- PASS: TestAuthorizationCheckpointRejectsDamagedTail/oversize (0.05s)
+=== RUN   TestAuthorizationCheckpointInstancesSerialize
+--- PASS: TestAuthorizationCheckpointInstancesSerialize (1.71s)
+=== RUN   TestAuthorizationCheckpointProcessesSerialize
+--- PASS: TestAuthorizationCheckpointProcessesSerialize (2.71s)
+=== RUN   TestAuthorizationCheckpointRecordTruncationFreezesPostgres
+--- PASS: TestAuthorizationCheckpointRecordTruncationFreezesPostgres (3.54s)
+=== RUN   TestAuthorizationSignatureMemoExactInputsAndOwnedCopies
+--- PASS: TestAuthorizationSignatureMemoExactInputsAndOwnedCopies (0.00s)
+=== RUN   TestAuthorizationSignatureMemoBoundedAndConcurrent
+--- PASS: TestAuthorizationSignatureMemoBoundedAndConcurrent (0.04s)
+=== RUN   TestAuthorizationSignatureMemoNeverCachesEvidenceAuthority
+--- PASS: TestAuthorizationSignatureMemoNeverCachesEvidenceAuthority (0.00s)
+=== RUN   TestAuthorizationSignatureMemoWarmCheckpointStillReadsBothSlots
+--- PASS: TestAuthorizationSignatureMemoWarmCheckpointStillReadsBothSlots (0.03s)
+=== RUN   TestAuthorizationSignatureMemoWarmGateRejectsRollbackPostgres
+--- PASS: TestAuthorizationSignatureMemoWarmGateRejectsRollbackPostgres (3.48s)
+=== RUN   TestAuthorBlockPostgres
+--- PASS: TestAuthorBlockPostgres (4.83s)
+=== RUN   TestAuthorBlockDoesNotDeadlockWithTargetRequestPostgres
+--- PASS: TestAuthorBlockDoesNotDeadlockWithTargetRequestPostgres (4.28s)
+=== RUN   TestAuthorBlockReplyCountPostgres
+--- PASS: TestAuthorBlockReplyCountPostgres (3.27s)
+=== RUN   TestAuthorBlockKeepsReplyWithHiddenTargetPostgres
+--- PASS: TestAuthorBlockKeepsReplyWithHiddenTargetPostgres (3.36s)
+=== RUN   TestAuthorBlockRevokedSessionCannotProbePostOwnershipPostgres
+--- PASS: TestAuthorBlockRevokedSessionCannotProbePostOwnershipPostgres (2.99s)
+=== RUN   TestPostAuthorProfilePostgres
+--- PASS: TestPostAuthorProfilePostgres (3.45s)
+=== RUN   TestDirectoryRenewalAndInvalidCatalogRollbackPostgres
+--- PASS: TestDirectoryRenewalAndInvalidCatalogRollbackPostgres (2.93s)
+=== RUN   TestDirectoryDatabaseFailureDoesNotRenewPostgres
+--- PASS: TestDirectoryDatabaseFailureDoesNotRenewPostgres (2.79s)
+=== RUN   TestDirectoryAccountLockWaitUsesFinalGateAndExpiryPostgres
+=== RUN   TestDirectoryAccountLockWaitUsesFinalGateAndExpiryPostgres/freeze
+=== RUN   TestDirectoryAccountLockWaitUsesFinalGateAndExpiryPostgres/expiry
+=== RUN   TestDirectoryAccountLockWaitUsesFinalGateAndExpiryPostgres/revocation
+=== RUN   TestDirectoryAccountLockWaitUsesFinalGateAndExpiryPostgres/pending-close
+=== RUN   TestDirectoryAccountLockWaitUsesFinalGateAndExpiryPostgres/ban
+--- PASS: TestDirectoryAccountLockWaitUsesFinalGateAndExpiryPostgres (12.46s)
+    --- PASS: TestDirectoryAccountLockWaitUsesFinalGateAndExpiryPostgres/freeze (2.63s)
+    --- PASS: TestDirectoryAccountLockWaitUsesFinalGateAndExpiryPostgres/expiry (2.51s)
+    --- PASS: TestDirectoryAccountLockWaitUsesFinalGateAndExpiryPostgres/revocation (2.45s)
+    --- PASS: TestDirectoryAccountLockWaitUsesFinalGateAndExpiryPostgres/pending-close (2.49s)
+    --- PASS: TestDirectoryAccountLockWaitUsesFinalGateAndExpiryPostgres/ban (2.37s)
+=== RUN   TestDirectoryCommitPrecedesWaitingRevocationPostgres
+--- PASS: TestDirectoryCommitPrecedesWaitingRevocationPostgres (2.38s)
+=== RUN   TestDirectoryRejectsLegacyTokenForSameAccountPostgres
+--- PASS: TestDirectoryRejectsLegacyTokenForSameAccountPostgres (2.55s)
+=== RUN   TestClosureDMSendGateOrderPostgres
+=== RUN   TestClosureDMSendGateOrderPostgres/text
+    community_closure_dm_lock_test.go:31: dedicated real validator not configured
+=== RUN   TestClosureDMSendGateOrderPostgres/image
+    community_closure_dm_lock_test.go:31: dedicated real validator not configured
+--- PASS: TestClosureDMSendGateOrderPostgres (4.76s)
+    --- SKIP: TestClosureDMSendGateOrderPostgres/text (2.34s)
+    --- SKIP: TestClosureDMSendGateOrderPostgres/image (2.42s)
+=== RUN   TestDMImageInspectionOutsideGateRechecksBlockPostgres
+    community_closure_dm_lock_test.go:106: dedicated real validator not configured
+--- SKIP: TestDMImageInspectionOutsideGateRechecksBlockPostgres (2.49s)
+=== RUN   TestDMImageInspectionRechecksAuthorityAndReceiptPostgres
+=== RUN   TestDMImageInspectionRechecksAuthorityAndReceiptPostgres/freeze
+    community_closure_dm_lock_test.go:157: dedicated real validator not configured
+=== RUN   TestDMImageInspectionRechecksAuthorityAndReceiptPostgres/recovery
+    community_closure_dm_lock_test.go:157: dedicated real validator not configured
+=== RUN   TestDMImageInspectionRechecksAuthorityAndReceiptPostgres/revoked
+    community_closure_dm_lock_test.go:157: dedicated real validator not configured
+=== RUN   TestDMImageInspectionRechecksAuthorityAndReceiptPostgres/closed
+    community_closure_dm_lock_test.go:157: dedicated real validator not configured
+=== RUN   TestDMImageInspectionRechecksAuthorityAndReceiptPostgres/sent
+    community_closure_dm_lock_test.go:157: dedicated real validator not configured
+--- PASS: TestDMImageInspectionRechecksAuthorityAndReceiptPostgres (13.78s)
+    --- SKIP: TestDMImageInspectionRechecksAuthorityAndReceiptPostgres/freeze (2.22s)
+    --- SKIP: TestDMImageInspectionRechecksAuthorityAndReceiptPostgres/recovery (2.22s)
+    --- SKIP: TestDMImageInspectionRechecksAuthorityAndReceiptPostgres/revoked (2.21s)
+    --- SKIP: TestDMImageInspectionRechecksAuthorityAndReceiptPostgres/closed (3.48s)
+    --- SKIP: TestDMImageInspectionRechecksAuthorityAndReceiptPostgres/sent (3.64s)
+=== RUN   TestClosureRequestCapabilityAndFreshPasswordPostgres
+--- PASS: TestClosureRequestCapabilityAndFreshPasswordPostgres (4.35s)
+=== RUN   TestClosureLoginCancellationAndExactDeadlinePostgres
+--- PASS: TestClosureLoginCancellationAndExactDeadlinePostgres (3.86s)
+=== RUN   TestClosureBlockedLoginCannotUseStartTimePostgres
+--- PASS: TestClosureBlockedLoginCannotUseStartTimePostgres (2.90s)
+=== RUN   TestClosureFreezeAndRecoveryFencePostgres
+=== RUN   TestClosureFreezeAndRecoveryFencePostgres/credential_change
+=== RUN   TestClosureFreezeAndRecoveryFencePostgres/freeze
+--- PASS: TestClosureFreezeAndRecoveryFencePostgres (5.43s)
+    --- PASS: TestClosureFreezeAndRecoveryFencePostgres/credential_change (2.65s)
+    --- PASS: TestClosureFreezeAndRecoveryFencePostgres/freeze (2.78s)
+=== RUN   TestClosureBanCancelsBeforeDeadlineAndRevokesPostgres
+--- PASS: TestClosureBanCancelsBeforeDeadlineAndRevokesPostgres (3.48s)
+=== RUN   TestClosureReleaseACKAndStatusRetentionPostgres
+--- PASS: TestClosureReleaseACKAndStatusRetentionPostgres (4.11s)
+=== RUN   TestClosureFinalizerRollbackAndFreezePostgres
+--- PASS: TestClosureFinalizerRollbackAndFreezePostgres (3.06s)
+=== RUN   TestConcurrentClosureAndLoginNeverLeaveActivePendingAccountPostgres
+--- PASS: TestConcurrentClosureAndLoginNeverLeaveActivePendingAccountPostgres (3.20s)
+=== RUN   TestClosureInvalidShapesRejectedPostgres
+--- PASS: TestClosureInvalidShapesRejectedPostgres (2.83s)
+=== RUN   TestCrossAccountClosureIDsDoNotDeadlockPostgres
+--- PASS: TestCrossAccountClosureIDsDoNotDeadlockPostgres (3.28s)
+=== RUN   TestConcurrentDeadlineLoginAndFinalizerPostgres
+--- PASS: TestConcurrentDeadlineLoginAndFinalizerPostgres (3.12s)
+=== RUN   TestClosureCancelledStatusExpiresWithoutReusingIDPostgres
+--- PASS: TestClosureCancelledStatusExpiresWithoutReusingIDPostgres (2.95s)
+=== RUN   TestUnacknowledgedClosureKeepsStatusButClearsRequestBindingPostgres
+--- PASS: TestUnacknowledgedClosureKeepsStatusButClearsRequestBindingPostgres (2.75s)
+=== RUN   TestCommentBusinessPageProjectionPostgres
+    community_comment_hotpaths_postgres_test.go:19: dedicated real validator not configured
+--- SKIP: TestCommentBusinessPageProjectionPostgres (2.44s)
+=== RUN   TestCommentBusinessPublicationWakeAndRecoveryPostgres
+    community_comment_hotpaths_postgres_test.go:174: dedicated real validator not configured
+--- SKIP: TestCommentBusinessPublicationWakeAndRecoveryPostgres (2.41s)
+=== RUN   TestPreparedCommentMediaOriginalAndFallbackPostgres
+    community_comment_media_prepared_test.go:53: dedicated real validator not configured
+--- SKIP: TestPreparedCommentMediaOriginalAndFallbackPostgres (2.50s)
+=== RUN   TestPreparedCommentMediaRacesPostgres
+=== RUN   TestPreparedCommentMediaRacesPostgres/root_delete
+    community_comment_media_prepared_test.go:79: dedicated real validator not configured
+=== RUN   TestPreparedCommentMediaRacesPostgres/root_hide
+    community_comment_media_prepared_test.go:79: dedicated real validator not configured
+=== RUN   TestPreparedCommentMediaRacesPostgres/post_block
+    community_comment_media_prepared_test.go:79: dedicated real validator not configured
+=== RUN   TestPreparedCommentMediaRacesPostgres/author_block
+    community_comment_media_prepared_test.go:79: dedicated real validator not configured
+=== RUN   TestPreparedCommentMediaRacesPostgres/reverse_block
+    community_comment_media_prepared_test.go:79: dedicated real validator not configured
+=== RUN   TestPreparedCommentMediaRacesPostgres/session_generation
+    community_comment_media_prepared_test.go:79: dedicated real validator not configured
+=== RUN   TestPreparedCommentMediaRacesPostgres/missing_session
+    community_comment_media_prepared_test.go:79: dedicated real validator not configured
+=== RUN   TestPreparedCommentMediaRacesPostgres/cancel
+    community_comment_media_prepared_test.go:79: dedicated real validator not configured
+=== RUN   TestPreparedCommentMediaRacesPostgres/commit_ack_loss
+    community_comment_media_prepared_test.go:79: dedicated real validator not configured
+--- PASS: TestPreparedCommentMediaRacesPostgres (22.56s)
+    --- SKIP: TestPreparedCommentMediaRacesPostgres/root_delete (2.75s)
+    --- SKIP: TestPreparedCommentMediaRacesPostgres/root_hide (2.53s)
+    --- SKIP: TestPreparedCommentMediaRacesPostgres/post_block (2.48s)
+    --- SKIP: TestPreparedCommentMediaRacesPostgres/author_block (2.41s)
+    --- SKIP: TestPreparedCommentMediaRacesPostgres/reverse_block (2.41s)
+    --- SKIP: TestPreparedCommentMediaRacesPostgres/session_generation (2.48s)
+    --- SKIP: TestPreparedCommentMediaRacesPostgres/missing_session (2.57s)
+    --- SKIP: TestPreparedCommentMediaRacesPostgres/cancel (2.47s)
+    --- SKIP: TestPreparedCommentMediaRacesPostgres/commit_ack_loss (2.44s)
+=== RUN   TestCommentReportTargetPrivacyReceiptsAndConcurrentDecisionPostgres
+--- PASS: TestCommentReportTargetPrivacyReceiptsAndConcurrentDecisionPostgres (4.00s)
+=== RUN   TestCommentReportOldCursorAndIndependentRestorationPostgres
+--- PASS: TestCommentReportOldCursorAndIndependentRestorationPostgres (3.89s)
+=== RUN   TestCommentReportSingleImageAppealVisibilityAndDeletionPostgres
+    community_comment_reports_test.go:213: dedicated real validator not configured
+--- SKIP: TestCommentReportSingleImageAppealVisibilityAndDeletionPostgres (2.91s)
+=== RUN   TestCommentReportRootFailureProviderAndParentLifecyclePostgres
+--- PASS: TestCommentReportRootFailureProviderAndParentLifecyclePostgres (4.32s)
+=== RUN   TestCommentReportRuntimeSchemaAndLeastPrivilegePostgres
+--- PASS: TestCommentReportRuntimeSchemaAndLeastPrivilegePostgres (3.91s)
+=== RUN   TestCommentReportGooseUpgradePostgres
+    community_comment_reports_test.go:448: owned Goose upgrade fixture absent
+--- SKIP: TestCommentReportGooseUpgradePostgres (0.00s)
+=== RUN   TestCommentSnapshotRepliesAndCombinedQuotaPostgres
+--- PASS: TestCommentSnapshotRepliesAndCombinedQuotaPostgres (3.23s)
+=== RUN   TestCommentSnapshotRedisSQLPublicationCompatibilityAndRecovery
+    community_comment_snapshots_test.go:302: failed SQL transaction exposed snapshot
+--- FAIL: TestCommentSnapshotRedisSQLPublicationCompatibilityAndRecovery (3.51s)
+=== RUN   TestCommentBusinessMediaDeleteLikesNoticesPostgres
+    community_comments_business_test.go:26: dedicated real validator not configured
+--- SKIP: TestCommentBusinessMediaDeleteLikesNoticesPostgres (2.88s)
+=== RUN   TestCommentTextGooseMigrationChainPostgres
+    community_comments_migration_test.go:17: owned Goose/private upgrade fixture not configured
+--- SKIP: TestCommentTextGooseMigrationChainPostgres (0.00s)
+=== RUN   TestCommentPreparedCancellationBeforeCheckpointPostgres
+--- PASS: TestCommentPreparedCancellationBeforeCheckpointPostgres (3.20s)
+=== RUN   TestCommentPreparedCommitACKLossPostgres
+    community_comments_prepared_lifecycle_test.go:323: session renewal was durable while the shared read kept the checkpoint with its group leader; body/cursor withheld; only the new Redis reservation was aborted
+--- PASS: TestCommentPreparedCommitACKLossPostgres (3.17s)
+=== RUN   TestCommentPreparedPrivateErrorAuthorizationPostgres
+=== RUN   TestCommentPreparedPrivateErrorAuthorizationPostgres/missing_post
+=== RUN   TestCommentPreparedPrivateErrorAuthorizationPostgres/missing_snapshot
+--- PASS: TestCommentPreparedPrivateErrorAuthorizationPostgres (5.51s)
+    --- PASS: TestCommentPreparedPrivateErrorAuthorizationPostgres/missing_post (2.69s)
+    --- PASS: TestCommentPreparedPrivateErrorAuthorizationPostgres/missing_snapshot (2.82s)
+=== RUN   TestCommentPreparedErrorContextRebuildPostgres
+--- PASS: TestCommentPreparedErrorContextRebuildPostgres (2.70s)
+=== RUN   TestCommentPreparedLocateErrorRebuildPostgres
+--- PASS: TestCommentPreparedLocateErrorRebuildPostgres (3.03s)
+=== RUN   TestCommentPreparedCustomGateFallbackPostgres
+--- PASS: TestCommentPreparedCustomGateFallbackPostgres (2.63s)
+=== RUN   TestCommentPreparedRedisPanicCompensationPostgres
+--- PASS: TestCommentPreparedRedisPanicCompensationPostgres (2.64s)
+=== RUN   TestCommentPreparedFinalFencePostgres
+--- PASS: TestCommentPreparedFinalFencePostgres (2.83s)
+=== RUN   TestCommentPreparedFrozenPagingPostgres
+--- PASS: TestCommentPreparedFrozenPagingPostgres (3.02s)
+=== RUN   TestCommentPreparedAuthorityChangesPostgres
+=== RUN   TestCommentPreparedAuthorityChangesPostgres/session_expiry
+=== RUN   TestCommentPreparedAuthorityChangesPostgres/gate_expiry
+=== RUN   TestCommentPreparedAuthorityChangesPostgres/gate_generation
+=== RUN   TestCommentPreparedAuthorityChangesPostgres/ban
+=== RUN   TestCommentPreparedAuthorityChangesPostgres/closure
+--- PASS: TestCommentPreparedAuthorityChangesPostgres (14.71s)
+    --- PASS: TestCommentPreparedAuthorityChangesPostgres/session_expiry (2.90s)
+    --- PASS: TestCommentPreparedAuthorityChangesPostgres/gate_expiry (2.89s)
+    --- PASS: TestCommentPreparedAuthorityChangesPostgres/gate_generation (2.88s)
+    --- PASS: TestCommentPreparedAuthorityChangesPostgres/ban (2.97s)
+    --- PASS: TestCommentPreparedAuthorityChangesPostgres/closure (3.07s)
+=== RUN   TestCommentPreparedPagesPostgres
+=== RUN   TestCommentPreparedPagesPostgres/legacy
+=== RUN   TestCommentPreparedPagesPostgres/postgres
+=== RUN   TestCommentPreparedPagesPostgres/redis
+--- PASS: TestCommentPreparedPagesPostgres (8.76s)
+    --- PASS: TestCommentPreparedPagesPostgres/legacy (3.01s)
+    --- PASS: TestCommentPreparedPagesPostgres/postgres (2.94s)
+    --- PASS: TestCommentPreparedPagesPostgres/redis (2.81s)
+=== RUN   TestCommentPreparedInterleavingPostgres
+=== RUN   TestCommentPreparedInterleavingPostgres/revoke
+=== RUN   TestCommentPreparedInterleavingPostgres/freeze
+=== RUN   TestCommentPreparedInterleavingPostgres/generation
+=== RUN   TestCommentPreparedInterleavingPostgres/hide
+=== RUN   TestCommentPreparedInterleavingPostgres/delete
+=== RUN   TestCommentPreparedInterleavingPostgres/post_hidden
+=== RUN   TestCommentPreparedInterleavingPostgres/block
+=== RUN   TestCommentPreparedInterleavingPostgres/new_candidate
+=== RUN   TestCommentPreparedInterleavingPostgres/edit
+=== RUN   TestCommentPreparedInterleavingPostgres/twice
+=== RUN   TestCommentPreparedInterleavingPostgres/missing_version
+--- PASS: TestCommentPreparedInterleavingPostgres (36.92s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/revoke (2.94s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/freeze (2.85s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/generation (2.76s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/hide (2.74s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/delete (2.85s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/post_hidden (2.97s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/block (3.84s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/new_candidate (4.57s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/edit (3.83s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/twice (3.94s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/missing_version (3.62s)
+=== RUN   TestCommentBusinessPublicationBatchConcurrentWorkersPostgres
+--- PASS: TestCommentBusinessPublicationBatchConcurrentWorkersPostgres (4.06s)
+=== RUN   TestCommentBusinessPublicationBatchErrorKeepsPrefixPostgres
+--- PASS: TestCommentBusinessPublicationBatchErrorKeepsPrefixPostgres (3.41s)
+=== RUN   TestCommentBusinessPublicationBatchFinalGatePostgres
+--- PASS: TestCommentBusinessPublicationBatchFinalGatePostgres (2.72s)
+=== RUN   TestCommentTextPublicationWakeOnlyRunsTheCommentBatch
+--- PASS: TestCommentTextPublicationWakeOnlyRunsTheCommentBatch (0.00s)
+=== RUN   TestCommentTextPublicationWakePreservesPollingAndBackoff
+--- PASS: TestCommentTextPublicationWakePreservesPollingAndBackoff (0.20s)
+=== RUN   TestCommentTextPublicationHintsWaitForConcurrentReceipts
+--- PASS: TestCommentTextPublicationHintsWaitForConcurrentReceipts (0.00s)
+=== RUN   TestCommentTextPublicationHintsReleaseAFullBatch
+--- PASS: TestCommentTextPublicationHintsReleaseAFullBatch (0.00s)
+=== RUN   TestCommentTextPublicationRoundPreservesMaintenanceProgress
+--- PASS: TestCommentTextPublicationRoundPreservesMaintenanceProgress (0.00s)
+=== RUN   TestCommentPublicationWaitsBeforeGatePostgres
+--- PASS: TestCommentPublicationWaitsBeforeGatePostgres (3.08s)
+=== RUN   TestCommentTextTransactionsPostgres
+--- PASS: TestCommentTextTransactionsPostgres (3.20s)
+=== RUN   TestCommentTextFailureRetryAbandonPostgres
+--- PASS: TestCommentTextFailureRetryAbandonPostgres (3.03s)
+=== RUN   TestCommentAccountStateReadReusePostgres
+--- PASS: TestCommentAccountStateReadReusePostgres (4.84s)
+=== RUN   TestCommentTextFrozenGatePostgres
+--- PASS: TestCommentTextFrozenGatePostgres (2.65s)
+=== RUN   TestCommentTextRuntimeAndSQLGuardsPostgres
+--- PASS: TestCommentTextRuntimeAndSQLGuardsPostgres (2.79s)
+=== RUN   TestCommentTextUnavailablePostPostgres
+--- PASS: TestCommentTextUnavailablePostPostgres (2.70s)
+=== RUN   TestCommentTextClosureCleanupWithFeatureDisabledPostgres
+--- PASS: TestCommentTextClosureCleanupWithFeatureDisabledPostgres (2.84s)
+=== RUN   TestCredentialChangeResultReconcilesAllThreeCommandsWithoutSecretsPostgres
+--- PASS: TestCredentialChangeResultReconcilesAllThreeCommandsWithoutSecretsPostgres (3.04s)
+=== RUN   TestCredentialChangeResultNeverInfersFailureFromMissingRowsPostgres
+--- PASS: TestCredentialChangeResultNeverInfersFailureFromMissingRowsPostgres (3.00s)
+=== RUN   TestCredentialChangeResultRejectsForeignAndReplacementSessionsPostgres
+--- PASS: TestCredentialChangeResultRejectsForeignAndReplacementSessionsPostgres (2.87s)
+=== RUN   TestCredentialChangeResultOldVersionHasNoPendingAuthorityPostgres
+--- PASS: TestCredentialChangeResultOldVersionHasNoPendingAuthorityPostgres (2.71s)
+=== RUN   TestCredentialChangeResultForeignPasskeyDoesNotLockAnotherAccountChallengePostgres
+--- PASS: TestCredentialChangeResultForeignPasskeyDoesNotLockAnotherAccountChallengePostgres (2.81s)
+=== RUN   TestCredentialChangeResultFinalGateRejectsFreezeAndRecoveryWhileWaitingPostgres
+=== RUN   TestCredentialChangeResultFinalGateRejectsFreezeAndRecoveryWhileWaitingPostgres/freeze
+=== RUN   TestCredentialChangeResultFinalGateRejectsFreezeAndRecoveryWhileWaitingPostgres/recover
+--- PASS: TestCredentialChangeResultFinalGateRejectsFreezeAndRecoveryWhileWaitingPostgres (5.83s)
+    --- PASS: TestCredentialChangeResultFinalGateRejectsFreezeAndRecoveryWhileWaitingPostgres/freeze (2.91s)
+    --- PASS: TestCredentialChangeResultFinalGateRejectsFreezeAndRecoveryWhileWaitingPostgres/recover (2.91s)
+=== RUN   TestCredentialChangeResultExpiresPermanentTombstoneAtomicallyPostgres
+--- PASS: TestCredentialChangeResultExpiresPermanentTombstoneAtomicallyPostgres (3.25s)
+=== RUN   TestRecoveryCodeRotationPreservesPasswordPasskeysAndSessionPostgres
+--- PASS: TestRecoveryCodeRotationPreservesPasswordPasskeysAndSessionPostgres (3.62s)
+=== RUN   TestRotationReplacementAndConcurrentConfirmationOnlyOneCommitPostgres
+--- PASS: TestRotationReplacementAndConcurrentConfirmationOnlyOneCommitPostgres (3.23s)
+=== RUN   TestFreshCredentialManagementProofCannotCrossResetSessionOrGateChangesPostgres
+=== RUN   TestFreshCredentialManagementProofCannotCrossResetSessionOrGateChangesPostgres/reset
+=== RUN   TestFreshCredentialManagementProofCannotCrossResetSessionOrGateChangesPostgres/session_replacement
+=== RUN   TestFreshCredentialManagementProofCannotCrossResetSessionOrGateChangesPostgres/freeze
+=== RUN   TestFreshCredentialManagementProofCannotCrossResetSessionOrGateChangesPostgres/gate_recovery
+--- PASS: TestFreshCredentialManagementProofCannotCrossResetSessionOrGateChangesPostgres (10.71s)
+    --- PASS: TestFreshCredentialManagementProofCannotCrossResetSessionOrGateChangesPostgres/reset (2.88s)
+    --- PASS: TestFreshCredentialManagementProofCannotCrossResetSessionOrGateChangesPostgres/session_replacement (2.69s)
+    --- PASS: TestFreshCredentialManagementProofCannotCrossResetSessionOrGateChangesPostgres/freeze (2.48s)
+    --- PASS: TestFreshCredentialManagementProofCannotCrossResetSessionOrGateChangesPostgres/gate_recovery (2.66s)
+=== RUN   TestPasskeyEnrollmentRemovalAndResetLifecyclePostgres
+--- PASS: TestPasskeyEnrollmentRemovalAndResetLifecyclePostgres (3.24s)
+=== RUN   TestPasskeyAccountBindingAndCredentialIDOwnershipPostgres
+--- PASS: TestPasskeyAccountBindingAndCredentialIDOwnershipPostgres (2.86s)
+=== RUN   TestCredentialVersionInvalidatesPendingCeremoniesPostgres
+--- PASS: TestCredentialVersionInvalidatesPendingCeremoniesPostgres (2.86s)
+=== RUN   TestCredentialIntentExpiryUsesTrustedTimePostgres
+--- PASS: TestCredentialIntentExpiryUsesTrustedTimePostgres (3.09s)
+=== RUN   TestCredentialMutationsRollBackOnSecurityEventFailurePostgres
+=== RUN   TestCredentialMutationsRollBackOnSecurityEventFailurePostgres/rotate
+=== RUN   TestCredentialMutationsRollBackOnSecurityEventFailurePostgres/register
+=== RUN   TestCredentialMutationsRollBackOnSecurityEventFailurePostgres/remove
+=== RUN   TestCredentialMutationsRollBackOnSecurityEventFailurePostgres/passkey_reset
+--- PASS: TestCredentialMutationsRollBackOnSecurityEventFailurePostgres (10.81s)
+    --- PASS: TestCredentialMutationsRollBackOnSecurityEventFailurePostgres/rotate (2.81s)
+    --- PASS: TestCredentialMutationsRollBackOnSecurityEventFailurePostgres/register (2.71s)
+    --- PASS: TestCredentialMutationsRollBackOnSecurityEventFailurePostgres/remove (2.69s)
+    --- PASS: TestCredentialMutationsRollBackOnSecurityEventFailurePostgres/passkey_reset (2.61s)
+=== RUN   TestCredentialAccountLockWaitCannotCrossFreezePostgres
+=== RUN   TestCredentialAccountLockWaitCannotCrossFreezePostgres/read
+=== RUN   TestCredentialAccountLockWaitCannotCrossFreezePostgres/rotate
+=== RUN   TestCredentialAccountLockWaitCannotCrossFreezePostgres/register
+=== RUN   TestCredentialAccountLockWaitCannotCrossFreezePostgres/remove
+=== RUN   TestCredentialAccountLockWaitCannotCrossFreezePostgres/passkey_reset
+--- PASS: TestCredentialAccountLockWaitCannotCrossFreezePostgres (15.35s)
+    --- PASS: TestCredentialAccountLockWaitCannotCrossFreezePostgres/read (2.97s)
+    --- PASS: TestCredentialAccountLockWaitCannotCrossFreezePostgres/rotate (3.45s)
+    --- PASS: TestCredentialAccountLockWaitCannotCrossFreezePostgres/register (3.16s)
+    --- PASS: TestCredentialAccountLockWaitCannotCrossFreezePostgres/remove (2.81s)
+    --- PASS: TestCredentialAccountLockWaitCannotCrossFreezePostgres/passkey_reset (2.96s)
+=== RUN   TestAuthorizationRecoveryInvalidatesCredentialAuthorityPostgres
+--- PASS: TestAuthorizationRecoveryInvalidatesCredentialAuthorityPostgres (3.38s)
+=== RUN   TestPasskeySyncedCounterZeroAndRiskSignalRemainRecoverablePostgres
+--- PASS: TestPasskeySyncedCounterZeroAndRiskSignalRemainRecoverablePostgres (3.21s)
+=== RUN   TestPasskeyLastRecoveryRouteAndEnrollmentLimitPostgres
+--- PASS: TestPasskeyLastRecoveryRouteAndEnrollmentLimitPostgres (4.52s)
+=== RUN   TestCredentialManagementRejectsRevokedAndForeignSessionsPostgres
+--- PASS: TestCredentialManagementRejectsRevokedAndForeignSessionsPostgres (3.29s)
+=== RUN   TestConcurrentPasskeyRegistrationsConsumeOneCredentialVersionPostgres
+--- PASS: TestConcurrentPasskeyRegistrationsConsumeOneCredentialVersionPostgres (2.98s)
+=== RUN   TestPasskeyAssertionRechecksOriginalVersionAfterAccountLockWaitPostgres
+--- PASS: TestPasskeyAssertionRechecksOriginalVersionAfterAccountLockWaitPostgres (2.97s)
+=== RUN   TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres
+=== RUN   TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/rotation_without_digest
+=== RUN   TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/rotation_without_generation
+=== RUN   TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/removal_without_target
+=== RUN   TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/creation_without_challenge
+=== RUN   TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/terminal_without_time
+=== RUN   TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/active_reset_without_nonce
+=== RUN   TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/active_creation_without_session
+=== RUN   TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/active_creation_without_generation
+=== RUN   TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/active_creation_without_version
+=== RUN   TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/terminal_reset_without_time
+--- PASS: TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres (2.72s)
+    --- PASS: TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/rotation_without_digest (0.00s)
+    --- PASS: TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/rotation_without_generation (0.00s)
+    --- PASS: TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/removal_without_target (0.00s)
+    --- PASS: TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/creation_without_challenge (0.00s)
+    --- PASS: TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/terminal_without_time (0.00s)
+    --- PASS: TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/active_reset_without_nonce (0.00s)
+    --- PASS: TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/active_creation_without_session (0.00s)
+    --- PASS: TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/active_creation_without_generation (0.00s)
+    --- PASS: TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/active_creation_without_version (0.00s)
+    --- PASS: TestCredentialIntentDatabaseRejectsNullAuthorizationShapesPostgres/terminal_reset_without_time (0.00s)
+=== RUN   TestPasskeyResetPreservesPendingClosureAndRejectsDeadlinePostgres
+=== RUN   TestPasskeyResetPreservesPendingClosureAndRejectsDeadlinePostgres/before_due
+=== RUN   TestPasskeyResetPreservesPendingClosureAndRejectsDeadlinePostgres/at_due
+--- PASS: TestPasskeyResetPreservesPendingClosureAndRejectsDeadlinePostgres (6.42s)
+    --- PASS: TestPasskeyResetPreservesPendingClosureAndRejectsDeadlinePostgres/before_due (3.34s)
+    --- PASS: TestPasskeyResetPreservesPendingClosureAndRejectsDeadlinePostgres/at_due (3.08s)
+=== RUN   TestCredentialCleanupClearsExpiredSecretsWithBoundedFrozenWritesPostgres
+--- PASS: TestCredentialCleanupClearsExpiredSecretsWithBoundedFrozenWritesPostgres (3.09s)
+=== RUN   TestCredentialResultsKeepPermanentTombstonesAfterMetadataExpiryPostgres
+--- PASS: TestCredentialResultsKeepPermanentTombstonesAfterMetadataExpiryPostgres (3.23s)
+=== RUN   TestDMChatMediaLifecyclePostgres
+    community_direct_message_chat_test.go:16: dedicated real validator not configured
+--- SKIP: TestDMChatMediaLifecyclePostgres (2.65s)
+=== RUN   TestDMChatDirectoryPreparedEquivalencePostgres
+--- PASS: TestDMChatDirectoryPreparedEquivalencePostgres (3.56s)
+=== RUN   TestDMChatDirectoryPreparedPageLimitPostgres
+--- PASS: TestDMChatDirectoryPreparedPageLimitPostgres (3.77s)
+=== RUN   TestDMChatDirectoryPreparedRebuildPostgres
+=== RUN   TestDMChatDirectoryPreparedRebuildPostgres/message
+=== RUN   TestDMChatDirectoryPreparedRebuildPostgres/new_conversation
+=== RUN   TestDMChatDirectoryPreparedRebuildPostgres/short_page_new_conversation_after_last
+=== RUN   TestDMChatDirectoryPreparedRebuildPostgres/identity_deleted
+=== RUN   TestDMChatDirectoryPreparedRebuildPostgres/author_block
+=== RUN   TestDMChatDirectoryPreparedRebuildPostgres/legacy_dm_block
+=== RUN   TestDMChatDirectoryPreparedRebuildPostgres/revoked_session
+--- PASS: TestDMChatDirectoryPreparedRebuildPostgres (22.78s)
+    --- PASS: TestDMChatDirectoryPreparedRebuildPostgres/message (3.21s)
+    --- PASS: TestDMChatDirectoryPreparedRebuildPostgres/new_conversation (3.26s)
+    --- PASS: TestDMChatDirectoryPreparedRebuildPostgres/short_page_new_conversation_after_last (3.27s)
+    --- PASS: TestDMChatDirectoryPreparedRebuildPostgres/identity_deleted (3.29s)
+    --- PASS: TestDMChatDirectoryPreparedRebuildPostgres/author_block (3.29s)
+    --- PASS: TestDMChatDirectoryPreparedRebuildPostgres/legacy_dm_block (3.18s)
+    --- PASS: TestDMChatDirectoryPreparedRebuildPostgres/revoked_session (3.28s)
+=== RUN   TestDMChatDirectoryPreparedSQLCountPostgres
+--- PASS: TestDMChatDirectoryPreparedSQLCountPostgres (3.20s)
+=== RUN   TestDMChatDirectoryPreparedIndexesPostgres
+--- PASS: TestDMChatDirectoryPreparedIndexesPostgres (2.22s)
+=== RUN   TestDMDirectoryIndexRollbackPostgres
+--- PASS: TestDMDirectoryIndexRollbackPostgres (3.30s)
+=== RUN   TestDMDirectoryScalePostgres
+    community_direct_message_directory_scale_test.go:51: opt-in million-conversation directory measurement
+--- SKIP: TestDMDirectoryScalePostgres (0.00s)
+=== RUN   TestDMGovernanceBlocksCrossMaskAndPendingPostgres
+    community_direct_message_governance_test.go:57: dedicated real validator not configured
+--- SKIP: TestDMGovernanceBlocksCrossMaskAndPendingPostgres (2.60s)
+=== RUN   TestDMGovernanceSnapshotAuthenticityFencesAndModerationPostgres
+    community_direct_message_governance_test.go:165: dedicated real validator not configured
+--- SKIP: TestDMGovernanceSnapshotAuthenticityFencesAndModerationPostgres (3.10s)
+=== RUN   TestDMGovernanceImagesGapsAndIdentityCleanupPostgres
+    community_direct_message_governance_test.go:255: dedicated real validator not configured
+--- SKIP: TestDMGovernanceImagesGapsAndIdentityCleanupPostgres (2.69s)
+=== RUN   TestDMGovernanceFormalClosurePostgres
+    community_direct_message_governance_test.go:322: dedicated real validator not configured
+--- SKIP: TestDMGovernanceFormalClosurePostgres (2.33s)
+=== RUN   TestDMChatIndependentPendingLimitsPostgres
+    community_direct_message_image_limits_test.go:15: dedicated real validator not configured
+--- SKIP: TestDMChatIndependentPendingLimitsPostgres (2.39s)
+=== RUN   TestDMPostCardsPostgres
+--- PASS: TestDMPostCardsPostgres (2.80s)
+=== RUN   TestDMPostCardIntent
+--- PASS: TestDMPostCardIntent (0.00s)
+=== RUN   TestDMPostCardGovernancePostgres
+    community_direct_message_post_cards_test.go:123: dedicated real validator not configured
+--- SKIP: TestDMPostCardGovernancePostgres (2.31s)
+=== RUN   TestDMPostCardLegacyPaginationPostgres
+    community_direct_message_post_cards_test.go:161: dedicated real validator not configured
+--- SKIP: TestDMPostCardLegacyPaginationPostgres (2.39s)
+=== RUN   TestDMGooseFreshAndUpgradePostgres
+    community_direct_messages_migration_test.go:20: owned Goose fixture absent
+--- SKIP: TestDMGooseFreshAndUpgradePostgres (0.00s)
+=== RUN   TestDMSenderPendingIndexPostgres
+--- PASS: TestDMSenderPendingIndexPostgres (2.37s)
+=== RUN   TestDMFirstContactConcurrencyAndRuntimePostgres
+--- PASS: TestDMFirstContactConcurrencyAndRuntimePostgres (3.00s)
+=== RUN   TestFeedBatchBlockPredicatePostgres
+--- PASS: TestFeedBatchBlockPredicatePostgres (2.81s)
+=== RUN   TestFeedBatchProjectionFreshBlocksPostgres
+=== RUN   TestFeedBatchProjectionFreshBlocksPostgres/forward
+=== RUN   TestFeedBatchProjectionFreshBlocksPostgres/reverse
+--- PASS: TestFeedBatchProjectionFreshBlocksPostgres (5.35s)
+    --- PASS: TestFeedBatchProjectionFreshBlocksPostgres/forward (2.69s)
+    --- PASS: TestFeedBatchProjectionFreshBlocksPostgres/reverse (2.67s)
+=== RUN   TestFeedBatchProjectionInterleavingPostgres
+=== RUN   TestFeedBatchProjectionInterleavingPostgres/block
+=== RUN   TestFeedBatchProjectionInterleavingPostgres/reverse_block
+=== RUN   TestFeedBatchProjectionInterleavingPostgres/hide
+=== RUN   TestFeedBatchProjectionInterleavingPostgres/delete
+=== RUN   TestFeedBatchProjectionInterleavingPostgres/profile
+--- PASS: TestFeedBatchProjectionInterleavingPostgres (13.83s)
+    --- PASS: TestFeedBatchProjectionInterleavingPostgres/block (3.15s)
+    --- PASS: TestFeedBatchProjectionInterleavingPostgres/reverse_block (2.73s)
+    --- PASS: TestFeedBatchProjectionInterleavingPostgres/hide (2.70s)
+    --- PASS: TestFeedBatchProjectionInterleavingPostgres/delete (2.59s)
+    --- PASS: TestFeedBatchProjectionInterleavingPostgres/profile (2.67s)
+=== RUN   TestFeedBatchNineImagesAndEditedOrderPostgres
+    community_feed_batch_test.go:25: dedicated real validator not configured
+--- SKIP: TestFeedBatchNineImagesAndEditedOrderPostgres (2.58s)
+=== RUN   TestFeedBatchTimingDiagnosticPostgres
+    community_feed_batch_test.go:98: optional diagnostic, not endpoint acceptance
+--- SKIP: TestFeedBatchTimingDiagnosticPostgres (0.00s)
+=== RUN   TestFeedIncrementalRefreshInterleavingPostgres
+=== RUN   TestFeedIncrementalRefreshInterleavingPostgres/lookahead
+=== RUN   TestFeedIncrementalRefreshInterleavingPostgres/insert
+    community_feed_batch_test.go:168: insert publication revision 19 -> 20; visibility=PUBLISHED
+=== RUN   TestFeedIncrementalRefreshInterleavingPostgres/filters
+=== RUN   TestFeedIncrementalRefreshInterleavingPostgres/twice
+--- PASS: TestFeedIncrementalRefreshInterleavingPostgres (14.22s)
+    --- PASS: TestFeedIncrementalRefreshInterleavingPostgres/lookahead (3.14s)
+    --- PASS: TestFeedIncrementalRefreshInterleavingPostgres/insert (3.62s)
+    --- PASS: TestFeedIncrementalRefreshInterleavingPostgres/filters (3.74s)
+    --- PASS: TestFeedIncrementalRefreshInterleavingPostgres/twice (3.72s)
+=== RUN   TestFeedBatchSixListsPostgres
+    community_feed_batch_test.go:336: PASS frozen equivalence feed page size 1
+    community_feed_batch_test.go:336: PASS frozen equivalence channel page size 1
+    community_feed_batch_test.go:336: PASS frozen equivalence author page size 1
+    community_feed_batch_test.go:336: PASS frozen equivalence own page size 1
+    community_feed_batch_test.go:336: PASS frozen equivalence liked page size 1
+    community_feed_batch_test.go:336: PASS frozen equivalence favorites page size 1
+    community_feed_batch_test.go:336: PASS frozen equivalence feed page size 5
+    community_feed_batch_test.go:336: PASS frozen equivalence channel page size 5
+    community_feed_batch_test.go:336: PASS frozen equivalence author page size 5
+    community_feed_batch_test.go:336: PASS frozen equivalence own page size 5
+    community_feed_batch_test.go:336: PASS frozen equivalence liked page size 5
+    community_feed_batch_test.go:336: PASS frozen equivalence favorites page size 5
+    community_feed_batch_test.go:336: PASS frozen equivalence feed page size 10
+    community_feed_batch_test.go:336: PASS frozen equivalence channel page size 10
+    community_feed_batch_test.go:336: PASS frozen equivalence author page size 10
+    community_feed_batch_test.go:336: PASS frozen equivalence own page size 10
+    community_feed_batch_test.go:336: PASS frozen equivalence liked page size 10
+    community_feed_batch_test.go:336: PASS frozen equivalence favorites page size 10
+    community_feed_batch_test.go:318: SQL feed size20: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence feed page size 20
+    community_feed_batch_test.go:318: SQL channel size20: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence channel page size 20
+    community_feed_batch_test.go:318: SQL author size20: 4 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence author page size 20
+    community_feed_batch_test.go:318: SQL own size20: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence own page size 20
+    community_feed_batch_test.go:318: SQL liked size20: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence liked page size 20
+    community_feed_batch_test.go:318: SQL favorites size20: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence favorites page size 20
+    community_feed_batch_test.go:318: SQL feed size50: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence feed page size 50
+    community_feed_batch_test.go:318: SQL channel size50: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence channel page size 50
+    community_feed_batch_test.go:318: SQL author size50: 4 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence author page size 50
+    community_feed_batch_test.go:318: SQL own size50: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence own page size 50
+    community_feed_batch_test.go:318: SQL liked size50: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence liked page size 50
+    community_feed_batch_test.go:318: SQL favorites size50: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence favorites page size 50
+    community_feed_batch_test.go:343: native prepared limit20: 3 body + 2 fresh proof + 1 final counts; one checkpoint
+    community_feed_batch_test.go:343: native prepared limit50: 3 body + 2 fresh proof + 1 final counts; one checkpoint
+--- PASS: TestFeedBatchSixListsPostgres (6.00s)
+=== RUN   TestFeedIncrementalTenFiveFivePostgres
+--- PASS: TestFeedIncrementalTenFiveFivePostgres (4.03s)
+=== RUN   TestFeedLegacyCatalogKeepsDiscoveryAndPreferencesCompatiblePostgres
+=== RUN   TestFeedLegacyCatalogKeepsDiscoveryAndPreferencesCompatiblePostgres/legacy
+=== RUN   TestFeedLegacyCatalogKeepsDiscoveryAndPreferencesCompatiblePostgres/v2
+--- PASS: TestFeedLegacyCatalogKeepsDiscoveryAndPreferencesCompatiblePostgres (3.10s)
+    --- PASS: TestFeedLegacyCatalogKeepsDiscoveryAndPreferencesCompatiblePostgres/legacy (0.04s)
+    --- PASS: TestFeedLegacyCatalogKeepsDiscoveryAndPreferencesCompatiblePostgres/v2 (0.03s)
+=== RUN   TestFeedContinuationPreviewsPostgres
+    community_feed_continuation_test.go:13: dedicated real validator not configured
+--- SKIP: TestFeedContinuationPreviewsPostgres (2.35s)
+=== RUN   TestFeedGooseFreshAndUpgradePostgres
+    community_feed_migration_test.go:18: owned Goose fixture absent
+--- SKIP: TestFeedGooseFreshAndUpgradePostgres (0.00s)
+=== RUN   TestFeedPreparedTimelinePostgres
+--- PASS: TestFeedPreparedTimelinePostgres (2.88s)
+=== RUN   TestFeedPreparedCandidateInterleavingPostgres
+=== RUN   TestFeedPreparedCandidateInterleavingPostgres/lookahead
+=== RUN   TestFeedPreparedCandidateInterleavingPostgres/new
+=== RUN   TestFeedPreparedCandidateInterleavingPostgres/hide
+=== RUN   TestFeedPreparedCandidateInterleavingPostgres/block
+=== RUN   TestFeedPreparedCandidateInterleavingPostgres/filters
+=== RUN   TestFeedPreparedCandidateInterleavingPostgres/profile
+=== RUN   TestFeedPreparedCandidateInterleavingPostgres/twice
+=== RUN   TestFeedPreparedCandidateInterleavingPostgres/missing_scope
+=== RUN   TestFeedPreparedCandidateInterleavingPostgres/missing_projection
+=== RUN   TestFeedPreparedCandidateInterleavingPostgres/missing_identity
+=== RUN   TestFeedPreparedCandidateInterleavingPostgres/missing_owner
+=== RUN   TestFeedPreparedCandidateInterleavingPostgres/missing_viewer
+--- PASS: TestFeedPreparedCandidateInterleavingPostgres (32.77s)
+    --- PASS: TestFeedPreparedCandidateInterleavingPostgres/lookahead (2.72s)
+    --- PASS: TestFeedPreparedCandidateInterleavingPostgres/new (3.16s)
+    --- PASS: TestFeedPreparedCandidateInterleavingPostgres/hide (2.79s)
+    --- PASS: TestFeedPreparedCandidateInterleavingPostgres/block (2.68s)
+    --- PASS: TestFeedPreparedCandidateInterleavingPostgres/filters (2.59s)
+    --- PASS: TestFeedPreparedCandidateInterleavingPostgres/profile (2.67s)
+    --- PASS: TestFeedPreparedCandidateInterleavingPostgres/twice (2.70s)
+    --- PASS: TestFeedPreparedCandidateInterleavingPostgres/missing_scope (2.70s)
+    --- PASS: TestFeedPreparedCandidateInterleavingPostgres/missing_projection (2.64s)
+    --- PASS: TestFeedPreparedCandidateInterleavingPostgres/missing_identity (2.75s)
+    --- PASS: TestFeedPreparedCandidateInterleavingPostgres/missing_owner (2.71s)
+    --- PASS: TestFeedPreparedCandidateInterleavingPostgres/missing_viewer (2.68s)
+=== RUN   TestFeedPreparedLifecyclePostgres
+=== RUN   TestFeedPreparedLifecyclePostgres/cancel
+=== RUN   TestFeedPreparedLifecyclePostgres/generation
+=== RUN   TestFeedPreparedLifecyclePostgres/revoke
+=== RUN   TestFeedPreparedLifecyclePostgres/commit_ack_loss
+--- PASS: TestFeedPreparedLifecyclePostgres (10.92s)
+    --- PASS: TestFeedPreparedLifecyclePostgres/cancel (2.50s)
+    --- PASS: TestFeedPreparedLifecyclePostgres/generation (2.52s)
+    --- PASS: TestFeedPreparedLifecyclePostgres/revoke (2.80s)
+    --- PASS: TestFeedPreparedLifecyclePostgres/commit_ack_loss (3.10s)
+=== RUN   TestFeedSchemaRequiresUniqueKeysPostgres
+=== RUN   TestFeedSchemaRequiresUniqueKeysPostgres/post_daily_views
+=== RUN   TestFeedSchemaRequiresUniqueKeysPostgres/post_view_totals
+=== RUN   TestFeedSchemaRequiresUniqueKeysPostgres/feed_preferences
+=== RUN   TestFeedSchemaRequiresUniqueKeysPostgres/wrong_columns
+=== RUN   TestFeedSchemaRequiresUniqueKeysPostgres/deferred
+--- PASS: TestFeedSchemaRequiresUniqueKeysPostgres (12.92s)
+    --- PASS: TestFeedSchemaRequiresUniqueKeysPostgres/post_daily_views (2.56s)
+    --- PASS: TestFeedSchemaRequiresUniqueKeysPostgres/post_view_totals (2.63s)
+    --- PASS: TestFeedSchemaRequiresUniqueKeysPostgres/feed_preferences (2.54s)
+    --- PASS: TestFeedSchemaRequiresUniqueKeysPostgres/wrong_columns (2.57s)
+    --- PASS: TestFeedSchemaRequiresUniqueKeysPostgres/deferred (2.62s)
+=== RUN   TestFeedViewDedupKeyLossFailsClosedPostgres
+--- PASS: TestFeedViewDedupKeyLossFailsClosedPostgres (4.50s)
+=== RUN   TestFeedViewFailureRollsBackAndConcurrentAccountsPostgres
+--- PASS: TestFeedViewFailureRollsBackAndConcurrentAccountsPostgres (5.49s)
+=== RUN   TestFeedVisibilityChangesAndPreferenceABAPostgres
+--- PASS: TestFeedVisibilityChangesAndPreferenceABAPostgres (5.71s)
+=== RUN   TestFeedViewsAccountDailyConcurrencyPostgres
+--- PASS: TestFeedViewsAccountDailyConcurrencyPostgres (5.73s)
+=== RUN   TestFeedFilteringSnapshotAndPreferenceBindingPostgres
+--- PASS: TestFeedFilteringSnapshotAndPreferenceBindingPostgres (5.77s)
+=== RUN   TestFeedRuntimePrivilegesClosureAndStartupPostgres
+--- PASS: TestFeedRuntimePrivilegesClosureAndStartupPostgres (3.97s)
+=== RUN   TestFeedFinalGateAndSessionPostgres
+--- PASS: TestFeedFinalGateAndSessionPostgres (3.05s)
+=== RUN   TestFeedHiddenPostLifecyclePostgres
+--- PASS: TestFeedHiddenPostLifecyclePostgres (3.47s)
+=== RUN   TestIdentityInitialManagementAndAccountLocalNamesPostgres
+--- PASS: TestIdentityInitialManagementAndAccountLocalNamesPostgres (3.40s)
+=== RUN   TestIdentityCumulativeCreationAndCalendarCooldownPostgres
+--- PASS: TestIdentityCumulativeCreationAndCalendarCooldownPostgres (3.58s)
+=== RUN   TestIdentityRenameIntervalAndNoopPostgres
+--- PASS: TestIdentityRenameIntervalAndNoopPostgres (3.57s)
+=== RUN   TestIdentityReceiptReplayOwnershipAndTombstonesPostgres
+--- PASS: TestIdentityReceiptReplayOwnershipAndTombstonesPostgres (3.30s)
+=== RUN   TestIdentityConcurrentCreateDeleteAndDuplicatePostgres
+=== RUN   TestIdentityConcurrentCreateDeleteAndDuplicatePostgres/slots
+=== RUN   TestIdentityConcurrentCreateDeleteAndDuplicatePostgres/duplicate
+=== RUN   TestIdentityConcurrentCreateDeleteAndDuplicatePostgres/last-delete
+=== RUN   TestIdentityConcurrentCreateDeleteAndDuplicatePostgres/same-key
+--- PASS: TestIdentityConcurrentCreateDeleteAndDuplicatePostgres (10.64s)
+    --- PASS: TestIdentityConcurrentCreateDeleteAndDuplicatePostgres/slots (2.70s)
+    --- PASS: TestIdentityConcurrentCreateDeleteAndDuplicatePostgres/duplicate (2.57s)
+    --- PASS: TestIdentityConcurrentCreateDeleteAndDuplicatePostgres/last-delete (2.70s)
+    --- PASS: TestIdentityConcurrentCreateDeleteAndDuplicatePostgres/same-key (2.68s)
+=== RUN   TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres
+=== RUN   TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres/freeze
+=== RUN   TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres/expiry
+=== RUN   TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres/revocation
+=== RUN   TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres/pending-close
+=== RUN   TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres/ban
+=== RUN   TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres/replacement
+--- PASS: TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres (16.40s)
+    --- PASS: TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres/freeze (2.77s)
+    --- PASS: TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres/expiry (2.59s)
+    --- PASS: TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres/revocation (2.52s)
+    --- PASS: TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres/pending-close (3.24s)
+    --- PASS: TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres/ban (2.62s)
+    --- PASS: TestIdentityFinalGateAndSessionOutrankDomainErrorsPostgres/replacement (2.66s)
+=== RUN   TestIdentityFrozenGateCoversListResultAndMutationPostgres
+--- PASS: TestIdentityFrozenGateCoversListResultAndMutationPostgres (2.64s)
+=== RUN   TestIdentityRejectedRetryPreventsDelayedOriginalAfterStateChangesPostgres
+--- PASS: TestIdentityRejectedRetryPreventsDelayedOriginalAfterStateChangesPostgres (2.84s)
+=== RUN   TestIdentityInvalidNameRejectionBindingAndNoSessionRenewalPostgres
+--- PASS: TestIdentityInvalidNameRejectionBindingAndNoSessionRenewalPostgres (2.78s)
+=== RUN   TestIdentityDatabaseFailureDoesNotTerminalizeOrRenewPostgres
+--- PASS: TestIdentityDatabaseFailureDoesNotTerminalizeOrRenewPostgres (2.69s)
+=== RUN   TestIdentitySchemaRejectsCounterTombstoneAndReceiptTamperingPostgres
+--- PASS: TestIdentitySchemaRejectsCounterTombstoneAndReceiptTamperingPostgres (2.74s)
+=== RUN   TestIdentityAvatarRestrictedLifecyclePostgres
+    community_identity_avatars_test.go:23: dedicated real validator not configured
+--- SKIP: TestIdentityAvatarRestrictedLifecyclePostgres (2.61s)
+=== RUN   TestIdentityAvatarExistingPostCommentAndDMProjectionPostgres
+    community_identity_avatars_test.go:176: dedicated real validator not configured
+--- SKIP: TestIdentityAvatarExistingPostCommentAndDMProjectionPostgres (2.40s)
+=== RUN   TestIdentityAvatarFinalAuthorityAfterValidationPostgres
+=== RUN   TestIdentityAvatarFinalAuthorityAfterValidationPostgres/freeze
+    community_identity_avatars_test.go:259: dedicated real validator not configured
+=== RUN   TestIdentityAvatarFinalAuthorityAfterValidationPostgres/replacement
+    community_identity_avatars_test.go:259: dedicated real validator not configured
+--- PASS: TestIdentityAvatarFinalAuthorityAfterValidationPostgres (5.03s)
+    --- SKIP: TestIdentityAvatarFinalAuthorityAfterValidationPostgres/freeze (2.49s)
+    --- SKIP: TestIdentityAvatarFinalAuthorityAfterValidationPostgres/replacement (2.53s)
+=== RUN   TestIdentityAvatarAbandonFenceInvalidAndLegacyPostgres
+    community_identity_avatars_test.go:297: dedicated real validator not configured
+--- SKIP: TestIdentityAvatarAbandonFenceInvalidAndLegacyPostgres (2.43s)
+=== RUN   TestIdentityFormalClosureZeroOneAndThreePostgres
+=== RUN   TestIdentityFormalClosureZeroOneAndThreePostgres/identities_0
+=== RUN   TestIdentityFormalClosureZeroOneAndThreePostgres/identities_1
+=== RUN   TestIdentityFormalClosureZeroOneAndThreePostgres/identities_3
+--- PASS: TestIdentityFormalClosureZeroOneAndThreePostgres (9.31s)
+    --- PASS: TestIdentityFormalClosureZeroOneAndThreePostgres/identities_0 (3.13s)
+    --- PASS: TestIdentityFormalClosureZeroOneAndThreePostgres/identities_1 (3.08s)
+    --- PASS: TestIdentityFormalClosureZeroOneAndThreePostgres/identities_3 (3.10s)
+=== RUN   TestIdentityClosureCancellationPreservesProfilesPostgres
+--- PASS: TestIdentityClosureCancellationPreservesProfilesPostgres (3.14s)
+=== RUN   TestIdentityClosureMultipleWorkersCommitOncePostgres
+--- PASS: TestIdentityClosureMultipleWorkersCommitOncePostgres (2.99s)
+=== RUN   TestIdentityMutationAndClosureSerializePostgres
+=== RUN   TestIdentityMutationAndClosureSerializePostgres/CREATE_mutation_first
+=== RUN   TestIdentityMutationAndClosureSerializePostgres/CREATE_closure_first
+=== RUN   TestIdentityMutationAndClosureSerializePostgres/RENAME_mutation_first
+=== RUN   TestIdentityMutationAndClosureSerializePostgres/RENAME_closure_first
+--- PASS: TestIdentityMutationAndClosureSerializePostgres (11.20s)
+    --- PASS: TestIdentityMutationAndClosureSerializePostgres/CREATE_mutation_first (2.70s)
+    --- PASS: TestIdentityMutationAndClosureSerializePostgres/CREATE_closure_first (2.82s)
+    --- PASS: TestIdentityMutationAndClosureSerializePostgres/RENAME_mutation_first (2.86s)
+    --- PASS: TestIdentityMutationAndClosureSerializePostgres/RENAME_closure_first (2.82s)
+=== RUN   TestIdentityClosureSQLFaultRollsBackEveryBoundaryPostgres
+--- PASS: TestIdentityClosureSQLFaultRollsBackEveryBoundaryPostgres (3.12s)
+=== RUN   TestIdentityClosureWaiterRejectsFreezeAndOldGenerationPostgres
+=== RUN   TestIdentityClosureWaiterRejectsFreezeAndOldGenerationPostgres/frozen
+=== RUN   TestIdentityClosureWaiterRejectsFreezeAndOldGenerationPostgres/recovered_before_waiter
+--- PASS: TestIdentityClosureWaiterRejectsFreezeAndOldGenerationPostgres (6.03s)
+    --- PASS: TestIdentityClosureWaiterRejectsFreezeAndOldGenerationPostgres/frozen (3.13s)
+    --- PASS: TestIdentityClosureWaiterRejectsFreezeAndOldGenerationPostgres/recovered_before_waiter (2.91s)
+=== RUN   TestIdentityClosedAccountReturnHasIndependentHistoryPostgres
+--- PASS: TestIdentityClosedAccountReturnHasIndependentHistoryPostgres (3.29s)
+=== RUN   TestIdentityClosureConstraintSerializesDirectDeletionPostgres
+--- PASS: TestIdentityClosureConstraintSerializesDirectDeletionPostgres (2.77s)
+=== RUN   TestInactiveIdentityProjectionHasNoAccountLinks
+--- PASS: TestInactiveIdentityProjectionHasNoAccountLinks (0.00s)
+=== RUN   TestNotificationInboxGooseMigrationPostgres
+    community_inbox_migration_test.go:16: owned Goose fixture absent
+--- SKIP: TestNotificationInboxGooseMigrationPostgres (0.00s)
+=== RUN   TestNotificationInboxPostgres
+--- PASS: TestNotificationInboxPostgres (3.53s)
+=== RUN   TestNotificationInboxIdentityPaginationPostgres
+--- PASS: TestNotificationInboxIdentityPaginationPostgres (2.89s)
+=== RUN   TestMigrationVersionsAreUnique
+--- PASS: TestMigrationVersionsAreUnique (0.00s)
+=== RUN   TestModerationCaseFilter
+--- PASS: TestModerationCaseFilter (0.00s)
+=== RUN   TestModerationLegacyRestrictionInteroperabilityPostgres
+=== RUN   TestModerationLegacyRestrictionInteroperabilityPostgres/old_mute_7_new_1
+=== RUN   TestModerationLegacyRestrictionInteroperabilityPostgres/new_mute_7_old_1
+=== RUN   TestModerationLegacyRestrictionInteroperabilityPostgres/old_ban_7_new_1
+=== RUN   TestModerationLegacyRestrictionInteroperabilityPostgres/new_ban_7_old_1
+=== RUN   TestModerationLegacyRestrictionInteroperabilityPostgres/old_permanent_mute
+=== RUN   TestModerationLegacyRestrictionInteroperabilityPostgres/old_permanent_ban
+=== RUN   TestModerationLegacyRestrictionInteroperabilityPostgres/new_permanent_ban
+=== RUN   TestModerationLegacyRestrictionInteroperabilityPostgres/runtime_old_mute_7_new_1
+=== RUN   TestModerationLegacyRestrictionInteroperabilityPostgres/runtime_new_ban_7_old_1
+--- PASS: TestModerationLegacyRestrictionInteroperabilityPostgres (33.48s)
+    --- PASS: TestModerationLegacyRestrictionInteroperabilityPostgres/old_mute_7_new_1 (3.23s)
+    --- PASS: TestModerationLegacyRestrictionInteroperabilityPostgres/new_mute_7_old_1 (3.21s)
+    --- PASS: TestModerationLegacyRestrictionInteroperabilityPostgres/old_ban_7_new_1 (3.35s)
+    --- PASS: TestModerationLegacyRestrictionInteroperabilityPostgres/new_ban_7_old_1 (3.68s)
+    --- PASS: TestModerationLegacyRestrictionInteroperabilityPostgres/old_permanent_mute (3.92s)
+    --- PASS: TestModerationLegacyRestrictionInteroperabilityPostgres/old_permanent_ban (3.77s)
+    --- PASS: TestModerationLegacyRestrictionInteroperabilityPostgres/new_permanent_ban (3.66s)
+    --- PASS: TestModerationLegacyRestrictionInteroperabilityPostgres/runtime_old_mute_7_new_1 (4.09s)
+    --- PASS: TestModerationLegacyRestrictionInteroperabilityPostgres/runtime_new_ban_7_old_1 (4.56s)
+=== RUN   TestModerationLegacyRestrictionMinimalPrivilegesPostgres
+--- PASS: TestModerationLegacyRestrictionMinimalPrivilegesPostgres (3.85s)
+=== RUN   TestModerationLegacyRestrictionBefore0015Postgres
+--- PASS: TestModerationLegacyRestrictionBefore0015Postgres (3.67s)
+=== RUN   TestPostSchemaModerationCleanupPrivilegesWithoutFeaturePostgres
+--- PASS: TestPostSchemaModerationCleanupPrivilegesWithoutFeaturePostgres (4.18s)
+=== RUN   TestPostSchemaModerationAccountClosureWithoutFeaturePostgres
+--- PASS: TestPostSchemaModerationAccountClosureWithoutFeaturePostgres (3.76s)
+=== RUN   TestPostSchemaPreModerationNeedsNoCleanupGrantPostgres
+--- PASS: TestPostSchemaPreModerationNeedsNoCleanupGrantPostgres (3.57s)
+=== RUN   TestModerationForcedRenameConsumedWithoutFeaturePostgres
+--- PASS: TestModerationForcedRenameConsumedWithoutFeaturePostgres (2.84s)
+=== RUN   TestModerationLifecycleClosureWithoutPostsOrModerationPostgres
+--- PASS: TestModerationLifecycleClosureWithoutPostsOrModerationPostgres (3.11s)
+=== RUN   TestModerationAccessBannedAccountScopePostgres
+--- PASS: TestModerationAccessBannedAccountScopePostgres (3.10s)
+=== RUN   TestModerationAccessExpiryCredentialAndSessionFencesPostgres
+--- PASS: TestModerationAccessExpiryCredentialAndSessionFencesPostgres (3.03s)
+=== RUN   TestModerationAccessDoesNotCancelClosurePostgres
+--- PASS: TestModerationAccessDoesNotCancelClosurePostgres (2.79s)
+=== RUN   TestModerationLocalSubjectDoesNotFollowReusedUsernamePostgres
+--- PASS: TestModerationLocalSubjectDoesNotFollowReusedUsernamePostgres (3.07s)
+=== RUN   TestModerationAccountRestrictionAtomicRollbackPostgres
+--- PASS: TestModerationAccountRestrictionAtomicRollbackPostgres (2.71s)
+=== RUN   TestModerationAccessFinalGateGenerationPostgres
+--- PASS: TestModerationAccessFinalGateGenerationPostgres (2.69s)
+=== RUN   TestModerationAccessPasswordProofCannotCrossCredentialChangePostgres
+--- PASS: TestModerationAccessPasswordProofCannotCrossCredentialChangePostgres (2.57s)
+=== RUN   TestModerationAccountLockOrderConcurrentPostgres
+--- PASS: TestModerationAccountLockOrderConcurrentPostgres (2.58s)
+=== RUN   TestPersonalIdentityAndSharedCollectionsPostgres
+--- PASS: TestPersonalIdentityAndSharedCollectionsPostgres (3.04s)
+=== RUN   TestPostCandidateCustomGateKeepsItsSnapshot
+--- PASS: TestPostCandidateCustomGateKeepsItsSnapshot (0.00s)
+=== RUN   TestFeedPostSearchPreparationPreservesCheckpointAndFinalCommitPostgres
+--- PASS: TestFeedPostSearchPreparationPreservesCheckpointAndFinalCommitPostgres (2.46s)
+=== RUN   TestFeedPostSearchFinalCursorUpperTimeBoundPostgres
+--- PASS: TestFeedPostSearchFinalCursorUpperTimeBoundPostgres (2.50s)
+=== RUN   TestFeedPostSearchPreparationPersistsDetectedFreezePostgres
+--- PASS: TestFeedPostSearchPreparationPersistsDetectedFreezePostgres (2.32s)
+=== RUN   TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres
+=== RUN   TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres/cancel
+    community_post_image_terminal_test.go:29: dedicated real validator not configured
+=== RUN   TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres/delete
+    community_post_image_terminal_test.go:29: dedicated real validator not configured
+=== RUN   TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres/ban
+    community_post_image_terminal_test.go:29: dedicated real validator not configured
+=== RUN   TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres/identity
+    community_post_image_terminal_test.go:29: dedicated real validator not configured
+=== RUN   TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres/closure
+    community_post_image_terminal_test.go:29: dedicated real validator not configured
+=== RUN   TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres/formal-closure
+    community_post_image_terminal_test.go:29: dedicated real validator not configured
+--- PASS: TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres (16.46s)
+    --- SKIP: TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres/cancel (2.65s)
+    --- SKIP: TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres/delete (2.75s)
+    --- SKIP: TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres/ban (2.64s)
+    --- SKIP: TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres/identity (2.98s)
+    --- SKIP: TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres/closure (2.74s)
+    --- SKIP: TestPostImagesTextOnlyRuntimeLifecycleErasurePostgres/formal-closure (2.69s)
+=== RUN   TestPostImagesAuthorBlockHidesMediaPostgres
+    community_post_images_test.go:101: dedicated real validator not configured
+--- SKIP: TestPostImagesAuthorBlockHidesMediaPostgres (2.66s)
+=== RUN   TestPostImagesPartialUploadsPublicationAndErasePostgres
+    community_post_images_test.go:137: dedicated real validator not configured
+--- SKIP: TestPostImagesPartialUploadsPublicationAndErasePostgres (2.29s)
+=== RUN   TestPostImagesImmutableManifestAndSQLBoundaryPostgres
+    community_post_images_test.go:231: dedicated real validator not configured
+--- SKIP: TestPostImagesImmutableManifestAndSQLBoundaryPostgres (2.23s)
+=== RUN   TestPostImagesUploadCapabilitySessionReplacementAndFreezePostgres
+    community_post_images_test.go:274: dedicated real validator not configured
+--- SKIP: TestPostImagesUploadCapabilitySessionReplacementAndFreezePostgres (2.33s)
+=== RUN   TestPostImagesCancelMuteAndExpiredGrantPostgres
+=== RUN   TestPostImagesCancelMuteAndExpiredGrantPostgres/cancel
+    community_post_images_test.go:312: dedicated real validator not configured
+=== RUN   TestPostImagesCancelMuteAndExpiredGrantPostgres/mute
+    community_post_images_test.go:312: dedicated real validator not configured
+=== RUN   TestPostImagesCancelMuteAndExpiredGrantPostgres/expiry
+    community_post_images_test.go:312: dedicated real validator not configured
+=== RUN   TestPostImagesCancelMuteAndExpiredGrantPostgres/identity
+    community_post_images_test.go:312: dedicated real validator not configured
+=== RUN   TestPostImagesCancelMuteAndExpiredGrantPostgres/ban
+    community_post_images_test.go:312: dedicated real validator not configured
+=== RUN   TestPostImagesCancelMuteAndExpiredGrantPostgres/closure
+    community_post_images_test.go:312: dedicated real validator not configured
+--- PASS: TestPostImagesCancelMuteAndExpiredGrantPostgres (15.60s)
+    --- SKIP: TestPostImagesCancelMuteAndExpiredGrantPostgres/cancel (2.50s)
+    --- SKIP: TestPostImagesCancelMuteAndExpiredGrantPostgres/mute (2.69s)
+    --- SKIP: TestPostImagesCancelMuteAndExpiredGrantPostgres/expiry (2.83s)
+    --- SKIP: TestPostImagesCancelMuteAndExpiredGrantPostgres/identity (2.68s)
+    --- SKIP: TestPostImagesCancelMuteAndExpiredGrantPostgres/ban (2.52s)
+    --- SKIP: TestPostImagesCancelMuteAndExpiredGrantPostgres/closure (2.38s)
+=== RUN   TestPostImagesRestrictedRuntimePostgres
+    community_post_images_test.go:382: dedicated real validator not configured
+--- SKIP: TestPostImagesRestrictedRuntimePostgres (2.21s)
+=== RUN   TestPostImagesMetadataMismatchDoesNotBlockTextPostgres
+    community_post_images_test.go:442: dedicated real validator not configured
+--- SKIP: TestPostImagesMetadataMismatchDoesNotBlockTextPostgres (2.34s)
+=== RUN   TestPostImagesFinalTransactionRacesPostgres
+    community_post_images_test.go:486: dedicated real validator not configured
+--- SKIP: TestPostImagesFinalTransactionRacesPostgres (2.22s)
+=== RUN   TestFeedInteractionConditionalDelayedWritePostgres
+--- PASS: TestFeedInteractionConditionalDelayedWritePostgres (3.08s)
+=== RUN   TestFeedInteractionLegacyDelayedWriteReproductionPostgres
+--- PASS: TestFeedInteractionLegacyDelayedWriteReproductionPostgres (2.55s)
+=== RUN   TestFeedInteractionConditionalConcurrentAndRollbackPostgres
+--- PASS: TestFeedInteractionConditionalConcurrentAndRollbackPostgres (2.72s)
+=== RUN   TestFeedInteractionsAccountIsolationAndConcurrencyPostgres
+--- PASS: TestFeedInteractionsAccountIsolationAndConcurrencyPostgres (3.17s)
+=== RUN   TestFeedInteractionsReuseVisibleCommentCountPostgres
+--- PASS: TestFeedInteractionsReuseVisibleCommentCountPostgres (2.86s)
+=== RUN   TestFeedInteractionsVisibilityRollbackAndSchemaPostgres
+--- PASS: TestFeedInteractionsVisibilityRollbackAndSchemaPostgres (2.67s)
+=== RUN   TestFeedInteractionsFinalSessionAndGatePostgres
+--- PASS: TestFeedInteractionsFinalSessionAndGatePostgres (2.62s)
+=== RUN   TestPreparedPostMediaPrivatePublicationStatesMatchLegacyPostgres
+=== RUN   TestPreparedPostMediaPrivatePublicationStatesMatchLegacyPostgres/accepted
+    community_post_media_prepared_test.go:84: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaPrivatePublicationStatesMatchLegacyPostgres/failed
+    community_post_media_prepared_test.go:84: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaPrivatePublicationStatesMatchLegacyPostgres/cancelled
+    community_post_media_prepared_test.go:84: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaPrivatePublicationStatesMatchLegacyPostgres/deleted
+    community_post_media_prepared_test.go:84: dedicated real validator not configured
+--- PASS: TestPreparedPostMediaPrivatePublicationStatesMatchLegacyPostgres (9.60s)
+    --- SKIP: TestPreparedPostMediaPrivatePublicationStatesMatchLegacyPostgres/accepted (2.60s)
+    --- SKIP: TestPreparedPostMediaPrivatePublicationStatesMatchLegacyPostgres/failed (2.26s)
+    --- SKIP: TestPreparedPostMediaPrivatePublicationStatesMatchLegacyPostgres/cancelled (2.40s)
+    --- SKIP: TestPreparedPostMediaPrivatePublicationStatesMatchLegacyPostgres/deleted (2.34s)
+=== RUN   TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres
+=== RUN   TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres/manifest_publish
+    community_post_media_prepared_test.go:130: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres/original_publish
+    community_post_media_prepared_test.go:130: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres/thumbnail_publish
+    community_post_media_prepared_test.go:130: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres/manifest_delete
+    community_post_media_prepared_test.go:130: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres/original_delete
+    community_post_media_prepared_test.go:130: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres/thumbnail_delete
+    community_post_media_prepared_test.go:130: dedicated real validator not configured
+--- PASS: TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres (14.25s)
+    --- SKIP: TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres/manifest_publish (2.39s)
+    --- SKIP: TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres/original_publish (2.38s)
+    --- SKIP: TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres/thumbnail_publish (2.27s)
+    --- SKIP: TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres/manifest_delete (2.41s)
+    --- SKIP: TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres/original_delete (2.30s)
+    --- SKIP: TestPreparedPostMediaPublicationChangesRebuildPrivateProofPostgres/thumbnail_delete (2.50s)
+=== RUN   TestPreparedPostMediaRoutesAndFallbackPostgres
+    community_post_media_prepared_test.go:207: dedicated real validator not configured
+--- SKIP: TestPreparedPostMediaRoutesAndFallbackPostgres (2.23s)
+=== RUN   TestPreparedPostMediaRestrictedRuntimePostgres
+    community_post_media_prepared_test.go:258: dedicated real validator not configured
+--- SKIP: TestPreparedPostMediaRestrictedRuntimePostgres (2.36s)
+=== RUN   TestPreparedPostMediaCPUAuthorityAndConflictsPostgres
+=== RUN   TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/success
+    community_post_media_prepared_test.go:309: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/delete
+    community_post_media_prepared_test.go:309: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/delete_cpu_error
+    community_post_media_prepared_test.go:309: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/edit_once
+    community_post_media_prepared_test.go:309: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/edit_twice
+    community_post_media_prepared_test.go:309: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/cancel
+    community_post_media_prepared_test.go:309: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/session_generation
+    community_post_media_prepared_test.go:309: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/freeze
+    community_post_media_prepared_test.go:309: dedicated real validator not configured
+=== RUN   TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/commit_ack_loss
+    community_post_media_prepared_test.go:309: dedicated real validator not configured
+--- PASS: TestPreparedPostMediaCPUAuthorityAndConflictsPostgres (20.73s)
+    --- SKIP: TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/success (2.29s)
+    --- SKIP: TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/delete (2.36s)
+    --- SKIP: TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/delete_cpu_error (2.31s)
+    --- SKIP: TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/edit_once (2.33s)
+    --- SKIP: TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/edit_twice (2.25s)
+    --- SKIP: TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/cancel (2.22s)
+    --- SKIP: TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/session_generation (2.25s)
+    --- SKIP: TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/freeze (2.41s)
+    --- SKIP: TestPreparedPostMediaCPUAuthorityAndConflictsPostgres/commit_ack_loss (2.32s)
+=== RUN   TestPreparedPostMediaMissingResourceStillChecksSessionPostgres
+    community_post_media_prepared_test.go:383: dedicated real validator not configured
+--- SKIP: TestPreparedPostMediaMissingResourceStillChecksSessionPostgres (2.27s)
+=== RUN   TestPreparedPostMediaSelectedContentIDReuseRebuildPostgres
+    community_post_media_prepared_test.go:396: dedicated real validator not configured
+--- SKIP: TestPreparedPostMediaSelectedContentIDReuseRebuildPostgres (2.33s)
+=== RUN   TestFeedRepostsRollbackSessionGateAndClosurePostgres
+--- PASS: TestFeedRepostsRollbackSessionGateAndClosurePostgres (3.00s)
+=== RUN   TestFeedRepostsLifecyclePostgres
+--- PASS: TestFeedRepostsLifecyclePostgres (3.63s)
+=== RUN   TestFeedPostSearchDocumentsPerformancePostgres
+    community_post_search_documents_perf_test.go:80: opt-in 100k search performance acceptance
+--- SKIP: TestFeedPostSearchDocumentsPerformancePostgres (0.00s)
+=== RUN   TestPostSearchDocumentRouting
+--- PASS: TestPostSearchDocumentRouting (0.00s)
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres/ranking
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres/unlocked_candidates
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation/reorders_after_an_off-page_group_leader_is_hidden
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation/refills_a_continuation_after_hide_and_delete
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation/retries_first_page_against_changed_blocks
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation/rejects_a_continuation_after_block_changes_and_reverts
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation/revoked_session_cannot_release_results_or_record_history
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation/recovered_Gate_rejects_the_old_generation
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres/checkpoint
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres/freeze
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres/cursor_time
+=== RUN   TestFeedPostSearchDocumentsExistingScenariosPostgres/edit_invalidates_cursor
+--- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres (22.04s)
+    --- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres/ranking (3.84s)
+    --- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres/unlocked_candidates (3.11s)
+    --- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation (3.83s)
+        --- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation/reorders_after_an_off-page_group_leader_is_hidden (0.07s)
+        --- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation/refills_a_continuation_after_hide_and_delete (0.06s)
+        --- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation/retries_first_page_against_changed_blocks (0.05s)
+        --- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation/rejects_a_continuation_after_block_changes_and_reverts (0.04s)
+        --- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation/revoked_session_cannot_release_results_or_record_history (0.21s)
+        --- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres/final_revalidation/recovered_Gate_rejects_the_old_generation (0.20s)
+    --- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres/checkpoint (2.79s)
+    --- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres/freeze (2.61s)
+    --- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres/cursor_time (2.79s)
+    --- PASS: TestFeedPostSearchDocumentsExistingScenariosPostgres/edit_invalidates_cursor (3.07s)
+=== RUN   TestFeedPostSearchDocumentsBackfillDefersBusyPostgres
+--- PASS: TestFeedPostSearchDocumentsBackfillDefersBusyPostgres (2.76s)
+=== RUN   TestFeedPostSearchDocumentsSchemaAndPrivilegesPostgres
+--- PASS: TestFeedPostSearchDocumentsSchemaAndPrivilegesPostgres (2.77s)
+=== RUN   TestFeedPostSearchDocumentsPublishedInsertPostgres
+--- PASS: TestFeedPostSearchDocumentsPublishedInsertPostgres (2.92s)
+=== RUN   TestFeedPostSearchDocumentsEquivalentPostgres
+--- PASS: TestFeedPostSearchDocumentsEquivalentPostgres (6.38s)
+=== RUN   TestFeedPostSearchDocumentsBackfillAndLifecyclePostgres
+--- PASS: TestFeedPostSearchDocumentsBackfillAndLifecyclePostgres (3.63s)
+=== RUN   TestFeedPostSearchHistoryLifecyclePostgres
+--- PASS: TestFeedPostSearchHistoryLifecyclePostgres (4.10s)
+=== RUN   TestFeedPostSearchHistorySchemaAndGatePostgres
+--- PASS: TestFeedPostSearchHistorySchemaAndGatePostgres (3.35s)
+=== RUN   TestFeedPostSearchScopeRankingAndStablePagesPostgres
+--- PASS: TestFeedPostSearchScopeRankingAndStablePagesPostgres (4.19s)
+=== RUN   TestFeedPostSearchCandidateScanDoesNotHoldGatePostgres
+--- PASS: TestFeedPostSearchCandidateScanDoesNotHoldGatePostgres (3.85s)
+=== RUN   TestFeedPostSearchFinalRevalidationPostgres
+=== RUN   TestFeedPostSearchFinalRevalidationPostgres/reorders_after_an_off-page_group_leader_is_hidden
+=== RUN   TestFeedPostSearchFinalRevalidationPostgres/refills_a_continuation_after_hide_and_delete
+=== RUN   TestFeedPostSearchFinalRevalidationPostgres/retries_first_page_against_changed_blocks
+=== RUN   TestFeedPostSearchFinalRevalidationPostgres/rejects_a_continuation_after_block_changes_and_reverts
+=== RUN   TestFeedPostSearchFinalRevalidationPostgres/revoked_session_cannot_release_results_or_record_history
+=== RUN   TestFeedPostSearchFinalRevalidationPostgres/recovered_Gate_rejects_the_old_generation
+--- PASS: TestFeedPostSearchFinalRevalidationPostgres (4.10s)
+    --- PASS: TestFeedPostSearchFinalRevalidationPostgres/reorders_after_an_off-page_group_leader_is_hidden (0.05s)
+    --- PASS: TestFeedPostSearchFinalRevalidationPostgres/refills_a_continuation_after_hide_and_delete (0.04s)
+    --- PASS: TestFeedPostSearchFinalRevalidationPostgres/retries_first_page_against_changed_blocks (0.05s)
+    --- PASS: TestFeedPostSearchFinalRevalidationPostgres/rejects_a_continuation_after_block_changes_and_reverts (0.04s)
+    --- PASS: TestFeedPostSearchFinalRevalidationPostgres/revoked_session_cannot_release_results_or_record_history (0.19s)
+    --- PASS: TestFeedPostSearchFinalRevalidationPostgres/recovered_Gate_rejects_the_old_generation (0.19s)
+=== RUN   TestFeedPostSearchMissingRevisionFailsClosedPostgres
+--- PASS: TestFeedPostSearchMissingRevisionFailsClosedPostgres (2.35s)
+=== RUN   TestFeedPostSearchTypedMatchesCompatiblePostgres
+--- PASS: TestFeedPostSearchTypedMatchesCompatiblePostgres (3.28s)
+=== RUN   TestFeedPostSessionPreparationSingleCheckpointPostgres
+--- PASS: TestFeedPostSessionPreparationSingleCheckpointPostgres (2.87s)
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/freeze/detail
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/freeze/like
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/recover/detail
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/recover/like
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/revoke/detail
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/revoke/like
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/expired/detail
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/expired/like
+--- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres (21.52s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/freeze/detail (2.60s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/freeze/like (2.58s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/recover/detail (2.57s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/recover/like (2.62s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/revoke/detail (2.87s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/revoke/like (2.66s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/expired/detail (2.60s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/expired/like (3.02s)
+=== RUN   TestFeedPostSessionCommitCleanupPostgres
+=== RUN   TestFeedPostSessionCommitCleanupPostgres/success
+=== RUN   TestFeedPostSessionCommitCleanupPostgres/rejected
+=== RUN   TestFeedPostSessionCommitCleanupPostgres/panic
+=== RUN   TestFeedPostSessionCommitCleanupPostgres/expired
+--- PASS: TestFeedPostSessionCommitCleanupPostgres (10.23s)
+    --- PASS: TestFeedPostSessionCommitCleanupPostgres/success (2.64s)
+    --- PASS: TestFeedPostSessionCommitCleanupPostgres/rejected (2.59s)
+    --- PASS: TestFeedPostSessionCommitCleanupPostgres/panic (2.47s)
+    --- PASS: TestFeedPostSessionCommitCleanupPostgres/expired (2.53s)
+=== RUN   TestFeedPostTagsReportEvidenceRetainsOriginalPostgres
+--- PASS: TestFeedPostTagsReportEvidenceRetainsOriginalPostgres (2.99s)
+=== RUN   TestFeedPostTagsPublishEditSearchAndPagingPostgres
+--- PASS: TestFeedPostTagsPublishEditSearchAndPagingPostgres (2.93s)
+=== RUN   TestFeedPostTagsSyncProjectionPostgres
+--- PASS: TestFeedPostTagsSyncProjectionPostgres (2.59s)
+=== RUN   TestFeedPostTagsSyncMigrationRejectsDriftPostgres
+--- PASS: TestFeedPostTagsSyncMigrationRejectsDriftPostgres (2.54s)
+=== RUN   TestThumbnailReusePerformancePostgres
+    community_post_thumbnails_perf_test.go:26: explicit performance run required
+--- SKIP: TestThumbnailReusePerformancePostgres (0.00s)
+=== RUN   TestThumbnailRedisPerformancePostgres
+    community_post_thumbnails_perf_test.go:144: explicit performance run required
+--- SKIP: TestThumbnailRedisPerformancePostgres (0.00s)
+=== RUN   TestThumbnailRedisHotPathAndFillPolicyPostgres
+    community_post_thumbnails_redis_test.go:102: dedicated real validator not configured
+--- SKIP: TestThumbnailRedisHotPathAndFillPolicyPostgres (2.67s)
+=== RUN   TestThumbnailRedisHitRequiresLivePGDerivativePostgres
+    community_post_thumbnails_redis_test.go:162: dedicated real validator not configured
+--- SKIP: TestThumbnailRedisHitRequiresLivePGDerivativePostgres (2.21s)
+=== RUN   TestThumbnailCacheDeletionOutboxPostgres
+    community_post_thumbnails_redis_test.go:199: dedicated real validator not configured
+--- SKIP: TestThumbnailCacheDeletionOutboxPostgres (2.28s)
+=== RUN   TestThumbnailMaintenanceRunsWithReuseDisabledPostgres
+    community_post_thumbnails_redis_test.go:238: dedicated real validator not configured
+--- SKIP: TestThumbnailMaintenanceRunsWithReuseDisabledPostgres (2.22s)
+=== RUN   TestThumbnailStorageDumpRestoreIntegrityPostgres
+    community_post_thumbnails_restore_test.go:13: dedicated real validator not configured
+--- SKIP: TestThumbnailStorageDumpRestoreIntegrityPostgres (2.25s)
+=== RUN   TestThumbnailReuseCanceledWaiterDoesNotCancelOthersPostgres
+    community_post_thumbnails_safety_test.go:17: dedicated real validator not configured
+--- SKIP: TestThumbnailReuseCanceledWaiterDoesNotCancelOthersPostgres (2.46s)
+=== RUN   TestThumbnailReuseEditedSourceVersionReusePostgres
+    community_post_thumbnails_safety_test.go:64: dedicated real validator not configured
+--- SKIP: TestThumbnailReuseEditedSourceVersionReusePostgres (2.51s)
+=== RUN   TestThumbnailReuseLostCommitACKReturnsNoBytesPostgres
+    community_post_thumbnails_safety_test.go:120: dedicated real validator not configured
+--- SKIP: TestThumbnailReuseLostCommitACKReturnsNoBytesPostgres (2.77s)
+=== RUN   TestThumbnailReuseEncoderPanicStaysPrivatePostgres
+    community_post_thumbnails_safety_test.go:136: dedicated real validator not configured
+--- SKIP: TestThumbnailReuseEncoderPanicStaysPrivatePostgres (2.58s)
+=== RUN   TestThumbnailReuseTwoInstancesUniqueStoragePostgres
+    community_post_thumbnails_safety_test.go:148: dedicated real validator not configured
+--- SKIP: TestThumbnailReuseTwoInstancesUniqueStoragePostgres (2.70s)
+=== RUN   TestThumbnailReuseWarmAuthorityPostgres
+=== RUN   TestThumbnailReuseWarmAuthorityPostgres/delete
+    community_post_thumbnails_safety_test.go:193: dedicated real validator not configured
+=== RUN   TestThumbnailReuseWarmAuthorityPostgres/hide
+    community_post_thumbnails_safety_test.go:193: dedicated real validator not configured
+=== RUN   TestThumbnailReuseWarmAuthorityPostgres/block
+    community_post_thumbnails_safety_test.go:193: dedicated real validator not configured
+=== RUN   TestThumbnailReuseWarmAuthorityPostgres/session_generation
+    community_post_thumbnails_safety_test.go:193: dedicated real validator not configured
+=== RUN   TestThumbnailReuseWarmAuthorityPostgres/freeze
+    community_post_thumbnails_safety_test.go:193: dedicated real validator not configured
+=== RUN   TestThumbnailReuseWarmAuthorityPostgres/edit_text
+    community_post_thumbnails_safety_test.go:193: dedicated real validator not configured
+--- PASS: TestThumbnailReuseWarmAuthorityPostgres (14.46s)
+    --- SKIP: TestThumbnailReuseWarmAuthorityPostgres/delete (2.50s)
+    --- SKIP: TestThumbnailReuseWarmAuthorityPostgres/hide (2.47s)
+    --- SKIP: TestThumbnailReuseWarmAuthorityPostgres/block (2.38s)
+    --- SKIP: TestThumbnailReuseWarmAuthorityPostgres/session_generation (2.34s)
+    --- SKIP: TestThumbnailReuseWarmAuthorityPostgres/freeze (2.50s)
+    --- SKIP: TestThumbnailReuseWarmAuthorityPostgres/edit_text (2.27s)
+=== RUN   TestThumbnailReuseBudgetAndOrphanCleanupPostgres
+    community_post_thumbnails_safety_test.go:238: dedicated real validator not configured
+--- SKIP: TestThumbnailReuseBudgetAndOrphanCleanupPostgres (2.37s)
+=== RUN   TestThumbnailReuseCleanupAdvancesPastValidOldestPostgres
+    community_post_thumbnails_safety_test.go:266: dedicated real validator not configured
+--- SKIP: TestThumbnailReuseCleanupAdvancesPastValidOldestPostgres (2.39s)
+=== RUN   TestThumbnailReuseStartupRejectsBrokenLifecyclePostgres
+    community_post_thumbnails_safety_test.go:288: dedicated real validator not configured
+--- SKIP: TestThumbnailReuseStartupRejectsBrokenLifecyclePostgres (2.28s)
+=== RUN   TestThumbnailReuseStartupRejectsDriftedStoragePostgres
+    community_post_thumbnails_safety_test.go:305: dedicated real validator not configured
+--- SKIP: TestThumbnailReuseStartupRejectsDriftedStoragePostgres (2.27s)
+=== RUN   TestThumbnailReuseRuntimeCannotChangeBudgetOrPayloadPostgres
+    community_post_thumbnails_safety_test.go:321: dedicated real validator not configured
+--- SKIP: TestThumbnailReuseRuntimeCannotChangeBudgetOrPayloadPostgres (2.31s)
+=== RUN   TestThumbnailReuseHitAndEncoderIsolationPostgres
+    community_post_thumbnails_test.go:29: dedicated real validator not configured
+--- SKIP: TestThumbnailReuseHitAndEncoderIsolationPostgres (2.24s)
+=== RUN   TestThumbnailReuseTwentyColdRequestsPostgres
+    community_post_thumbnails_test.go:93: dedicated real validator not configured
+--- SKIP: TestThumbnailReuseTwentyColdRequestsPostgres (2.33s)
+=== RUN   TestThumbnailReuseColdAuthorityAndErasePostgres
+=== RUN   TestThumbnailReuseColdAuthorityAndErasePostgres/delete
+    community_post_thumbnails_test.go:145: dedicated real validator not configured
+=== RUN   TestThumbnailReuseColdAuthorityAndErasePostgres/hide
+    community_post_thumbnails_test.go:145: dedicated real validator not configured
+=== RUN   TestThumbnailReuseColdAuthorityAndErasePostgres/edit_remove
+    community_post_thumbnails_test.go:145: dedicated real validator not configured
+=== RUN   TestThumbnailReuseColdAuthorityAndErasePostgres/session_generation
+    community_post_thumbnails_test.go:145: dedicated real validator not configured
+=== RUN   TestThumbnailReuseColdAuthorityAndErasePostgres/freeze
+    community_post_thumbnails_test.go:145: dedicated real validator not configured
+=== RUN   TestThumbnailReuseColdAuthorityAndErasePostgres/cancel
+    community_post_thumbnails_test.go:145: dedicated real validator not configured
+--- PASS: TestThumbnailReuseColdAuthorityAndErasePostgres (14.42s)
+    --- SKIP: TestThumbnailReuseColdAuthorityAndErasePostgres/delete (2.31s)
+    --- SKIP: TestThumbnailReuseColdAuthorityAndErasePostgres/hide (2.73s)
+    --- SKIP: TestThumbnailReuseColdAuthorityAndErasePostgres/edit_remove (2.40s)
+    --- SKIP: TestThumbnailReuseColdAuthorityAndErasePostgres/session_generation (2.43s)
+    --- SKIP: TestThumbnailReuseColdAuthorityAndErasePostgres/freeze (2.31s)
+    --- SKIP: TestThumbnailReuseColdAuthorityAndErasePostgres/cancel (2.24s)
+=== RUN   TestThumbnailReuseDisabledStillErasesPostgres
+    community_post_thumbnails_test.go:188: dedicated real validator not configured
+--- SKIP: TestThumbnailReuseDisabledStillErasesPostgres (2.36s)
+=== RUN   TestPostSchemaPermanentFactsAndTextGuardsPostgres
+--- PASS: TestPostSchemaPermanentFactsAndTextGuardsPostgres (2.45s)
+=== RUN   TestPostSchemaFixedOwnershipAndTerminalStatePostgres
+--- PASS: TestPostSchemaFixedOwnershipAndTerminalStatePostgres (2.57s)
+=== RUN   TestPostSchemaLegacyBackfillAndStableLabelsPostgres
+--- PASS: TestPostSchemaLegacyBackfillAndStableLabelsPostgres (2.57s)
+=== RUN   TestPostSchemaStartupRejectsMissingHookPostgres
+--- PASS: TestPostSchemaStartupRejectsMissingHookPostgres (2.45s)
+=== RUN   TestPostSchemaLifecycleHookBlocksOldWriterPostgres
+=== RUN   TestPostSchemaLifecycleHookBlocksOldWriterPostgres/REQUEST_CLOSURE
+=== RUN   TestPostSchemaLifecycleHookBlocksOldWriterPostgres/MUTE
+=== RUN   TestPostSchemaLifecycleHookBlocksOldWriterPostgres/BAN
+=== RUN   TestPostSchemaLifecycleHookBlocksOldWriterPostgres/ACCOUNT_CLOSED
+--- PASS: TestPostSchemaLifecycleHookBlocksOldWriterPostgres (9.64s)
+    --- PASS: TestPostSchemaLifecycleHookBlocksOldWriterPostgres/REQUEST_CLOSURE (2.38s)
+    --- PASS: TestPostSchemaLifecycleHookBlocksOldWriterPostgres/MUTE (2.44s)
+    --- PASS: TestPostSchemaLifecycleHookBlocksOldWriterPostgres/BAN (2.40s)
+    --- PASS: TestPostSchemaLifecycleHookBlocksOldWriterPostgres/ACCOUNT_CLOSED (2.43s)
+=== RUN   TestPostSchemaRestrictedRuntimePrivilegesPostgres
+--- PASS: TestPostSchemaRestrictedRuntimePrivilegesPostgres (2.73s)
+=== RUN   TestPostSchemaPartyInventoryAndPrivateColumnsPostgres
+--- PASS: TestPostSchemaPartyInventoryAndPrivateColumnsPostgres (2.29s)
+=== RUN   TestPostSchemaProtocolKeyBindingImmutablePostgres
+--- PASS: TestPostSchemaProtocolKeyBindingImmutablePostgres (2.29s)
+=== RUN   TestPostSchemaIdentityDeletionRequiresPrivateTaskHookPostgres
+--- PASS: TestPostSchemaIdentityDeletionRequiresPrivateTaskHookPostgres (3.26s)
+=== RUN   TestPostAtomicAcceptanceOriginalReceiptAndWorkerPostgres
+--- PASS: TestPostAtomicAcceptanceOriginalReceiptAndWorkerPostgres (2.65s)
+=== RUN   TestPostUnknownSealAndDelayedCommandPostgres
+--- PASS: TestPostUnknownSealAndDelayedCommandPostgres (2.30s)
+=== RUN   TestPostConcurrentReplayAndSealPostgres
+--- PASS: TestPostConcurrentReplayAndSealPostgres (2.68s)
+=== RUN   TestPostRejectedFactOwnershipAndSessionReplacementPostgres
+--- PASS: TestPostRejectedFactOwnershipAndSessionReplacementPostgres (3.36s)
+=== RUN   TestPostCancelPublicationRaceAndCleanupPostgres
+--- PASS: TestPostCancelPublicationRaceAndCleanupPostgres (3.61s)
+=== RUN   TestPostMuteExpiryAndExplicitRetryPostgres
+--- PASS: TestPostMuteExpiryAndExplicitRetryPostgres (3.47s)
+=== RUN   TestPostClosureCancellationNeverRevivesAttemptPostgres
+--- PASS: TestPostClosureCancellationNeverRevivesAttemptPostgres (3.13s)
+=== RUN   TestPostIdentityDeleteProjectionOwnershipAndHiddenTaskPostgres
+--- PASS: TestPostIdentityDeleteProjectionOwnershipAndHiddenTaskPostgres (2.82s)
+=== RUN   TestPostFormalClosureIndependentCodesAndExpiredFactsPostgres
+--- PASS: TestPostFormalClosureIndependentCodesAndExpiredFactsPostgres (2.93s)
+=== RUN   TestPostFormalClosureErasesUnpublishedPayloadsAndPreservesOtherAccountPostgres
+--- PASS: TestPostFormalClosureErasesUnpublishedPayloadsAndPreservesOtherAccountPostgres (3.09s)
+=== RUN   TestPostCeilingPaginationAndCursorIsolationPostgres
+--- PASS: TestPostCeilingPaginationAndCursorIsolationPostgres (2.88s)
+=== RUN   TestPostGateFreezeAndStaleSessionFinalAuthorizationPostgres
+--- PASS: TestPostGateFreezeAndStaleSessionFinalAuthorizationPostgres (2.68s)
+=== RUN   TestPostBanExpiryAndHideNeverRestoreTaskPostgres
+--- PASS: TestPostBanExpiryAndHideNeverRestoreTaskPostgres (2.73s)
+=== RUN   TestPostTaskCursorRetryCeilingPostgres
+--- PASS: TestPostTaskCursorRetryCeilingPostgres (2.80s)
+=== RUN   TestPostProtocolKeysCannotLoseHistoricalDomainPostgres
+=== RUN   TestPostProtocolKeysCannotLoseHistoricalDomainPostgres/command
+=== RUN   TestPostProtocolKeysCannotLoseHistoricalDomainPostgres/fingerprint
+=== RUN   TestPostProtocolKeysCannotLoseHistoricalDomainPostgres/missing
+--- PASS: TestPostProtocolKeysCannotLoseHistoricalDomainPostgres (8.91s)
+    --- PASS: TestPostProtocolKeysCannotLoseHistoricalDomainPostgres/command (2.74s)
+    --- PASS: TestPostProtocolKeysCannotLoseHistoricalDomainPostgres/fingerprint (2.90s)
+    --- PASS: TestPostProtocolKeysCannotLoseHistoricalDomainPostgres/missing (3.27s)
+=== RUN   TestPostBudgetAndLiveTaskLimitPostgres
+--- PASS: TestPostBudgetAndLiveTaskLimitPostgres (6.17s)
+=== RUN   TestFeedBinaryProofEquivalencePostgres
+--- PASS: TestFeedBinaryProofEquivalencePostgres (3.85s)
+=== RUN   TestPreparedLockBatchOrderCancellationAndReusePostgres
+=== RUN   TestPreparedLockBatchOrderCancellationAndReusePostgres/account/timeout
+=== RUN   TestPreparedLockBatchOrderCancellationAndReusePostgres/account/cancel
+=== RUN   TestPreparedLockBatchOrderCancellationAndReusePostgres/restriction/timeout
+=== RUN   TestPreparedLockBatchOrderCancellationAndReusePostgres/restriction/cancel
+=== RUN   TestPreparedLockBatchOrderCancellationAndReusePostgres/session/timeout
+=== RUN   TestPreparedLockBatchOrderCancellationAndReusePostgres/session/cancel
+--- PASS: TestPreparedLockBatchOrderCancellationAndReusePostgres (4.37s)
+    --- PASS: TestPreparedLockBatchOrderCancellationAndReusePostgres/account/timeout (0.32s)
+    --- PASS: TestPreparedLockBatchOrderCancellationAndReusePostgres/account/cancel (0.01s)
+    --- PASS: TestPreparedLockBatchOrderCancellationAndReusePostgres/restriction/timeout (0.31s)
+    --- PASS: TestPreparedLockBatchOrderCancellationAndReusePostgres/restriction/cancel (0.01s)
+    --- PASS: TestPreparedLockBatchOrderCancellationAndReusePostgres/session/timeout (0.32s)
+    --- PASS: TestPreparedLockBatchOrderCancellationAndReusePostgres/session/cancel (0.02s)
+=== RUN   TestPreparedBatchCountsAndCloseFailurePostgres
+--- PASS: TestPreparedBatchCountsAndCloseFailurePostgres (2.79s)
+=== RUN   TestFeedPreparedBatchFreshCountsPostgres
+=== RUN   TestFeedPreparedBatchFreshCountsPostgres/fresh
+=== RUN   TestFeedPreparedBatchFreshCountsPostgres/conflict
+=== RUN   TestFeedPreparedBatchFreshCountsPostgres/expired
+--- PASS: TestFeedPreparedBatchFreshCountsPostgres (8.48s)
+    --- PASS: TestFeedPreparedBatchFreshCountsPostgres/fresh (3.32s)
+    --- PASS: TestFeedPreparedBatchFreshCountsPostgres/conflict (2.61s)
+    --- PASS: TestFeedPreparedBatchFreshCountsPostgres/expired (2.55s)
+=== RUN   TestFeedPreparedBatchRestrictedRuntimePostgres
+--- PASS: TestFeedPreparedBatchRestrictedRuntimePostgres (2.58s)
+=== RUN   TestPreparedBatchErrorObservationPostgres
+--- PASS: TestPreparedBatchErrorObservationPostgres (2.25s)
+=== RUN   TestFeedPreparedProjectionBatchFailurePostgres
+=== RUN   TestFeedPreparedProjectionBatchFailurePostgres/close
+=== RUN   TestFeedPreparedProjectionBatchFailurePostgres/cancel-proof
+--- PASS: TestFeedPreparedProjectionBatchFailurePostgres (2.44s)
+    --- PASS: TestFeedPreparedProjectionBatchFailurePostgres/close (0.01s)
+    --- PASS: TestFeedPreparedProjectionBatchFailurePostgres/cancel-proof (0.01s)
+=== RUN   TestPreparedFeedVersionFactsPostgres
+--- PASS: TestPreparedFeedVersionFactsPostgres (2.56s)
+=== RUN   TestPreparedFeedSelectedMediaVersionsPostgres
+    community_prepared_feed_schema_test.go:113: dedicated real validator not configured
+--- SKIP: TestPreparedFeedSelectedMediaVersionsPostgres (2.26s)
+=== RUN   TestPreparedFeedSchemaPrivilegeAndHooksPostgres
+--- PASS: TestPreparedFeedSchemaPrivilegeAndHooksPostgres (2.49s)
+=== RUN   TestPreparedReadFlagsRejectMissingSchemaPostgres
+--- PASS: TestPreparedReadFlagsRejectMissingSchemaPostgres (2.37s)
+=== RUN   TestPreparedReadPlanLifecyclePostgres
+=== RUN   TestPreparedReadPlanLifecyclePostgres/success
+=== RUN   TestPreparedReadPlanLifecyclePostgres/prepare_error
+=== RUN   TestPreparedReadPlanLifecyclePostgres/cpu_error
+=== RUN   TestPreparedReadPlanLifecyclePostgres/stale_prepare_error
+=== RUN   TestPreparedReadPlanLifecyclePostgres/stale_cpu_error
+=== RUN   TestPreparedReadPlanLifecyclePostgres/conflicts
+=== RUN   TestPreparedReadPlanLifecyclePostgres/cancel
+=== RUN   TestPreparedReadPlanLifecyclePostgres/panic
+=== RUN   TestPreparedReadPlanLifecyclePostgres/session_generation
+=== RUN   TestPreparedReadPlanLifecyclePostgres/retry_session_generation
+=== RUN   TestPreparedReadPlanLifecyclePostgres/commit_ack_loss
+--- PASS: TestPreparedReadPlanLifecyclePostgres (29.11s)
+    --- PASS: TestPreparedReadPlanLifecyclePostgres/success (2.45s)
+    --- PASS: TestPreparedReadPlanLifecyclePostgres/prepare_error (2.49s)
+    --- PASS: TestPreparedReadPlanLifecyclePostgres/cpu_error (2.64s)
+    --- PASS: TestPreparedReadPlanLifecyclePostgres/stale_prepare_error (2.48s)
+    --- PASS: TestPreparedReadPlanLifecyclePostgres/stale_cpu_error (2.44s)
+    --- PASS: TestPreparedReadPlanLifecyclePostgres/conflicts (2.45s)
+    --- PASS: TestPreparedReadPlanLifecyclePostgres/cancel (2.51s)
+    --- PASS: TestPreparedReadPlanLifecyclePostgres/panic (2.72s)
+    --- PASS: TestPreparedReadPlanLifecyclePostgres/session_generation (3.03s)
+    --- PASS: TestPreparedReadPlanLifecyclePostgres/retry_session_generation (3.02s)
+    --- PASS: TestPreparedReadPlanLifecyclePostgres/commit_ack_loss (2.89s)
+=== RUN   TestPreparedReadBeginFailureDoesNotLeakTransactionPostgres
+--- PASS: TestPreparedReadBeginFailureDoesNotLeakTransactionPostgres (2.55s)
+=== RUN   TestCommentPreparedVersionFactsPostgres
+--- PASS: TestCommentPreparedVersionFactsPostgres (3.22s)
+=== RUN   TestCommentPreparedSchemaPrivilegeAndHooksPostgres
+--- PASS: TestCommentPreparedSchemaPrivilegeAndHooksPostgres (3.14s)
+=== RUN   TestGlobalRankingKeepsExactDecimalAndStableTieOrder
+--- PASS: TestGlobalRankingKeepsExactDecimalAndStableTieOrder (0.00s)
+=== RUN   TestFeedRankingsRedisPostgres
+    community_rankings_postgres_test.go:23: dedicated rankings Redis fixture not requested
+--- SKIP: TestFeedRankingsRedisPostgres (0.00s)
+=== RUN   TestFeedRankingWindowAndPendingPublicationPostgres
+    community_rankings_postgres_test.go:212: dedicated rankings Redis fixture not requested
+--- SKIP: TestFeedRankingWindowAndPendingPublicationPostgres (0.00s)
+=== RUN   TestFeedPreparedRankingStorageCombinationsPostgres
+=== RUN   TestFeedPreparedRankingStorageCombinationsPostgres/both
+    community_rankings_prepared_test.go:79: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingStorageCombinationsPostgres/cache_missing
+    community_rankings_prepared_test.go:79: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingStorageCombinationsPostgres/mirror_missing
+    community_rankings_prepared_test.go:79: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingStorageCombinationsPostgres/mirror_partial
+    community_rankings_prepared_test.go:79: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingStorageCombinationsPostgres/both_missing
+    community_rankings_prepared_test.go:79: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingStorageCombinationsPostgres/cache_missing_mirror_partial
+    community_rankings_prepared_test.go:79: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingStorageCombinationsPostgres/wrong_generation
+    community_rankings_prepared_test.go:79: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingStorageCombinationsPostgres/future_cache
+    community_rankings_prepared_test.go:79: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingStorageCombinationsPostgres/expired_cache
+    community_rankings_prepared_test.go:79: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingStorageCombinationsPostgres/cache_partial
+    community_rankings_prepared_test.go:79: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingStorageCombinationsPostgres/invalid_cache
+    community_rankings_prepared_test.go:79: owned rankings Redis fixture is required
+--- PASS: TestFeedPreparedRankingStorageCombinationsPostgres (0.00s)
+    --- SKIP: TestFeedPreparedRankingStorageCombinationsPostgres/both (0.00s)
+    --- SKIP: TestFeedPreparedRankingStorageCombinationsPostgres/cache_missing (0.00s)
+    --- SKIP: TestFeedPreparedRankingStorageCombinationsPostgres/mirror_missing (0.00s)
+    --- SKIP: TestFeedPreparedRankingStorageCombinationsPostgres/mirror_partial (0.00s)
+    --- SKIP: TestFeedPreparedRankingStorageCombinationsPostgres/both_missing (0.00s)
+    --- SKIP: TestFeedPreparedRankingStorageCombinationsPostgres/cache_missing_mirror_partial (0.00s)
+    --- SKIP: TestFeedPreparedRankingStorageCombinationsPostgres/wrong_generation (0.00s)
+    --- SKIP: TestFeedPreparedRankingStorageCombinationsPostgres/future_cache (0.00s)
+    --- SKIP: TestFeedPreparedRankingStorageCombinationsPostgres/expired_cache (0.00s)
+    --- SKIP: TestFeedPreparedRankingStorageCombinationsPostgres/cache_partial (0.00s)
+    --- SKIP: TestFeedPreparedRankingStorageCombinationsPostgres/invalid_cache (0.00s)
+=== RUN   TestFeedPreparedRankingInterleavingPostgres
+=== RUN   TestFeedPreparedRankingInterleavingPostgres/mirror_gc
+    community_rankings_prepared_test.go:168: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingInterleavingPostgres/cache_eviction
+    community_rankings_prepared_test.go:168: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingInterleavingPostgres/new_version
+    community_rankings_prepared_test.go:168: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingInterleavingPostgres/hide
+    community_rankings_prepared_test.go:168: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingInterleavingPostgres/restore_candidate
+    community_rankings_prepared_test.go:168: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingInterleavingPostgres/block
+    community_rankings_prepared_test.go:168: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingInterleavingPostgres/snapshot_age
+    community_rankings_prepared_test.go:168: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingInterleavingPostgres/window_168h
+    community_rankings_prepared_test.go:168: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingInterleavingPostgres/twice
+    community_rankings_prepared_test.go:168: owned rankings Redis fixture is required
+--- PASS: TestFeedPreparedRankingInterleavingPostgres (0.00s)
+    --- SKIP: TestFeedPreparedRankingInterleavingPostgres/mirror_gc (0.00s)
+    --- SKIP: TestFeedPreparedRankingInterleavingPostgres/cache_eviction (0.00s)
+    --- SKIP: TestFeedPreparedRankingInterleavingPostgres/new_version (0.00s)
+    --- SKIP: TestFeedPreparedRankingInterleavingPostgres/hide (0.00s)
+    --- SKIP: TestFeedPreparedRankingInterleavingPostgres/restore_candidate (0.00s)
+    --- SKIP: TestFeedPreparedRankingInterleavingPostgres/block (0.00s)
+    --- SKIP: TestFeedPreparedRankingInterleavingPostgres/snapshot_age (0.00s)
+    --- SKIP: TestFeedPreparedRankingInterleavingPostgres/window_168h (0.00s)
+    --- SKIP: TestFeedPreparedRankingInterleavingPostgres/twice (0.00s)
+=== RUN   TestFeedPreparedRankingLifecyclePostgres
+=== RUN   TestFeedPreparedRankingLifecyclePostgres/cancel
+    community_rankings_prepared_test.go:283: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingLifecyclePostgres/generation
+    community_rankings_prepared_test.go:283: owned rankings Redis fixture is required
+=== RUN   TestFeedPreparedRankingLifecyclePostgres/commit_ack_loss
+    community_rankings_prepared_test.go:283: owned rankings Redis fixture is required
+--- PASS: TestFeedPreparedRankingLifecyclePostgres (0.00s)
+    --- SKIP: TestFeedPreparedRankingLifecyclePostgres/cancel (0.00s)
+    --- SKIP: TestFeedPreparedRankingLifecyclePostgres/generation (0.00s)
+    --- SKIP: TestFeedPreparedRankingLifecyclePostgres/commit_ack_loss (0.00s)
+=== RUN   TestSharedRateTwoAPIsRealPostgresGateConcurrentAndRetry
+    community_rate_admission_test.go:122: owned real Redis executable not supplied
+--- SKIP: TestSharedRateTwoAPIsRealPostgresGateConcurrentAndRetry (2.80s)
+=== RUN   TestSharedRatePreparedExpiryClosesOldKeyThroughOriginalReceipt
+    community_rate_admission_test.go:244: owned real Redis executable not supplied
+--- SKIP: TestSharedRatePreparedExpiryClosesOldKeyThroughOriginalReceipt (2.89s)
+=== RUN   TestSharedRateRecoveryBarrierStartsAfterLastInFlightNamespaceLock
+    community_rate_admission_test.go:275: owned real Redis executable not supplied
+--- SKIP: TestSharedRateRecoveryBarrierStartsAfterLastInFlightNamespaceLock (2.74s)
+=== RUN   TestSharedRateNewSameKeyConcurrentUsesOneQuotaWithRuntimeRole
+    community_rate_admission_test.go:324: owned real Redis executable not supplied
+--- SKIP: TestSharedRateNewSameKeyConcurrentUsesOneQuotaWithRuntimeRole (2.94s)
+=== RUN   TestSharedRateDurableAdmissionEpochAndFallbackDirtyRecovery
+    community_rate_admission_test.go:438: owned real Redis executable not supplied
+--- SKIP: TestSharedRateDurableAdmissionEpochAndFallbackDirtyRecovery (2.74s)
+=== RUN   TestSharedRateVerifierFallbackKeepsOriginalSQLBudgetAndDirtyAtomicity
+    community_rate_admission_test.go:557: owned real Redis executable not supplied
+--- SKIP: TestSharedRateVerifierFallbackKeepsOriginalSQLBudgetAndDirtyAtomicity (2.77s)
+=== RUN   TestSharedRateRedisSuccessBeforeSQLConfirmationReplaysPreparedLease
+    community_rate_admission_test.go:683: owned real Redis executable not supplied
+--- SKIP: TestSharedRateRedisSuccessBeforeSQLConfirmationReplaysPreparedLease (3.26s)
+=== RUN   TestSharedRateDMCloseOrdersLateTextAndImageAndBoundsSQL
+--- PASS: TestSharedRateDMCloseOrdersLateTextAndImageAndBoundsSQL (6.91s)
+=== RUN   TestSharedRatePolicySwitchRejectsRunningOffAndObserveWriters
+=== RUN   TestSharedRatePolicySwitchRejectsRunningOffAndObserveWriters/off
+    community_rate_policy_test.go:23: owned real Redis executable not supplied
+=== RUN   TestSharedRatePolicySwitchRejectsRunningOffAndObserveWriters/observe
+    community_rate_policy_test.go:23: owned real Redis executable not supplied
+--- PASS: TestSharedRatePolicySwitchRejectsRunningOffAndObserveWriters (8.15s)
+    --- SKIP: TestSharedRatePolicySwitchRejectsRunningOffAndObserveWriters/off (3.79s)
+    --- SKIP: TestSharedRatePolicySwitchRejectsRunningOffAndObserveWriters/observe (4.36s)
+=== RUN   TestSharedRateDMImageFormatBeforeChargeAndFailedRetryFinalPolicyFence
+    community_rate_policy_test.go:119: owned real Redis executable not supplied
+--- SKIP: TestSharedRateDMImageFormatBeforeChargeAndFailedRetryFinalPolicyFence (4.63s)
+=== RUN   TestReadCriticalSectionBaselinePostgres
+    community_read_baseline_postgres_test.go:148: opt-in mixed-load measurement
+--- SKIP: TestReadCriticalSectionBaselinePostgres (0.00s)
+=== RUN   TestBaselineClockGuardRejectsWallJumpDespiteMatchingMonotonicClocks
+--- PASS: TestBaselineClockGuardRejectsWallJumpDespiteMatchingMonotonicClocks (0.00s)
+=== RUN   TestBaselineSQLCancellationUsesOnlyWhitelistedReasons
+--- PASS: TestBaselineSQLCancellationUsesOnlyWhitelistedReasons (0.00s)
+=== RUN   TestBaselinePreparedSwitchAcceptsFunctionFieldsAndRejectsUnsupportedSource
+--- PASS: TestBaselinePreparedSwitchAcceptsFunctionFieldsAndRejectsUnsupportedSource (0.00s)
+=== RUN   TestCommentListReadUsesGateReadGroupPostgres
+--- PASS: TestCommentListReadUsesGateReadGroupPostgres (4.28s)
+=== RUN   TestDMChatDirectoryReadUsesGateReadGroupPostgres
+--- PASS: TestDMChatDirectoryReadUsesGateReadGroupPostgres (3.75s)
+=== RUN   TestRecommendationB4aPromisedExposureAfterDeliveryDeletePostgres
+=== RUN   TestRecommendationB4aPromisedExposureAfterDeliveryDeletePostgres/rows
+    community_recommendation_b4a_test.go:66: owned feed recommendation fixture absent
+=== RUN   TestRecommendationB4aPromisedExposureAfterDeliveryDeletePostgres/bytes
+    community_recommendation_b4a_test.go:66: owned feed recommendation fixture absent
+--- PASS: TestRecommendationB4aPromisedExposureAfterDeliveryDeletePostgres (0.00s)
+    --- SKIP: TestRecommendationB4aPromisedExposureAfterDeliveryDeletePostgres/rows (0.00s)
+    --- SKIP: TestRecommendationB4aPromisedExposureAfterDeliveryDeletePostgres/bytes (0.00s)
+=== RUN   TestRecommendationB4aRepeatedLifecycleRecoversAdmissionPostgres
+    community_recommendation_b4a_test.go:138: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationB4aRepeatedLifecycleRecoversAdmissionPostgres (0.00s)
+=== RUN   TestRecommendationB4aCleanupBatchAndCancellationPostgres
+    community_recommendation_b4a_test.go:171: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationB4aCleanupBatchAndCancellationPostgres (0.00s)
+=== RUN   TestRecommendationB4aIdleAccountAndFullNewOptOutPostgres
+    community_recommendation_b4a_test.go:259: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationB4aIdleAccountAndFullNewOptOutPostgres (0.00s)
+=== RUN   TestRecommendationB4aMissingAndWrongStructuresPostgres
+    community_recommendation_b4a_test.go:309: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationB4aMissingAndWrongStructuresPostgres (0.00s)
+=== RUN   TestRecommendationPagesCheckAcceptsDumpRestoreSpellingPostgres
+    community_recommendation_b4a_test.go:357: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationPagesCheckAcceptsDumpRestoreSpellingPostgres (0.00s)
+=== RUN   TestRecommendationB4aProfileChangeCannotStrandPromisesPostgres
+    community_recommendation_b4a_test.go:381: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationB4aProfileChangeCannotStrandPromisesPostgres (0.00s)
+=== RUN   TestRecommendationScopeSessionAndGatePostgres
+    community_recommendation_boundaries_test.go:18: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationScopeSessionAndGatePostgres (0.00s)
+=== RUN   TestRecommendationAbortedWritePhysicalCounterexamplePostgres
+    community_recommendation_boundaries_test.go:64: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationAbortedWritePhysicalCounterexamplePostgres (0.00s)
+=== RUN   TestRecommendationCapacityCeilingMigrationPostgres
+    community_recommendation_capacity_ceiling_test.go:11: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationCapacityCeilingMigrationPostgres (0.00s)
+=== RUN   TestRecommendationCleanupGroupedReceiptsRoundsAndTombstonesPostgres
+=== RUN   TestRecommendationCleanupGroupedReceiptsRoundsAndTombstonesPostgres/idle_batch
+    community_recommendation_cleanup_snapshot_test.go:23: owned feed recommendation fixture absent
+=== RUN   TestRecommendationCleanupGroupedReceiptsRoundsAndTombstonesPostgres/frozen_idle_batch
+    community_recommendation_cleanup_snapshot_test.go:23: owned feed recommendation fixture absent
+--- PASS: TestRecommendationCleanupGroupedReceiptsRoundsAndTombstonesPostgres (0.00s)
+    --- SKIP: TestRecommendationCleanupGroupedReceiptsRoundsAndTombstonesPostgres/idle_batch (0.00s)
+    --- SKIP: TestRecommendationCleanupGroupedReceiptsRoundsAndTombstonesPostgres/frozen_idle_batch (0.00s)
+=== RUN   TestRecommendationCleanupIdleEligibilityBoundaryPostgres
+    community_recommendation_cleanup_snapshot_test.go:72: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationCleanupIdleEligibilityBoundaryPostgres (0.00s)
+=== RUN   TestRecommendationCleanupBatchSnapshotPostgres
+=== RUN   TestRecommendationCleanupBatchSnapshotPostgres/drain
+    community_recommendation_cleanup_snapshot_test.go:120: owned feed recommendation fixture absent
+=== RUN   TestRecommendationCleanupBatchSnapshotPostgres/freeze_before_final_batch_commit
+    community_recommendation_cleanup_snapshot_test.go:120: owned feed recommendation fixture absent
+--- PASS: TestRecommendationCleanupBatchSnapshotPostgres (0.00s)
+    --- SKIP: TestRecommendationCleanupBatchSnapshotPostgres/drain (0.00s)
+    --- SKIP: TestRecommendationCleanupBatchSnapshotPostgres/freeze_before_final_batch_commit (0.00s)
+=== RUN   TestRecommendationCleanupGroupedBudgetAndExposurePostgres
+    community_recommendation_cleanup_snapshot_test.go:152: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationCleanupGroupedBudgetAndExposurePostgres (0.00s)
+=== RUN   TestRecommendationCleanupCooperativeDeadlinePostgres
+=== RUN   TestRecommendationCleanupCooperativeDeadlinePostgres/finish_current_group
+    community_recommendation_cleanup_snapshot_test.go:187: owned feed recommendation fixture absent
+=== RUN   TestRecommendationCleanupCooperativeDeadlinePostgres/honor_parent_cancellation
+    community_recommendation_cleanup_snapshot_test.go:187: owned feed recommendation fixture absent
+--- PASS: TestRecommendationCleanupCooperativeDeadlinePostgres (0.00s)
+    --- SKIP: TestRecommendationCleanupCooperativeDeadlinePostgres/finish_current_group (0.00s)
+    --- SKIP: TestRecommendationCleanupCooperativeDeadlinePostgres/honor_parent_cancellation (0.00s)
+=== RUN   TestRecommendationCleanupPreflightDoesNotConsumeBudgetPostgres
+    community_recommendation_cleanup_snapshot_test.go:234: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationCleanupPreflightDoesNotConsumeBudgetPostgres (0.00s)
+=== RUN   TestRecommendationCleanupPreservesPlannerSettingPostgres
+=== RUN   TestRecommendationCleanupPreservesPlannerSettingPostgres/on
+    community_recommendation_cleanup_snapshot_test.go:255: owned feed recommendation fixture absent
+=== RUN   TestRecommendationCleanupPreservesPlannerSettingPostgres/off
+    community_recommendation_cleanup_snapshot_test.go:255: owned feed recommendation fixture absent
+--- PASS: TestRecommendationCleanupPreservesPlannerSettingPostgres (0.00s)
+    --- SKIP: TestRecommendationCleanupPreservesPlannerSettingPostgres/on (0.00s)
+    --- SKIP: TestRecommendationCleanupPreservesPlannerSettingPostgres/off (0.00s)
+=== RUN   TestRecommendationRawM0M1UpgradeAndClosedCompatibilityPostgres
+    community_recommendation_compat_test.go:14: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationRawM0M1UpgradeAndClosedCompatibilityPostgres (0.00s)
+=== RUN   TestRecommendationSQLCountPlansAndPrivateFingerprintsPostgres
+    community_recommendation_measurement_test.go:86: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationSQLCountPlansAndPrivateFingerprintsPostgres (0.00s)
+=== RUN   TestRecommendationFeedbackUsesFinalLockedControlPostgres
+    community_recommendation_postgres_test.go:156: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationFeedbackUsesFinalLockedControlPostgres (0.00s)
+=== RUN   TestRecommendationPositiveTwoAccountsTwoRoundsPostgres
+    community_recommendation_postgres_test.go:193: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationPositiveTwoAccountsTwoRoundsPostgres (0.00s)
+=== RUN   TestRecommendationEligiblePoolsRefillPastExposedPrefixPostgres
+    community_recommendation_postgres_test.go:242: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationEligiblePoolsRefillPastExposedPrefixPostgres (0.00s)
+=== RUN   TestRecommendationExpandedExposurePreservesWindowAndCapPostgres
+=== RUN   TestRecommendationExpandedExposurePreservesWindowAndCapPostgres/hour_1200_preserved
+    community_recommendation_postgres_test.go:296: owned feed recommendation fixture absent
+=== RUN   TestRecommendationExpandedExposurePreservesWindowAndCapPostgres/full_2048_rejected
+    community_recommendation_postgres_test.go:296: owned feed recommendation fixture absent
+--- PASS: TestRecommendationExpandedExposurePreservesWindowAndCapPostgres (0.00s)
+    --- SKIP: TestRecommendationExpandedExposurePreservesWindowAndCapPostgres/hour_1200_preserved (0.00s)
+    --- SKIP: TestRecommendationExpandedExposurePreservesWindowAndCapPostgres/full_2048_rejected (0.00s)
+=== RUN   TestRecommendationAtomicFailureFixedMissesAndCASPostgres
+    community_recommendation_postgres_test.go:340: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationAtomicFailureFixedMissesAndCASPostgres (0.00s)
+=== RUN   TestRecommendationProjectionAccountHiddenPostgres
+    community_recommendation_postgres_test.go:398: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationProjectionAccountHiddenPostgres (0.00s)
+=== RUN   TestRecommendationLikeTimeRevokeAndFormalClosurePostgres
+    community_recommendation_postgres_test.go:461: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationLikeTimeRevokeAndFormalClosurePostgres (0.00s)
+=== RUN   TestRecommendationLastCapacityConcurrentAndRetryPostgres
+    community_recommendation_postgres_test.go:528: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationLastCapacityConcurrentAndRetryPostgres (0.00s)
+=== RUN   TestRecommendationSchemaPermissionsAndFiniteCleanupPostgres
+    community_recommendation_postgres_test.go:570: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationSchemaPermissionsAndFiniteCleanupPostgres (0.00s)
+=== RUN   TestRecommendationExhaustedByteBudgetCanCleanAndRevokePostgres
+    community_recommendation_postgres_test.go:636: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationExhaustedByteBudgetCanCleanAndRevokePostgres (0.00s)
+=== RUN   TestRecommendationLogicalBytesConservationPostgres
+    community_recommendation_postgres_test.go:676: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationLogicalBytesConservationPostgres (0.00s)
+=== RUN   TestRecommendationLogicalBytesGooseUpgradePostgres
+    community_recommendation_postgres_test.go:823: owned disposable recommendation fixture absent
+--- SKIP: TestRecommendationLogicalBytesGooseUpgradePostgres (0.00s)
+=== RUN   TestRecommendationFormalGooseEmptyInstallAndMainlineUpgradePostgres
+    community_recommendation_postgres_test.go:929: owned disposable recommendation fixture absent
+--- SKIP: TestRecommendationFormalGooseEmptyInstallAndMainlineUpgradePostgres (0.00s)
+=== RUN   TestRecoProcessHelper
+    community_recommendation_process_test.go:38: explicit isolated subprocess only
+--- SKIP: TestRecoProcessHelper (0.00s)
+=== RUN   TestRecommendationIndependentProcessesSameIntentPostgres
+    community_recommendation_process_test.go:97: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationIndependentProcessesSameIntentPostgres (0.00s)
+=== RUN   TestRecoveryCodeResetRevokesAllOldAuthorityPostgres
+--- PASS: TestRecoveryCodeResetRevokesAllOldAuthorityPostgres (2.91s)
+=== RUN   TestReplacementResetIntentAbandonsPreviousProofPostgres
+--- PASS: TestReplacementResetIntentAbandonsPreviousProofPostgres (2.45s)
+=== RUN   TestConcurrentPasswordResetOnlyOneSubmissionCommitsPostgres
+--- PASS: TestConcurrentPasswordResetOnlyOneSubmissionCommitsPostgres (2.52s)
+=== RUN   TestResetPasswordWorkCannotCrossCredentialChangeOrFreezePostgres
+=== RUN   TestResetPasswordWorkCannotCrossCredentialChangeOrFreezePostgres/version
+=== RUN   TestResetPasswordWorkCannotCrossCredentialChangeOrFreezePostgres/freeze
+=== RUN   TestResetPasswordWorkCannotCrossCredentialChangeOrFreezePostgres/gate_recovery
+--- PASS: TestResetPasswordWorkCannotCrossCredentialChangeOrFreezePostgres (7.66s)
+    --- PASS: TestResetPasswordWorkCannotCrossCredentialChangeOrFreezePostgres/version (2.43s)
+    --- PASS: TestResetPasswordWorkCannotCrossCredentialChangeOrFreezePostgres/freeze (2.61s)
+    --- PASS: TestResetPasswordWorkCannotCrossCredentialChangeOrFreezePostgres/gate_recovery (2.62s)
+=== RUN   TestRecoveryProofAccountLockRecheckPostgres
+--- PASS: TestRecoveryProofAccountLockRecheckPostgres (2.55s)
+=== RUN   TestResetResultExpiryAndPermanentTombstonePostgres
+--- PASS: TestResetResultExpiryAndPermanentTombstonePostgres (2.69s)
+=== RUN   TestExpiredResetIntentCannotSubmitAfterNotCommittedResultPostgres
+--- PASS: TestExpiredResetIntentCannotSubmitAfterNotCommittedResultPostgres (2.43s)
+=== RUN   TestRecoveryKeepsBanAndPendingClosurePostgres
+--- PASS: TestRecoveryKeepsBanAndPendingClosurePostgres (2.58s)
+=== RUN   TestPasswordResetMakesPausedOldPasswordLoginFailPostgres
+--- PASS: TestPasswordResetMakesPausedOldPasswordLoginFailPostgres (2.62s)
+=== RUN   TestResetRecoveryDigestCollisionRollsBackEverythingPostgres
+--- PASS: TestResetRecoveryDigestCollisionRollsBackEverythingPostgres (2.53s)
+=== RUN   TestPendingClosureDeadlineRejectsBothRecoveryStagesPostgres
+--- PASS: TestPendingClosureDeadlineRejectsBothRecoveryStagesPostgres (2.45s)
+=== RUN   TestResetWaitsCannotCrossGateFreezePostgres
+--- PASS: TestResetWaitsCannotCrossGateFreezePostgres (2.72s)
+=== RUN   TestRestrictedRecoveryEventsExpireAfterSevenDaysPostgres
+--- PASS: TestRestrictedRecoveryEventsExpireAfterSevenDaysPostgres (2.44s)
+=== RUN   TestResetPolicyRejectionFencesLateCommitPostgres
+--- PASS: TestResetPolicyRejectionFencesLateCommitPostgres (2.69s)
+=== RUN   TestSharedRateAdmissionSQLRecoveryBudgetPostgres
+    community_remediation_test.go:55: owned real Redis executable not supplied
+--- SKIP: TestSharedRateAdmissionSQLRecoveryBudgetPostgres (2.61s)
+=== RUN   TestFeedSearchContentEditInvalidatesContinuationPostgres
+--- PASS: TestFeedSearchContentEditInvalidatesContinuationPostgres (3.11s)
+=== RUN   TestModerationImageSnapshotAndHiddenOriginalPostgres
+    community_reports_test.go:25: dedicated real validator not configured
+--- SKIP: TestModerationImageSnapshotAndHiddenOriginalPostgres (2.58s)
+=== RUN   TestModerationAppealRoundsAndAdvanceReversalPostgres
+--- PASS: TestModerationAppealRoundsAndAdvanceReversalPostgres (4.04s)
+=== RUN   TestModerationStaleSessionCannotSkipManagementAuthorizationPostgres
+--- PASS: TestModerationStaleSessionCannotSkipManagementAuthorizationPostgres (2.90s)
+=== RUN   TestModerationConcurrentSessionRenewalAndFinalClockPostgres
+--- PASS: TestModerationConcurrentSessionRenewalAndFinalClockPostgres (2.44s)
+=== RUN   TestModerationMergedReportMaterialRetainsEachReasonPostgres
+--- PASS: TestModerationMergedReportMaterialRetainsEachReasonPostgres (2.98s)
+=== RUN   TestModerationCaseListFiltersPostgres
+--- PASS: TestModerationCaseListFiltersPostgres (3.22s)
+=== RUN   TestModerationReportsOriginalResultAndPrivacyPostgres
+--- PASS: TestModerationReportsOriginalResultAndPrivacyPostgres (3.08s)
+=== RUN   TestModerationConcurrentDecisionAndIdentityReadPostgres
+--- PASS: TestModerationConcurrentDecisionAndIdentityReadPostgres (3.33s)
+=== RUN   TestModerationAppealIndependentReversalAndAuthorDeletionPostgres
+--- PASS: TestModerationAppealIndependentReversalAndAuthorDeletionPostgres (3.22s)
+=== RUN   TestModerationMuteOverlapAndRestrictedNoticesPostgres
+--- PASS: TestModerationMuteOverlapAndRestrictedNoticesPostgres (4.12s)
+=== RUN   TestModerationRuntimePrivilegesAndAuditPostgres
+--- PASS: TestModerationRuntimePrivilegesAndAuditPostgres (3.71s)
+=== RUN   TestSessionResultPrecheckEmptyAndCancelledPostgres
+    community_session_results_precheck_test.go:103: W1 empty with 10000 tombstones: duration=2.16244ms Gate snapshots=0
+--- PASS: TestSessionResultPrecheckEmptyAndCancelledPostgres (2.61s)
+=== RUN   TestSessionResultPrecheckCandidatesBatchAndLocksPostgres
+--- PASS: TestSessionResultPrecheckCandidatesBatchAndLocksPostgres (2.73s)
+=== RUN   TestSessionResultPrecheckTimeoutFallsBackPostgres
+    community_session_results_precheck_test.go:253: W3 blocked hint expired; original parent completed one authorized cleanup; no hint retry
+--- PASS: TestSessionResultPrecheckTimeoutFallsBackPostgres (2.78s)
+=== RUN   TestSessionResultPrecheckQueryFailureAndCancellationPostgres
+=== RUN   TestSessionResultPrecheckQueryFailureAndCancellationPostgres/query-error
+=== RUN   TestSessionResultPrecheckQueryFailureAndCancellationPostgres/cancel-after-result
+=== RUN   TestSessionResultPrecheckQueryFailureAndCancellationPostgres/pool-full
+=== RUN   TestSessionResultPrecheckQueryFailureAndCancellationPostgres/pool-closed
+--- PASS: TestSessionResultPrecheckQueryFailureAndCancellationPostgres (10.61s)
+    --- PASS: TestSessionResultPrecheckQueryFailureAndCancellationPostgres/query-error (2.60s)
+    --- PASS: TestSessionResultPrecheckQueryFailureAndCancellationPostgres/cancel-after-result (2.62s)
+    --- PASS: TestSessionResultPrecheckQueryFailureAndCancellationPostgres/pool-full (2.77s)
+    --- PASS: TestSessionResultPrecheckQueryFailureAndCancellationPostgres/pool-closed (2.63s)
+=== RUN   TestSessionResultPrecheckParentBudgetPostgres
+--- PASS: TestSessionResultPrecheckParentBudgetPostgres (2.65s)
+=== RUN   TestSessionResultPrecheckConcurrentArrivalAndRebuildPostgres
+--- PASS: TestSessionResultPrecheckConcurrentArrivalAndRebuildPostgres (2.75s)
+=== RUN   TestSessionResultPrecheckFinalGateAndAbortPostgres
+=== RUN   TestSessionResultPrecheckFinalGateAndAbortPostgres/already-frozen
+=== RUN   TestSessionResultPrecheckFinalGateAndAbortPostgres/freeze-before-commit
+=== RUN   TestSessionResultPrecheckFinalGateAndAbortPostgres/generation-before-commit
+=== RUN   TestSessionResultPrecheckFinalGateAndAbortPostgres/ahead-anchor
+--- PASS: TestSessionResultPrecheckFinalGateAndAbortPostgres (10.16s)
+    --- PASS: TestSessionResultPrecheckFinalGateAndAbortPostgres/already-frozen (2.56s)
+    --- PASS: TestSessionResultPrecheckFinalGateAndAbortPostgres/freeze-before-commit (2.73s)
+    --- PASS: TestSessionResultPrecheckFinalGateAndAbortPostgres/generation-before-commit (2.51s)
+    --- PASS: TestSessionResultPrecheckFinalGateAndAbortPostgres/ahead-anchor (2.36s)
+=== RUN   TestSessionResultPrecheckWorkerAndGateContentionPostgres
+    community_session_results_precheck_test.go:497: W6 Gate row held: empty task returned in 4.564307ms with zero Gate calls
+--- PASS: TestSessionResultPrecheckWorkerAndGateContentionPostgres (2.92s)
+=== RUN   TestSessionLoginReplacementAndRevocationPostgres
+--- PASS: TestSessionLoginReplacementAndRevocationPostgres (3.36s)
+=== RUN   TestSessionRenewalThresholdAndExpiredBearerPostgres
+--- PASS: TestSessionRenewalThresholdAndExpiredBearerPostgres (2.79s)
+=== RUN   TestConcurrentLoginsKeepOneMobileSession
+--- PASS: TestConcurrentLoginsKeepOneMobileSession (2.67s)
+=== RUN   TestSessionProofVersionAndGateFreezeDuringPasswordWork
+=== RUN   TestSessionProofVersionAndGateFreezeDuringPasswordWork/credential_change
+=== RUN   TestSessionProofVersionAndGateFreezeDuringPasswordWork/freeze
+--- PASS: TestSessionProofVersionAndGateFreezeDuringPasswordWork (5.33s)
+    --- PASS: TestSessionProofVersionAndGateFreezeDuringPasswordWork/credential_change (2.84s)
+    --- PASS: TestSessionProofVersionAndGateFreezeDuringPasswordWork/freeze (2.49s)
+=== RUN   TestSessionGateRecoveryInvalidatesBearerAndAllowsFreshLogin
+--- PASS: TestSessionGateRecoveryInvalidatesBearerAndAllowsFreshLogin (2.80s)
+=== RUN   TestSessionResultCleanupPreservesPermanentTombstone
+--- PASS: TestSessionResultCleanupPreservesPermanentTombstone (2.64s)
+=== RUN   TestRealLoginAndRenewalWaitsCannotCrossGateFreeze
+--- PASS: TestRealLoginAndRenewalWaitsCannotCrossGateFreeze (3.18s)
+=== RUN   TestSessionAndDeviceRetentionUsesFinalServerExpiry
+--- PASS: TestSessionAndDeviceRetentionUsesFinalServerExpiry (3.39s)
+=== RUN   TestSessionAuthorityRejectsBannedAndPendingCloseStates
+--- PASS: TestSessionAuthorityRejectsBannedAndPendingCloseStates (3.80s)
+=== RUN   TestBannedLoginCannotDiscloseStatusThroughFrozenGate
+--- PASS: TestBannedLoginCannotDiscloseStatusThroughFrozenGate (3.20s)
+=== RUN   TestConcurrentRenewalReplacementAndOldRevocation
+--- PASS: TestConcurrentRenewalReplacementAndOldRevocation (3.48s)
+=== RUN   TestSignupResultPostgres
+--- PASS: TestSignupResultPostgres (3.27s)
+=== RUN   TestSignupResultFinalGateFreezePostgres
+--- PASS: TestSignupResultFinalGateFreezePostgres (3.03s)
+=== RUN   TestSignupResultExpiredIntentFencesLateCommitPostgres
+--- PASS: TestSignupResultExpiredIntentFencesLateCommitPostgres (3.30s)
+=== RUN   TestUnifiedDMBlockPreparedReadCompatibilityPostgres
+    community_unified_block_prepared_compat_test.go:18: dedicated real validator not configured
+--- SKIP: TestUnifiedDMBlockPreparedReadCompatibilityPostgres (2.66s)
+=== RUN   TestConfirmationAtomicTicketReplayAndReadonlyResult
+--- PASS: TestConfirmationAtomicTicketReplayAndReadonlyResult (2.98s)
+=== RUN   TestConfirmationLateHSMCannotPublishReleasedSlot
+--- PASS: TestConfirmationLateHSMCannotPublishReleasedSlot (2.64s)
+=== RUN   TestConfirmationOriginalRetirementContinuesAfterPushedReceipt
+--- PASS: TestConfirmationOriginalRetirementContinuesAfterPushedReceipt (2.82s)
+=== RUN   TestConfirmationContinuationDoesNotClearAnotherReservation
+--- PASS: TestConfirmationContinuationDoesNotClearAnotherReservation (3.12s)
+=== RUN   TestConfirmationCleanupPreservesExpiredRetirementUntilSettled
+--- PASS: TestConfirmationCleanupPreservesExpiredRetirementUntilSettled (3.19s)
+=== RUN   TestConfirmationRateLimitedReplayPreservesOriginalWait
+--- PASS: TestConfirmationRateLimitedReplayPreservesOriginalWait (3.18s)
+=== RUN   TestConfirmationExpiredOriginalLockReplayDoesNotExtendOrRecount
+--- PASS: TestConfirmationExpiredOriginalLockReplayDoesNotExtendOrRecount (2.41s)
+=== RUN   TestQueuedMailDigestWorkersNeverRepeatClaimedOrUnknownPostgres
+--- PASS: TestQueuedMailDigestWorkersNeverRepeatClaimedOrUnknownPostgres (2.65s)
+=== RUN   TestExpiredUnknownMailErasesAssociationWithoutSendingPostgres
+=== RUN   TestExpiredUnknownMailErasesAssociationWithoutSendingPostgres/DISPATCHING
+=== RUN   TestExpiredUnknownMailErasesAssociationWithoutSendingPostgres/UNKNOWN
+--- PASS: TestExpiredUnknownMailErasesAssociationWithoutSendingPostgres (4.57s)
+    --- PASS: TestExpiredUnknownMailErasesAssociationWithoutSendingPostgres/DISPATCHING (2.21s)
+    --- PASS: TestExpiredUnknownMailErasesAssociationWithoutSendingPostgres/UNKNOWN (2.36s)
+=== RUN   TestMailWorkerPersistsDispatchAndReleasesLocksBeforeSMTPPostgres
+--- PASS: TestMailWorkerPersistsDispatchAndReleasesLocksBeforeSMTPPostgres (2.51s)
+=== RUN   TestCampusEmailExactValidation
+--- PASS: TestCampusEmailExactValidation (0.00s)
+=== RUN   TestOTPRequestIdempotencyPrivacyAndCooldown
+--- PASS: TestOTPRequestIdempotencyPrivacyAndCooldown (2.84s)
+=== RUN   TestOTPDeviceLockDoesNotExtendAndBlocksResend
+--- PASS: TestOTPDeviceLockDoesNotExtendAndBlocksResend (2.85s)
+=== RUN   TestOTPLatestGenerationAndConfirmedOldCodeExemption
+--- PASS: TestOTPLatestGenerationAndConfirmedOldCodeExemption (3.18s)
+=== RUN   TestOTPGlobalTenWrongAcrossDevicesAndFlows
+--- PASS: TestOTPGlobalTenWrongAcrossDevicesAndFlows (4.16s)
+=== RUN   TestOTPAmbiguousMailFreezesWithoutDuplicate
+--- PASS: TestOTPAmbiguousMailFreezesWithoutDuplicate (2.82s)
+=== RUN   TestOTPMailEncryptedBeforeCommitAndErasedAfterSending
+--- PASS: TestOTPMailEncryptedBeforeCommitAndErasedAfterSending (2.36s)
+=== RUN   TestOTPCleanupPreservesGenerationAndExpiredAnchor
+--- PASS: TestOTPCleanupPreservesGenerationAndExpiredAnchor (2.30s)
+=== RUN   TestOTPCleanupTwentyFourHourMetadata
+--- PASS: TestOTPCleanupTwentyFourHourMetadata (3.51s)
+=== RUN   TestEmailLoginExistingAccountAndReplayPostgres
+--- PASS: TestEmailLoginExistingAccountAndReplayPostgres (3.48s)
+=== RUN   TestEmailLoginBannedAccountReturnsNoCommunitySessionPostgres
+--- PASS: TestEmailLoginBannedAccountReturnsNoCommunitySessionPostgres (3.02s)
+=== RUN   TestEmailLoginUnregisteredAndWrongCodePostgres
+--- PASS: TestEmailLoginUnregisteredAndWrongCodePostgres (2.59s)
+=== RUN   TestEmailResetOTPIsolationPostgres
+--- PASS: TestEmailResetOTPIsolationPostgres (2.98s)
+=== RUN   TestPasswordChangeViaCampusEmailPostgres
+--- PASS: TestPasswordChangeViaCampusEmailPostgres (3.08s)
+=== RUN   TestEmailResetPasswordAndPausedCredentialsPostgres
+--- PASS: TestEmailResetPasswordAndPausedCredentialsPostgres (3.35s)
+=== RUN   TestEmailResetCannotCrossPasswordWorkFencePostgres
+=== RUN   TestEmailResetCannotCrossPasswordWorkFencePostgres/version
+=== RUN   TestEmailResetCannotCrossPasswordWorkFencePostgres/freeze
+=== RUN   TestEmailResetCannotCrossPasswordWorkFencePostgres/gate_recovery
+--- PASS: TestEmailResetCannotCrossPasswordWorkFencePostgres (6.88s)
+    --- PASS: TestEmailResetCannotCrossPasswordWorkFencePostgres/version (2.20s)
+    --- PASS: TestEmailResetCannotCrossPasswordWorkFencePostgres/freeze (2.36s)
+    --- PASS: TestEmailResetCannotCrossPasswordWorkFencePostgres/gate_recovery (2.31s)
+=== RUN   TestEmailResetUnregisteredAndWrongCodePostgres
+--- PASS: TestEmailResetUnregisteredAndWrongCodePostgres (2.42s)
+=== RUN   TestEmailResetPreservesBanAndClosurePostgres
+=== RUN   TestEmailResetPreservesBanAndClosurePostgres/buffer
+=== RUN   TestEmailResetPreservesBanAndClosurePostgres/deadline
+--- PASS: TestEmailResetPreservesBanAndClosurePostgres (4.49s)
+    --- PASS: TestEmailResetPreservesBanAndClosurePostgres/buffer (2.26s)
+    --- PASS: TestEmailResetPreservesBanAndClosurePostgres/deadline (2.23s)
+=== RUN   TestIdentityAvatarGooseFreshAndUpgradePostgres
+    identity_avatar_migration_test.go:16: owned Goose fixture absent
+--- SKIP: TestIdentityAvatarGooseFreshAndUpgradePostgres (0.00s)
+=== RUN   TestIdentityClosureMigrationRepairsLegacyProfilesPostgres
+--- PASS: TestIdentityClosureMigrationRepairsLegacyProfilesPostgres (2.02s)
+=== RUN   TestIdentityClosureMigrationRejectsInsufficientTrustedWatermarkPostgres
+--- PASS: TestIdentityClosureMigrationRejectsInsufficientTrustedWatermarkPostgres (1.98s)
+=== RUN   TestIdentityClosureConstraintRejectsUnsupportedIsolationPostgres
+=== RUN   TestIdentityClosureConstraintRejectsUnsupportedIsolationPostgres/repeatable_read
+=== RUN   TestIdentityClosureConstraintRejectsUnsupportedIsolationPostgres/serializable
+--- PASS: TestIdentityClosureConstraintRejectsUnsupportedIsolationPostgres (2.46s)
+    --- PASS: TestIdentityClosureConstraintRejectsUnsupportedIsolationPostgres/repeatable_read (0.00s)
+    --- PASS: TestIdentityClosureConstraintRejectsUnsupportedIsolationPostgres/serializable (0.00s)
+=== RUN   TestIdentityNicknameRules
+    identity_rules_test.go:12: server Unicode tables: 15.0.0
+--- PASS: TestIdentityNicknameRules (0.00s)
+=== RUN   TestIdentitySixCalendarMonthsClampInShanghai
+--- PASS: TestIdentitySixCalendarMonthsClampInShanghai (0.00s)
+=== RUN   TestIdentityRenameRollingThirtyDays
+--- PASS: TestIdentityRenameRollingThirtyDays (0.00s)
+=== RUN   TestSMTPActualWireAcceptanceAndAmbiguity
+=== RUN   TestSMTPActualWireAcceptanceAndAmbiguity/accept
+=== RUN   TestSMTPActualWireAcceptanceAndAmbiguity/disconnect_after_data
+=== RUN   TestSMTPActualWireAcceptanceAndAmbiguity/reject_before_data
+=== RUN   TestSMTPActualWireAcceptanceAndAmbiguity/disconnect_on_quit
+=== RUN   TestSMTPActualWireAcceptanceAndAmbiguity/reject_after_data
+=== RUN   TestSMTPActualWireAcceptanceAndAmbiguity/defer_after_data
+=== RUN   TestSMTPActualWireAcceptanceAndAmbiguity/malformed_after_data
+--- PASS: TestSMTPActualWireAcceptanceAndAmbiguity (0.00s)
+    --- PASS: TestSMTPActualWireAcceptanceAndAmbiguity/accept (0.00s)
+    --- PASS: TestSMTPActualWireAcceptanceAndAmbiguity/disconnect_after_data (0.00s)
+    --- PASS: TestSMTPActualWireAcceptanceAndAmbiguity/reject_before_data (0.00s)
+    --- PASS: TestSMTPActualWireAcceptanceAndAmbiguity/disconnect_on_quit (0.00s)
+    --- PASS: TestSMTPActualWireAcceptanceAndAmbiguity/reject_after_data (0.00s)
+    --- PASS: TestSMTPActualWireAcceptanceAndAmbiguity/defer_after_data (0.00s)
+    --- PASS: TestSMTPActualWireAcceptanceAndAmbiguity/malformed_after_data (0.00s)
+=== RUN   TestSMTPCertificatePolicyHasNoRemotePlaintextFallback
+--- PASS: TestSMTPCertificatePolicyHasNoRemotePlaintextFallback (0.00s)
+=== RUN   TestSMTPTLSConfigIsIsolatedFromCallerMutation
+--- PASS: TestSMTPTLSConfigIsIsolatedFromCallerMutation (0.00s)
+=== RUN   TestModerationGooseUpgradeAndDownRefusalPostgres
+    moderation_upgrade_test.go:16: owned Goose tool not configured; raw SQL migration regression is separate
+--- SKIP: TestModerationGooseUpgradeAndDownRefusalPostgres (0.00s)
+=== RUN   TestReleaseACKCannotCrossFreezeAndRetriesAfterRecoveryPostgres
+--- PASS: TestReleaseACKCannotCrossFreezeAndRetriesAfterRecoveryPostgres (3.40s)
+=== RUN   TestReceiptClaimsAreExclusiveAndExpiredAttemptCannotWritePostgres
+--- PASS: TestReceiptClaimsAreExclusiveAndExpiredAttemptCannotWritePostgres (2.89s)
+=== RUN   TestReceiptSignerInFlightCannotCommitAcrossFreezePostgres
+--- PASS: TestReceiptSignerInFlightCannotCommitAcrossFreezePostgres (2.84s)
+=== RUN   TestReceiptCleanupFinalGatePreservesAckAndRetentionPostgres
+--- PASS: TestReceiptCleanupFinalGatePreservesAckAndRetentionPostgres (2.83s)
+=== RUN   TestReceiptLateACKCannotUseRecoveredGenerationOrNewClaimPostgres
+--- PASS: TestReceiptLateACKCannotUseRecoveredGenerationOrNewClaimPostgres (2.82s)
+=== RUN   TestReceiptClaimWaitingToStartDoesNotScheduleSignerAfterFreezePostgres
+--- PASS: TestReceiptClaimWaitingToStartDoesNotScheduleSignerAfterFreezePostgres (2.62s)
+=== RUN   TestWebAuthnNativeAndroidOriginsAreExplicitAndCanonical
+--- PASS: TestWebAuthnNativeAndroidOriginsAreExplicitAndCanonical (0.00s)
+=== RUN   TestWebAuthnAndroidBase64AliasKeepsExactCertificateAndSignedBytes
+--- PASS: TestWebAuthnAndroidBase64AliasKeepsExactCertificateAndSignedBytes (0.00s)
+=== RUN   TestWebAuthnRegistrationAndAssertionVerifyES256
+--- PASS: TestWebAuthnRegistrationAndAssertionVerifyES256 (0.00s)
+=== RUN   TestWebAuthnCredentialIDAndEncodingBounds
+--- PASS: TestWebAuthnCredentialIDAndEncodingBounds (0.00s)
+=== RUN   TestWebAuthnTrustedConfigurationIsCopiedAndStrict
+--- PASS: TestWebAuthnTrustedConfigurationIsCopiedAndStrict (0.00s)
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields/top_origin
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields/duplicate_origin
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields/escaped_duplicate
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields/cross_origin
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields/cross_origin_null
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields/wrong_type
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields/foreign_origin
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields/origin_trailing_slash
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields/missing_origin
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields/trailing_json
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields/invalid_utf8
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields/wrong_challenge
+=== RUN   TestWebAuthnRejectsClientDataBindingAndDuplicateFields/array
+--- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields (0.00s)
+    --- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields/top_origin (0.00s)
+    --- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields/duplicate_origin (0.00s)
+    --- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields/escaped_duplicate (0.00s)
+    --- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields/cross_origin (0.00s)
+    --- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields/cross_origin_null (0.00s)
+    --- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields/wrong_type (0.00s)
+    --- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields/foreign_origin (0.00s)
+    --- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields/origin_trailing_slash (0.00s)
+    --- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields/missing_origin (0.00s)
+    --- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields/trailing_json (0.00s)
+    --- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields/invalid_utf8 (0.00s)
+    --- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields/wrong_challenge (0.00s)
+    --- PASS: TestWebAuthnRejectsClientDataBindingAndDuplicateFields/array (0.00s)
+=== RUN   TestWebAuthnAssertionHashesOriginalClientDataBytes
+--- PASS: TestWebAuthnAssertionHashesOriginalClientDataBytes (0.00s)
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/wrong_format
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/truncated_credential
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/nonempty_attestation
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/zero_credential_length
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/different_credential
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/null_attestation
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/unknown_field
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/no_verification
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/no_attested_data
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/backup_without_eligibility
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/extension_flag
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/reserved_flag
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/trailing_key_bytes
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/wrong_rp
+=== RUN   TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/no_presence
+--- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/wrong_format (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/truncated_credential (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/nonempty_attestation (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/zero_credential_length (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/different_credential (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/null_attestation (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/unknown_field (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/no_verification (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/no_attested_data (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/backup_without_eligibility (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/extension_flag (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/reserved_flag (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/trailing_key_bytes (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/wrong_rp (0.00s)
+    --- PASS: TestWebAuthnRegistrationRejectsUntrustedAuthenticatorMaterial/no_presence (0.00s)
+=== RUN   TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR
+=== RUN   TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/indefinite
+=== RUN   TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/tagged
+=== RUN   TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/trailing
+=== RUN   TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/huge_map_claim
+=== RUN   TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/huge_bytes_claim
+=== RUN   TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/oversized
+=== RUN   TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/duplicate
+--- PASS: TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR (0.00s)
+    --- PASS: TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/indefinite (0.00s)
+    --- PASS: TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/tagged (0.00s)
+    --- PASS: TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/trailing (0.00s)
+    --- PASS: TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/huge_map_claim (0.00s)
+    --- PASS: TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/huge_bytes_claim (0.00s)
+    --- PASS: TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/oversized (0.00s)
+    --- PASS: TestWebAuthnRejectsDuplicateUnboundedAndTaggedCBOR/duplicate (0.00s)
+=== RUN   TestWebAuthnRejectsNonES256AndMalformedCOSEKeys
+=== RUN   TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/missing_parameter
+=== RUN   TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/RSA_type
+=== RUN   TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/EdDSA_algorithm
+=== RUN   TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/wrong_curve
+=== RUN   TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/short_x
+=== RUN   TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/overlong_y
+=== RUN   TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/off_curve
+=== RUN   TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/unknown_parameter
+--- PASS: TestWebAuthnRejectsNonES256AndMalformedCOSEKeys (0.00s)
+    --- PASS: TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/missing_parameter (0.00s)
+    --- PASS: TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/RSA_type (0.00s)
+    --- PASS: TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/EdDSA_algorithm (0.00s)
+    --- PASS: TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/wrong_curve (0.00s)
+    --- PASS: TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/short_x (0.00s)
+    --- PASS: TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/overlong_y (0.00s)
+    --- PASS: TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/off_curve (0.00s)
+    --- PASS: TestWebAuthnRejectsNonES256AndMalformedCOSEKeys/unknown_parameter (0.00s)
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/nonminimal_integer_DER
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/tampered_counter
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/trailing_auth_data
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/wrong_type
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/wrong_user
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/missing_user
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/trailing_signature
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/negative_integer_DER
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/different_id
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/tampered_signature
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/tampered_client
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/padded_signature
+=== RUN   TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/newline_credential
+--- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags (0.00s)
+    --- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/nonminimal_integer_DER (0.00s)
+    --- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/tampered_counter (0.00s)
+    --- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/trailing_auth_data (0.00s)
+    --- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/wrong_type (0.00s)
+    --- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/wrong_user (0.00s)
+    --- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/missing_user (0.00s)
+    --- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/trailing_signature (0.00s)
+    --- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/negative_integer_DER (0.00s)
+    --- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/different_id (0.00s)
+    --- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/tampered_signature (0.00s)
+    --- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/tampered_client (0.00s)
+    --- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/padded_signature (0.00s)
+    --- PASS: TestWebAuthnAssertionRejectsWrongSignatureAccountAndFlags/newline_credential (0.00s)
+=== RUN   TestPasswordLoginFreezePostgres
+=== RUN   TestPasswordLoginFreezePostgres/existing
+=== RUN   TestPasswordLoginFreezePostgres/unknown
+--- PASS: TestPasswordLoginFreezePostgres (6.97s)
+    --- PASS: TestPasswordLoginFreezePostgres/existing (3.76s)
+    --- PASS: TestPasswordLoginFreezePostgres/unknown (3.22s)
+=== RUN   TestPasswordLoginConcurrentFreezePostgres
+--- PASS: TestPasswordLoginConcurrentFreezePostgres (2.49s)
+=== RUN   TestPasswordLoginInFlightSuccessCannotCrossFreezePostgres
+--- PASS: TestPasswordLoginInFlightSuccessCannotCrossFreezePostgres (2.86s)
+=== RUN   TestPasswordPolicyAndLegacyVerification
+--- PASS: TestPasswordPolicyAndLegacyVerification (0.77s)
+=== RUN   TestPasswordCapacityAndCancellation
+--- PASS: TestPasswordCapacityAndCancellation (0.00s)
+=== RUN   TestPostgresIsolatedSlice
+=== RUN   TestPostgresIsolatedSlice/signup_commit_atomic_and_replay_has_no_secrets
+=== RUN   TestPostgresIsolatedSlice/username_conflict_consumes_proof_without_slot
+=== RUN   TestPostgresIsolatedSlice/expired_result_anchor_rejects_late_post
+=== RUN   TestPostgresIsolatedSlice/register_and_retire_compete_for_one_terminal
+=== RUN   TestPostgresIsolatedSlice/unique_index_wait_rechecks_deadline_after_provisional_writes
+=== RUN   TestPostgresIsolatedSlice/same_request_concurrent_replay_never_duplicates_session
+=== RUN   TestPostgresIsolatedSlice/lock_wait_rechecks_intent_expiry_with_database_time
+=== RUN   TestPostgresIsolatedSlice/receipt_ack_loss_retry_and_new_slot_preservation
+=== RUN   TestPostgresIsolatedSlice/same_email_quota_serializes_exact_bytes
+=== RUN   TestPostgresIsolatedSlice/unknown_and_unsigned_receipts_cannot_release
+=== RUN   TestPostgresIsolatedSlice/database_columns_do_not_join_email_or_store_plaintext_secrets
+--- PASS: TestPostgresIsolatedSlice (5.72s)
+    --- PASS: TestPostgresIsolatedSlice/signup_commit_atomic_and_replay_has_no_secrets (0.26s)
+    --- PASS: TestPostgresIsolatedSlice/username_conflict_consumes_proof_without_slot (0.31s)
+    --- PASS: TestPostgresIsolatedSlice/expired_result_anchor_rejects_late_post (0.16s)
+    --- PASS: TestPostgresIsolatedSlice/register_and_retire_compete_for_one_terminal (0.74s)
+    --- PASS: TestPostgresIsolatedSlice/unique_index_wait_rechecks_deadline_after_provisional_writes (0.52s)
+    --- PASS: TestPostgresIsolatedSlice/same_request_concurrent_replay_never_duplicates_session (0.28s)
+    --- PASS: TestPostgresIsolatedSlice/lock_wait_rechecks_intent_expiry_with_database_time (0.31s)
+    --- PASS: TestPostgresIsolatedSlice/receipt_ack_loss_retry_and_new_slot_preservation (0.65s)
+    --- PASS: TestPostgresIsolatedSlice/same_email_quota_serializes_exact_bytes (0.06s)
+    --- PASS: TestPostgresIsolatedSlice/unknown_and_unsigned_receipts_cannot_release (0.02s)
+    --- PASS: TestPostgresIsolatedSlice/database_columns_do_not_join_email_or_store_plaintext_secrets (0.01s)
+=== RUN   TestPrivacySchemaPartyBoundaryPostgres
+=== RUN   TestPrivacySchemaPartyBoundaryPostgres/community
+=== RUN   TestPrivacySchemaPartyBoundaryPostgres/verifier
+--- PASS: TestPrivacySchemaPartyBoundaryPostgres (2.60s)
+    --- PASS: TestPrivacySchemaPartyBoundaryPostgres/community (0.01s)
+    --- PASS: TestPrivacySchemaPartyBoundaryPostgres/verifier (0.01s)
+=== RUN   TestPrivacySeededPartyRowsPostgres
+--- PASS: TestPrivacySeededPartyRowsPostgres (3.02s)
+=== RUN   TestPrivacyDatabaseDiagnosticsPostgres
+    privacy_boundary_postgres_test.go:238: unsafe or absent database diagnostic setting: log_min_error_statement
+--- FAIL: TestPrivacyDatabaseDiagnosticsPostgres (2.33s)
+=== RUN   TestAuthorizationHoldObservationUsesTransactionBoundary
+--- PASS: TestAuthorizationHoldObservationUsesTransactionBoundary (0.00s)
+=== RUN   TestAuthorizationHoldObservationPreservesErrorsAndDisabledIdentity
+--- PASS: TestAuthorizationHoldObservationPreservesErrorsAndDisabledIdentity (0.00s)
+=== RUN   TestGateHoldObservationExcludesLockWaitPostgres
+--- PASS: TestGateHoldObservationExcludesLockWaitPostgres (2.30s)
+=== RUN   TestControlledLabRegistrationClockBoundaryPostgres
+=== RUN   TestControlledLabRegistrationClockBoundaryPostgres/boundary_0
+    registration_clock_test.go:26: fixture decision=2026-12-02T11:29:59.999999Z ticket_window=997894 expected_window=997894
+=== RUN   TestControlledLabRegistrationClockBoundaryPostgres/boundary_1
+    registration_clock_test.go:26: fixture decision=2026-12-02T11:30:00Z ticket_window=997895 expected_window=997895
+=== RUN   TestControlledLabRegistrationClockBoundaryPostgres/boundary_2
+    registration_clock_test.go:26: fixture decision=2026-12-02T11:30:00.000001Z ticket_window=997895 expected_window=997895
+--- PASS: TestControlledLabRegistrationClockBoundaryPostgres (2.91s)
+    --- PASS: TestControlledLabRegistrationClockBoundaryPostgres/boundary_0 (0.22s)
+    --- PASS: TestControlledLabRegistrationClockBoundaryPostgres/boundary_1 (0.21s)
+    --- PASS: TestControlledLabRegistrationClockBoundaryPostgres/boundary_2 (0.17s)
+=== RUN   TestControlledLabRegistrationRejectsForeignWindowsPostgres
+=== RUN   TestControlledLabRegistrationRejectsForeignWindowsPostgres/next
+=== RUN   TestControlledLabRegistrationRejectsForeignWindowsPostgres/expired
+--- PASS: TestControlledLabRegistrationRejectsForeignWindowsPostgres (2.46s)
+    --- PASS: TestControlledLabRegistrationRejectsForeignWindowsPostgres/next (0.01s)
+    --- PASS: TestControlledLabRegistrationRejectsForeignWindowsPostgres/expired (0.02s)
+=== RUN   TestRetirementTerminalWriteAndReplayRequireFinalGatePostgres
+=== RUN   TestRetirementTerminalWriteAndReplayRequireFinalGatePostgres/frozen-start
+=== RUN   TestRetirementTerminalWriteAndReplayRequireFinalGatePostgres/freeze-during-lock
+=== RUN   TestRetirementTerminalWriteAndReplayRequireFinalGatePostgres/recover-during-lock
+--- PASS: TestRetirementTerminalWriteAndReplayRequireFinalGatePostgres (7.32s)
+    --- PASS: TestRetirementTerminalWriteAndReplayRequireFinalGatePostgres/frozen-start (2.36s)
+    --- PASS: TestRetirementTerminalWriteAndReplayRequireFinalGatePostgres/freeze-during-lock (2.51s)
+    --- PASS: TestRetirementTerminalWriteAndReplayRequireFinalGatePostgres/recover-during-lock (2.45s)
+=== RUN   TestAcknowledgedRetirementResignRejectsFreezeAndRecoveryPostgres
+=== RUN   TestAcknowledgedRetirementResignRejectsFreezeAndRecoveryPostgres/freeze
+=== RUN   TestAcknowledgedRetirementResignRejectsFreezeAndRecoveryPostgres/recover
+--- PASS: TestAcknowledgedRetirementResignRejectsFreezeAndRecoveryPostgres (5.14s)
+    --- PASS: TestAcknowledgedRetirementResignRejectsFreezeAndRecoveryPostgres/freeze (2.60s)
+    --- PASS: TestAcknowledgedRetirementResignRejectsFreezeAndRecoveryPostgres/recover (2.54s)
+=== RUN   TestSMTPImplicitTLSAuthenticatedDeliveryAndUnknownOutcome
+=== RUN   TestSMTPImplicitTLSAuthenticatedDeliveryAndUnknownOutcome/accept
+=== RUN   TestSMTPImplicitTLSAuthenticatedDeliveryAndUnknownOutcome/drop
+=== RUN   TestSMTPImplicitTLSAuthenticatedDeliveryAndUnknownOutcome/reject-auth
+=== RUN   TestSMTPImplicitTLSAuthenticatedDeliveryAndUnknownOutcome/untrusted
+=== RUN   TestSMTPImplicitTLSAuthenticatedDeliveryAndUnknownOutcome/wrong-host
+--- PASS: TestSMTPImplicitTLSAuthenticatedDeliveryAndUnknownOutcome (0.02s)
+    --- PASS: TestSMTPImplicitTLSAuthenticatedDeliveryAndUnknownOutcome/accept (0.01s)
+    --- PASS: TestSMTPImplicitTLSAuthenticatedDeliveryAndUnknownOutcome/drop (0.00s)
+    --- PASS: TestSMTPImplicitTLSAuthenticatedDeliveryAndUnknownOutcome/reject-auth (0.00s)
+    --- PASS: TestSMTPImplicitTLSAuthenticatedDeliveryAndUnknownOutcome/untrusted (0.00s)
+    --- PASS: TestSMTPImplicitTLSAuthenticatedDeliveryAndUnknownOutcome/wrong-host (0.00s)
+=== RUN   TestSMTPRejectsAmbiguousTransportAndAuthentication
+--- PASS: TestSMTPRejectsAmbiguousTransportAndAuthentication (0.00s)
+=== RUN   TestVerifierRequiresIndependentGate
+--- PASS: TestVerifierRequiresIndependentGate (0.00s)
+=== RUN   TestVerifierGateRefreshRemainsAvailableWhenBusinessPoolIsFull
+--- PASS: TestVerifierGateRefreshRemainsAvailableWhenBusinessPoolIsFull (2.40s)
+=== RUN   TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup
+=== RUN   TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/request
+=== RUN   TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/confirm
+=== RUN   TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/request_result
+=== RUN   TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/confirmation_result
+=== RUN   TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/mail
+=== RUN   TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/receipt
+=== RUN   TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/cleanup_otp
+=== RUN   TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/cleanup_confirmation
+=== RUN   TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/mail_worker
+=== RUN   TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/confirmation_worker
+--- PASS: TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup (2.67s)
+    --- PASS: TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/request (0.00s)
+    --- PASS: TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/confirm (0.00s)
+    --- PASS: TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/request_result (0.00s)
+    --- PASS: TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/confirmation_result (0.00s)
+    --- PASS: TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/mail (0.00s)
+    --- PASS: TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/receipt (0.00s)
+    --- PASS: TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/cleanup_otp (0.00s)
+    --- PASS: TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/cleanup_confirmation (0.00s)
+    --- PASS: TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/mail_worker (0.00s)
+    --- PASS: TestVerifierFrozenProtectsOTPResultsMailReceiptsAndCleanup/confirmation_worker (0.00s)
+=== RUN   TestVerifierGateIsIndependentOfCommunityFreeze
+--- PASS: TestVerifierGateIsIndependentOfCommunityFreeze (2.74s)
+=== RUN   TestVerifierUnanchoredOldOTPResultCanEndWithoutAllocatingKeys
+--- PASS: TestVerifierUnanchoredOldOTPResultCanEndWithoutAllocatingKeys (3.15s)
+=== RUN   TestVerifierLateSignatureCannotCrossFreezeOrRecovery
+=== RUN   TestVerifierLateSignatureCannotCrossFreezeOrRecovery/freeze
+=== RUN   TestVerifierLateSignatureCannotCrossFreezeOrRecovery/recovery
+--- PASS: TestVerifierLateSignatureCannotCrossFreezeOrRecovery (6.03s)
+    --- PASS: TestVerifierLateSignatureCannotCrossFreezeOrRecovery/freeze (2.89s)
+    --- PASS: TestVerifierLateSignatureCannotCrossFreezeOrRecovery/recovery (3.14s)
+=== RUN   TestVerifierLateSMTPResultCannotReopenClaimAfterRecovery
+--- PASS: TestVerifierLateSMTPResultCannotReopenClaimAfterRecovery (2.82s)
+=== RUN   TestVerifierLateRetirementReplyCannotContinueOldQualification
+--- PASS: TestVerifierLateRetirementReplyCannotContinueOldQualification (2.84s)
+=== RUN   TestVerifierAddressLockWaitCannotCrossRecoveryGeneration
+--- PASS: TestVerifierAddressLockWaitCannotCrossRecoveryGeneration (2.34s)
+=== RUN   TestVerifierMailClaimChecksExpiryAtFinalAuthorityPoint
+--- PASS: TestVerifierMailClaimChecksExpiryAtFinalAuthorityPoint (2.98s)
+=== RUN   TestVerifierConfirmationChecksOTPExpiryAtFinalAuthorityPoint
+--- PASS: TestVerifierConfirmationChecksOTPExpiryAtFinalAuthorityPoint (2.84s)
+=== RUN   TestAuthorizationGateSchemaWhitelist
+--- PASS: TestAuthorizationGateSchemaWhitelist (0.00s)
+=== RUN   TestVerifierGateRollbackBoundaryRestartAndIndependencePostgres
+=== RUN   TestVerifierGateRollbackBoundaryRestartAndIndependencePostgres/5s
+=== RUN   TestVerifierGateRollbackBoundaryRestartAndIndependencePostgres/5.000000001s
+--- PASS: TestVerifierGateRollbackBoundaryRestartAndIndependencePostgres (7.51s)
+    --- PASS: TestVerifierGateRollbackBoundaryRestartAndIndependencePostgres/5s (2.42s)
+    --- PASS: TestVerifierGateRollbackBoundaryRestartAndIndependencePostgres/5.000000001s (2.41s)
+=== RUN   TestVerifierGateEvidenceAndReplicaFailuresPostgres
+=== RUN   TestVerifierGateEvidenceAndReplicaFailuresPostgres/ttl_boundary
+=== RUN   TestVerifierGateEvidenceAndReplicaFailuresPostgres/expired
+=== RUN   TestVerifierGateEvidenceAndReplicaFailuresPostgres/missing
+=== RUN   TestVerifierGateEvidenceAndReplicaFailuresPostgres/bad_signature
+=== RUN   TestVerifierGateEvidenceAndReplicaFailuresPostgres/cross_domain
+=== RUN   TestVerifierGateEvidenceAndReplicaFailuresPostgres/older_version
+=== RUN   TestVerifierGateEvidenceAndReplicaFailuresPostgres/missing_anchor
+=== RUN   TestVerifierGateEvidenceAndReplicaFailuresPostgres/replica
+--- PASS: TestVerifierGateEvidenceAndReplicaFailuresPostgres (23.18s)
+    --- PASS: TestVerifierGateEvidenceAndReplicaFailuresPostgres/ttl_boundary (2.61s)
+    --- PASS: TestVerifierGateEvidenceAndReplicaFailuresPostgres/expired (2.68s)
+    --- PASS: TestVerifierGateEvidenceAndReplicaFailuresPostgres/missing (2.56s)
+    --- PASS: TestVerifierGateEvidenceAndReplicaFailuresPostgres/bad_signature (2.63s)
+    --- PASS: TestVerifierGateEvidenceAndReplicaFailuresPostgres/cross_domain (2.78s)
+    --- PASS: TestVerifierGateEvidenceAndReplicaFailuresPostgres/older_version (3.27s)
+    --- PASS: TestVerifierGateEvidenceAndReplicaFailuresPostgres/missing_anchor (3.38s)
+    --- PASS: TestVerifierGateEvidenceAndReplicaFailuresPostgres/replica (3.28s)
+=== RUN   TestVerifierGateCompleteGateSnapshotCannotReopenPostgres
+--- PASS: TestVerifierGateCompleteGateSnapshotCannotReopenPostgres (3.29s)
+=== RUN   TestVerifierGateFinalCommitAndPendingGenerationPostgres
+--- PASS: TestVerifierGateFinalCommitAndPendingGenerationPostgres (3.15s)
+=== RUN   TestVerifierGateRefreshWithSingleConnectionBusinessPoolPostgres
+--- PASS: TestVerifierGateRefreshWithSingleConnectionBusinessPoolPostgres (3.10s)
+=== RUN   TestVerifierGateRecoveryWaitRechecksEvidencePostgres
+--- PASS: TestVerifierGateRecoveryWaitRechecksEvidencePostgres (3.48s)
+=== RUN   TestVerifierGateRestrictedRecoveryAndReplayPostgres
+--- PASS: TestVerifierGateRestrictedRecoveryAndReplayPostgres (3.03s)
+=== RUN   TestVerifierGateEvidenceProviderWaitUsesFinalClockPostgres
+=== RUN   TestVerifierGateEvidenceProviderWaitUsesFinalClockPostgres/expired
+=== RUN   TestVerifierGateEvidenceProviderWaitUsesFinalClockPostgres/rollback
+--- PASS: TestVerifierGateEvidenceProviderWaitUsesFinalClockPostgres (6.70s)
+    --- PASS: TestVerifierGateEvidenceProviderWaitUsesFinalClockPostgres/expired (2.31s)
+    --- PASS: TestVerifierGateEvidenceProviderWaitUsesFinalClockPostgres/rollback (2.22s)
+=== RUN   TestVerifierGateOfflineBreakGlassExpiresPostgres
+--- PASS: TestVerifierGateOfflineBreakGlassExpiresPostgres (2.38s)
+=== RUN   TestDurableWorkerBoundsConcurrencyAndPropagatesCancellation
+--- PASS: TestDurableWorkerBoundsConcurrencyAndPropagatesCancellation (0.00s)
+=== RUN   TestDurableWorkerConfigRejectsUnboundedOrShortLeases
+--- PASS: TestDurableWorkerConfigRejectsUnboundedOrShortLeases (0.00s)
+=== RUN   TestDurableWorkerStopsBackoffWithoutAnotherAttempt
+--- PASS: TestDurableWorkerStopsBackoffWithoutAnotherAttempt (0.00s)
+=== RUN   TestDurableWorkerTaskDeadlineEndsBlockingWork
+--- PASS: TestDurableWorkerTaskDeadlineEndsBlockingWork (1.00s)
+=== RUN   TestRecommendationHTTPSRealProjectionRetryAndReconstructionPostgres
+    recommendation_https_postgres_test.go:178: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationHTTPSRealProjectionRetryAndReconstructionPostgres (0.00s)
+=== RUN   TestRecommendationHTTPSPreparedFeedBootstrapPostgres
+    recommendation_https_postgres_test.go:240: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationHTTPSPreparedFeedBootstrapPostgres (0.00s)
+=== RUN   TestRecommendationHTTPSChannelsBlockingHideAndSingleScopePostgres
+    recommendation_https_postgres_test.go:255: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationHTTPSChannelsBlockingHideAndSingleScopePostgres (0.00s)
+=== RUN   TestRecommendationHTTPSAccountHiddenInvalidatesRoundPostgres
+    recommendation_https_postgres_test.go:343: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationHTTPSAccountHiddenInvalidatesRoundPostgres (0.00s)
+=== RUN   TestRecommendationHTTPSCreateBeforeAndExpiryPostgres
+    recommendation_https_postgres_test.go:377: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationHTTPSCreateBeforeAndExpiryPostgres (0.00s)
+=== RUN   TestRecommendationHTTPSFeedbackAtomicDeliveredOnlyAndTTLPostgres
+    recommendation_https_postgres_test.go:397: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationHTTPSFeedbackAtomicDeliveredOnlyAndTTLPostgres (0.00s)
+=== RUN   TestRecommendationHTTPSAllOmittedAndEmptyProgressPostgres
+=== RUN   TestRecommendationHTTPSAllOmittedAndEmptyProgressPostgres/all_omitted
+    recommendation_https_postgres_test.go:445: owned feed recommendation fixture absent
+=== RUN   TestRecommendationHTTPSAllOmittedAndEmptyProgressPostgres/empty_manifest
+    recommendation_https_postgres_test.go:464: owned feed recommendation fixture absent
+--- PASS: TestRecommendationHTTPSAllOmittedAndEmptyProgressPostgres (0.00s)
+    --- SKIP: TestRecommendationHTTPSAllOmittedAndEmptyProgressPostgres/all_omitted (0.00s)
+    --- SKIP: TestRecommendationHTTPSAllOmittedAndEmptyProgressPostgres/empty_manifest (0.00s)
+=== RUN   TestRecommendationHTTPSScopeEpochsAndDisablePostgres
+=== RUN   TestRecommendationHTTPSScopeEpochsAndDisablePostgres/preferences
+    recommendation_https_postgres_test.go:480: owned feed recommendation fixture absent
+=== RUN   TestRecommendationHTTPSScopeEpochsAndDisablePostgres/account_epoch
+    recommendation_https_postgres_test.go:480: owned feed recommendation fixture absent
+=== RUN   TestRecommendationHTTPSScopeEpochsAndDisablePostgres/security_epoch
+    recommendation_https_postgres_test.go:480: owned feed recommendation fixture absent
+=== RUN   TestRecommendationHTTPSScopeEpochsAndDisablePostgres/disable
+    recommendation_https_postgres_test.go:480: owned feed recommendation fixture absent
+--- PASS: TestRecommendationHTTPSScopeEpochsAndDisablePostgres (0.00s)
+    --- SKIP: TestRecommendationHTTPSScopeEpochsAndDisablePostgres/preferences (0.00s)
+    --- SKIP: TestRecommendationHTTPSScopeEpochsAndDisablePostgres/account_epoch (0.00s)
+    --- SKIP: TestRecommendationHTTPSScopeEpochsAndDisablePostgres/security_epoch (0.00s)
+    --- SKIP: TestRecommendationHTTPSScopeEpochsAndDisablePostgres/disable (0.00s)
+=== RUN   TestRecommendationHTTPSFinalSessionAndGatePostgres
+=== RUN   TestRecommendationHTTPSFinalSessionAndGatePostgres/revoked
+    recommendation_https_postgres_test.go:509: owned feed recommendation fixture absent
+=== RUN   TestRecommendationHTTPSFinalSessionAndGatePostgres/replaced
+    recommendation_https_postgres_test.go:509: owned feed recommendation fixture absent
+=== RUN   TestRecommendationHTTPSFinalSessionAndGatePostgres/closure
+    recommendation_https_postgres_test.go:509: owned feed recommendation fixture absent
+=== RUN   TestRecommendationHTTPSFinalSessionAndGatePostgres/gate
+    recommendation_https_postgres_test.go:509: owned feed recommendation fixture absent
+--- PASS: TestRecommendationHTTPSFinalSessionAndGatePostgres (0.00s)
+    --- SKIP: TestRecommendationHTTPSFinalSessionAndGatePostgres/revoked (0.00s)
+    --- SKIP: TestRecommendationHTTPSFinalSessionAndGatePostgres/replaced (0.00s)
+    --- SKIP: TestRecommendationHTTPSFinalSessionAndGatePostgres/closure (0.00s)
+    --- SKIP: TestRecommendationHTTPSFinalSessionAndGatePostgres/gate (0.00s)
+=== RUN   TestRecommendationHTTPSUninstalledEmitsNoHeadersPostgres
+    recommendation_https_postgres_test.go:537: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationHTTPSUninstalledEmitsNoHeadersPostgres (0.00s)
+=== RUN   TestRecommendationHTTPSOffM0M1AndStrictBoundaryPostgres
+=== RUN   TestRecommendationHTTPSOffM0M1AndStrictBoundaryPostgres/M1
+    recommendation_https_postgres_test.go:558: owned feed recommendation fixture absent
+=== RUN   TestRecommendationHTTPSOffM0M1AndStrictBoundaryPostgres/M0
+    recommendation_https_postgres_test.go:558: owned feed recommendation fixture absent
+=== RUN   TestRecommendationHTTPSOffM0M1AndStrictBoundaryPostgres/strict
+    recommendation_https_postgres_test.go:573: owned feed recommendation fixture absent
+--- PASS: TestRecommendationHTTPSOffM0M1AndStrictBoundaryPostgres (0.00s)
+    --- SKIP: TestRecommendationHTTPSOffM0M1AndStrictBoundaryPostgres/M1 (0.00s)
+    --- SKIP: TestRecommendationHTTPSOffM0M1AndStrictBoundaryPostgres/M0 (0.00s)
+    --- SKIP: TestRecommendationHTTPSOffM0M1AndStrictBoundaryPostgres/strict (0.00s)
+=== RUN   TestRecommendationHTTPSHundredSQLPostgres
+    recommendation_hundred_sql_postgres_test.go:19: owned feed recommendation fixture absent
+--- SKIP: TestRecommendationHTTPSHundredSQLPostgres (0.00s)
+FAIL
+FAIL	github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy	1950.458s
+FAIL

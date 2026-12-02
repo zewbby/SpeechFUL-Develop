@@ -1,0 +1,75 @@
+=== RUN   TestCommentPreparedPagesPostgres
+=== RUN   TestCommentPreparedPagesPostgres/legacy
+=== RUN   TestCommentPreparedPagesPostgres/postgres
+=== RUN   TestCommentPreparedPagesPostgres/redis
+--- PASS: TestCommentPreparedPagesPostgres (8.62s)
+    --- PASS: TestCommentPreparedPagesPostgres/legacy (2.88s)
+    --- PASS: TestCommentPreparedPagesPostgres/postgres (2.76s)
+    --- PASS: TestCommentPreparedPagesPostgres/redis (2.98s)
+=== RUN   TestFeedBatchNineImagesAndEditedOrderPostgres
+    community_feed_batch_test.go:25: dedicated real validator not configured
+--- SKIP: TestFeedBatchNineImagesAndEditedOrderPostgres (2.60s)
+=== RUN   TestFeedBatchSixListsPostgres
+    community_feed_batch_test.go:336: PASS frozen equivalence feed page size 1
+    community_feed_batch_test.go:336: PASS frozen equivalence channel page size 1
+    community_feed_batch_test.go:336: PASS frozen equivalence author page size 1
+    community_feed_batch_test.go:336: PASS frozen equivalence own page size 1
+    community_feed_batch_test.go:336: PASS frozen equivalence liked page size 1
+    community_feed_batch_test.go:336: PASS frozen equivalence favorites page size 1
+    community_feed_batch_test.go:336: PASS frozen equivalence feed page size 5
+    community_feed_batch_test.go:336: PASS frozen equivalence channel page size 5
+    community_feed_batch_test.go:336: PASS frozen equivalence author page size 5
+    community_feed_batch_test.go:336: PASS frozen equivalence own page size 5
+    community_feed_batch_test.go:336: PASS frozen equivalence liked page size 5
+    community_feed_batch_test.go:336: PASS frozen equivalence favorites page size 5
+    community_feed_batch_test.go:336: PASS frozen equivalence feed page size 10
+    community_feed_batch_test.go:336: PASS frozen equivalence channel page size 10
+    community_feed_batch_test.go:336: PASS frozen equivalence author page size 10
+    community_feed_batch_test.go:336: PASS frozen equivalence own page size 10
+    community_feed_batch_test.go:336: PASS frozen equivalence liked page size 10
+    community_feed_batch_test.go:336: PASS frozen equivalence favorites page size 10
+    community_feed_batch_test.go:318: SQL feed size20: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence feed page size 20
+    community_feed_batch_test.go:318: SQL channel size20: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence channel page size 20
+    community_feed_batch_test.go:318: SQL author size20: 4 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence author page size 20
+    community_feed_batch_test.go:318: SQL own size20: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence own page size 20
+    community_feed_batch_test.go:318: SQL liked size20: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence liked page size 20
+    community_feed_batch_test.go:318: SQL favorites size20: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence favorites page size 20
+    community_feed_batch_test.go:318: SQL feed size50: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence feed page size 50
+    community_feed_batch_test.go:318: SQL channel size50: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence channel page size 50
+    community_feed_batch_test.go:318: SQL author size50: 4 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence author page size 50
+    community_feed_batch_test.go:318: SQL own size50: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence own page size 50
+    community_feed_batch_test.go:318: SQL liked size50: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence liked page size 50
+    community_feed_batch_test.go:318: SQL favorites size50: 3 subject statements (metadata+candidates+projection+geometry/author); authority/version proof measured separately
+    community_feed_batch_test.go:336: PASS frozen equivalence favorites page size 50
+    community_feed_batch_test.go:343: native prepared limit20: 3 body + 2 fresh proof + 1 final counts; one checkpoint
+    community_feed_batch_test.go:343: native prepared limit50: 3 body + 2 fresh proof + 1 final counts; one checkpoint
+--- PASS: TestFeedBatchSixListsPostgres (5.81s)
+=== RUN   TestFeedContinuationPreviewsPostgres
+    community_feed_continuation_test.go:13: dedicated real validator not configured
+--- SKIP: TestFeedContinuationPreviewsPostgres (2.66s)
+=== RUN   TestFeedPreparedTimelinePostgres
+--- PASS: TestFeedPreparedTimelinePostgres (3.15s)
+=== RUN   TestFeedPreparedBatchRestrictedRuntimePostgres
+--- PASS: TestFeedPreparedBatchRestrictedRuntimePostgres (3.05s)
+=== RUN   TestSharedRateNewSameKeyConcurrentUsesOneQuotaWithRuntimeRole
+    community_rate_admission_test.go:324: owned real Redis executable not supplied
+--- SKIP: TestSharedRateNewSameKeyConcurrentUsesOneQuotaWithRuntimeRole (3.14s)
+=== RUN   TestSharedRateVerifierFallbackKeepsOriginalSQLBudgetAndDirtyAtomicity
+    community_rate_admission_test.go:557: owned real Redis executable not supplied
+--- SKIP: TestSharedRateVerifierFallbackKeepsOriginalSQLBudgetAndDirtyAtomicity (2.95s)
+=== RUN   TestUnifiedDMBlockPreparedReadCompatibilityPostgres
+    community_unified_block_prepared_compat_test.go:18: dedicated real validator not configured
+--- SKIP: TestUnifiedDMBlockPreparedReadCompatibilityPostgres (2.69s)
+PASS
+ok  	github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy	35.887s
