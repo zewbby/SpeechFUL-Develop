@@ -123,7 +123,10 @@ func (c *Community) readCommentsLegacy(ctx context.Context, b [32]byte, q Commen
 	if q.Limit < 1 || q.Limit > 50 {
 		return PostResponse{}, comments.ErrInvalid
 	}
-	return c.withCommentSession(ctx, b, func(tx pgx.Tx, account uuid.UUID, d AuthorizationDecision, _ restriction) (any, error) {
+	// Listing comments never writes comment state; only the session renewal and
+	// snapshot rows share this transaction, so it validates under the Gate read
+	// group.
+	return c.withCommentSessionRead(ctx, b, func(tx pgx.Tx, account uuid.UUID, d AuthorizationDecision, _ restriction) (any, error) {
 		postID := q.ID
 		var root any
 		if q.Replies {

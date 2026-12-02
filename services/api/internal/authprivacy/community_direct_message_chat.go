@@ -130,7 +130,7 @@ const dmDirectoryDirectSQL = `SELECT c.conversation_id::text,i.identity_id::text
    WHERE i.account_id=$1 AND i.identity_id=$2 AND i.deleted_at IS NULL AND ($3='' OR c.conversation_id>NULLIF($3,'')::uuid) ORDER BY c.conversation_id LIMIT 100`
 
 func (c *Community) readDMChatDirectoryDirect(ctx context.Context, b [32]byte, identity, after string) (PostResponse, error) {
-	return c.withDMSession(ctx, b, func(tx pgx.Tx, a uuid.UUID, decision AuthorizationDecision, restrictions restriction) (any, error) {
+	return c.withDMSessionRead(ctx, b, func(tx pgx.Tx, a uuid.UUID, decision AuthorizationDecision, restrictions restriction) (any, error) {
 		items := make([]DMChatConversation, 0)
 		rows, e := tx.Query(ctx, dmDirectoryDirectSQL, a, identity, after)
 		if e != nil {

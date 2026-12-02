@@ -181,10 +181,20 @@ type postSessionAction func(pgx.Tx, uuid.UUID, AuthorizationDecision, restrictio
 type postSessionPrepare func(context.Context, pgx.Tx, uuid.UUID) error
 
 func (c *Community) withPostSession(ctx context.Context, bearer [32]byte, action postSessionAction) (PostResponse, error) {
-	return c.withPostSessionPrepared(ctx, bearer, nil, action)
+	return c.withPostSessionMode(ctx, bearer, nil, action, false)
+}
+
+// withPostSessionRead is the protected-read variant. Read-only post queries
+// validate in the Gate read group instead of the exclusive final commit.
+func (c *Community) withPostSessionRead(ctx context.Context, bearer [32]byte, action postSessionAction) (PostResponse, error) {
+	return c.withPostSessionMode(ctx, bearer, nil, action, true)
 }
 
 func (c *Community) withPostSessionPrepared(ctx context.Context, bearer [32]byte, prepare postSessionPrepare, action postSessionAction) (PostResponse, error) {
+	return c.withPostSessionMode(ctx, bearer, prepare, action, false)
+}
+
+func (c *Community) withPostSessionMode(ctx context.Context, bearer [32]byte, prepare postSessionPrepare, action postSessionAction, sharedRead bool) (PostResponse, error) {
 	var result PostResponse
 	if !c.PostsEnabled() {
 		return result, ErrAuthorizationUnavailable
@@ -203,6 +213,9 @@ func (c *Community) withPostSessionPrepared(ctx context.Context, bearer [32]byte
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return result, ErrAuthorizationUnavailable
 	}
+	if sharedRead {
+		return c.withPostSessionAtPreparedShared(ctx, token, account, decision, nil, prepare, action)
+	}
 	return c.withPostSessionAtPrepared(ctx, token, account, decision, nil, prepare, action)
 }
 
@@ -213,6 +226,18 @@ func (c *Community) withPostSessionAt(ctx context.Context, token [32]byte, accou
 }
 
 func (c *Community) withPostSessionAtPrepared(ctx context.Context, token [32]byte, account uuid.UUID, decision AuthorizationDecision, expectedSessionGeneration *int64, prepare postSessionPrepare, action postSessionAction) (PostResponse, error) {
+	return c.withPostSessionAtPreparedMode(ctx, token, account, decision, expectedSessionGeneration, prepare, action, false)
+}
+
+// withPostSessionAtPreparedShared is the prepared-read variant. Its final Gate
+// check takes shared locks and leaves the checkpoint to writers and the
+// periodic refresh, so protected reads no longer serialize on one durable
+// commit. Writes keep withPostSessionAtPrepared and its exclusive commit.
+func (c *Community) withPostSessionAtPreparedShared(ctx context.Context, token [32]byte, account uuid.UUID, decision AuthorizationDecision, expectedSessionGeneration *int64, prepare postSessionPrepare, action postSessionAction) (PostResponse, error) {
+	return c.withPostSessionAtPreparedMode(ctx, token, account, decision, expectedSessionGeneration, prepare, action, true)
+}
+
+func (c *Community) withPostSessionAtPreparedMode(ctx context.Context, token [32]byte, account uuid.UUID, decision AuthorizationDecision, expectedSessionGeneration *int64, prepare postSessionPrepare, action postSessionAction, sharedRead bool) (PostResponse, error) {
 	var result PostResponse
 	tx, err := begin(ctx, c.pool)
 	if err != nil {
@@ -251,7 +276,7 @@ func (c *Community) withPostSessionAtPrepared(ctx context.Context, token [32]byt
 			return result, err
 		}
 	}
-	_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {
+	finalize := func(final AuthorizationDecision) error {
 		if account == uuid.Nil {
 			return ErrSessionInvalid
 		}
@@ -276,7 +301,17 @@ func (c *Community) withPostSessionAtPrepared(ctx context.Context, token [32]byt
 		}
 		result.ExpiresAt, e = session.renew(ctx, tx, final.TrustedAt)
 		return e
-	})
+	}
+	if sharedRead {
+		if gate, ok := c.gate.(*PostgresAuthorizationGate); ok && gate.schema == "c_auth" {
+			_, err = gate.CommitAuthorizedRead(ctx, tx, decision.Generation, finalize)
+		} else {
+			// Custom authorities retain their original final-commit contract.
+			_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, finalize)
+		}
+	} else {
+		_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, finalize)
+	}
 	if err != nil {
 		if errors.Is(err, errPostProtocolIntegrity) {
 			_ = c.gate.Abort(ctx, tx)

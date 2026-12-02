@@ -13,6 +13,14 @@ func temporaryEvidenceReason(reason string) bool {
 	return reason == "EVIDENCE_UNAVAILABLE" || reason == "EVIDENCE_EXPIRED"
 }
 
+// pendingReadAdvance reports an independent checkpoint that is ahead of SQL and
+// still needs the exclusive replay. A ReadAdvance left behind after its SQL row
+// already reached the new checkpoint is historical bookkeeping: the shared
+// equality checks in inspect are authoritative for that state.
+func pendingReadAdvance(row gateRow, a authorizationAnchor) bool {
+	return a.ReadAdvance != nil && row.checkpoint != "" && a.ReadAdvance.PreviousID == row.checkpoint
+}
+
 // reconcileReadCheckpoint runs with both the SQL Gate row and signed anchor
 // locked. It never reopens a frozen Gate, changes generation, or replays a
 // business transaction. A legacy checkpoint without an ID cannot be replayed.

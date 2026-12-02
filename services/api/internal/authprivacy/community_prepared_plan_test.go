@@ -201,15 +201,21 @@ func TestPreparedReadPlanLifecyclePostgres(t *testing.T) {
 				t.Fatal("unexpected panic", panicked)
 			}
 			stages := trace.Snapshot().Stages
-			wantCommits := int64(0)
-			if success || mode == "commit_ack_loss" {
-				wantCommits = 1
+			// The first attempt of a stale plan is elected group leader but its
+			// revalidation conflicts, so the successful rebuild commits SQL in the
+			// same window without advancing the Gate checkpoint.
+			wantAnchorWrites, wantSQLCommits := int64(0), int64(0)
+			if mode == "success" || mode == "commit_ack_loss" {
+				wantAnchorWrites = 1
 			}
-			if stages["anchor_write"].Calls != wantCommits || stages["sql_commit"].Calls != wantCommits {
+			if success || mode == "commit_ack_loss" {
+				wantSQLCommits = 1
+			}
+			if stages["anchor_write"].Calls != wantAnchorWrites || stages["sql_commit"].Calls != wantSQLCommits {
 				t.Fatal("incorrect final checkpoint count", stages)
 			}
 			after := preparedReadState(t, l, token)
-			if wantCommits == 0 && (!after.highwater.Equal(before.highwater) || !after.activity.Equal(before.activity) || !after.expiry.Equal(before.expiry)) {
+			if wantSQLCommits == 0 && (!after.highwater.Equal(before.highwater) || !after.activity.Equal(before.activity) || !after.expiry.Equal(before.expiry)) {
 				t.Fatal("failed plan renewed the session or checkpoint")
 			}
 			assertPreparedReadAnchorMatches(t, l, after)

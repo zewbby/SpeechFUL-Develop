@@ -294,13 +294,17 @@ func TestCommentPreparedCommitACKLossPostgres(t *testing.T) {
 		t.Fatal("proxy did not drop a real COMMIT CommandComplete")
 	}
 	stages := trace.Snapshot().Stages
-	if stages["comments.prepare_read"].Calls != 1 || stages["comments.anchor_write"].Calls != 1 || stages["comments.sql_commit"].Calls != 1 || stages["comments.redis_publish"].Calls != 0 {
+	// This attempt follows the earlier snapshot read inside the same group
+	// window, so it validates under shared locks and does not advance the Gate
+	// checkpoint; the session renewal is still a durable SQL commit.
+	if stages["comments.prepare_read"].Calls != 1 || stages["comments.anchor_write"].Calls != 0 || stages["comments.sql_commit"].Calls != 1 || stages["comments.redis_publish"].Calls != 0 {
 		t.Fatal("unknown commit did not exercise the native prepared finalization", stages)
 	}
 	after := preparedReadState(t, l, token)
 	// This is an unknown client result, not a rolled-back transaction. The
-	// persisted checkpoint and legitimate session renewal must remain visible.
-	if !after.highwater.After(before.highwater) || !after.activity.Equal(after.highwater) || !after.expiry.After(before.expiry) {
+	// legitimate session renewal must remain visible while the checkpoint stays
+	// with the group leader; the SQL row and anchor must still agree.
+	if !after.highwater.Equal(before.highwater) || !after.activity.After(before.activity) || !after.expiry.After(before.expiry) {
 		t.Fatal("COMMIT was not durably applied before its ACK was lost")
 	}
 	assertPreparedReadAnchorMatches(t, l, after)
@@ -316,5 +320,5 @@ func TestCommentPreparedCommitACKLossPostgres(t *testing.T) {
 	if e != nil || usage.AccountCount != 1 {
 		t.Fatal("unknown commit leaked a new Redis reservation", e, usage)
 	}
-	t.Log("durable SQL checkpoint and session renewal matched the open anchor; body/cursor withheld; only the new Redis reservation was aborted")
+	t.Log("session renewal was durable while the shared read kept the checkpoint with its group leader; body/cursor withheld; only the new Redis reservation was aborted")
 }

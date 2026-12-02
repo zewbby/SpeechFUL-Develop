@@ -182,7 +182,9 @@ func (c *Community) readCommentsWithSnapshots(ctx context.Context, bearer [32]by
 	if c.comments.observeRead != nil {
 		transactionAt = time.Now()
 	}
-	response, err := c.withCommentSession(ctx, bearer, func(tx pgx.Tx, account uuid.UUID, d AuthorizationDecision, _ restriction) (any, error) {
+	// Snapshot issuance and session renewal are the only writes in this
+	// transaction; protected reads validate in the Gate read group.
+	response, err := c.withCommentSessionRead(ctx, bearer, func(tx pgx.Tx, account uuid.UUID, d AuthorizationDecision, _ restriction) (any, error) {
 		defer readtiming.Span(ctx, "business_action")()
 		post := q.ID
 		root := uuid.Nil

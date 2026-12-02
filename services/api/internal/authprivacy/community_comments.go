@@ -159,10 +159,25 @@ func (c *Community) checkCommentKeys(ctx context.Context, tx pgx.Tx) error {
 	return c.checkCommentKeys(ctx, tx)
 }
 func (c *Community) withCommentSession(ctx context.Context, bearer [32]byte, action func(pgx.Tx, uuid.UUID, AuthorizationDecision, restriction) (any, error)) (PostResponse, error) {
+	return c.withCommentSessionMode(ctx, bearer, action, false)
+}
+
+// withCommentSessionRead is the protected-read variant for comment queries.
+// Comment command receipts and publication keep withCommentSession and its
+// exclusive final commit.
+func (c *Community) withCommentSessionRead(ctx context.Context, bearer [32]byte, action func(pgx.Tx, uuid.UUID, AuthorizationDecision, restriction) (any, error)) (PostResponse, error) {
+	return c.withCommentSessionMode(ctx, bearer, action, true)
+}
+
+func (c *Community) withCommentSessionMode(ctx context.Context, bearer [32]byte, action func(pgx.Tx, uuid.UUID, AuthorizationDecision, restriction) (any, error), sharedRead bool) (PostResponse, error) {
 	if !c.CommentsEnabled() {
 		return PostResponse{}, ErrAuthorizationUnavailable
 	}
-	return c.withPostSession(ctx, bearer, func(tx pgx.Tx, a uuid.UUID, d AuthorizationDecision, m restriction) (any, error) {
+	withSession := c.withPostSession
+	if sharedRead {
+		withSession = c.withPostSessionRead
+	}
+	return withSession(ctx, bearer, func(tx pgx.Tx, a uuid.UUID, d AuthorizationDecision, m restriction) (any, error) {
 		if e := c.checkCommentKeys(ctx, tx); e != nil {
 			return nil, e
 		}

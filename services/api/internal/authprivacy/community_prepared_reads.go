@@ -178,7 +178,7 @@ func (c *Community) preparedReadAttempt(ctx context.Context, token [32]byte, sub
 		pending = plan.AfterPrepare(ctx)
 	}
 	finalAt := time.Now()
-	response, e := c.withPostSessionAt(ctx, token, subject.account, subject.decision, &subject.generation,
+	response, e := c.withPostSessionAtPreparedShared(ctx, token, subject.account, subject.decision, &subject.generation, nil,
 		func(tx pgx.Tx, a uuid.UUID, d AuthorizationDecision, m restriction) (any, error) {
 			defer readtiming.Span(ctx, "finalize_read")()
 			if plan != nil && plan.Revalidate != nil {
