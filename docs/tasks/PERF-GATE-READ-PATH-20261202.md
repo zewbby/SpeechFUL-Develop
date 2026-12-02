@@ -8,7 +8,7 @@
 - 授权依据与边界：用户指令「按照这个优化，优化好之后直接再跑一轮测试」；要求报告只输出接口与参数；「我不发布先」。组提交方案经用户确认（引用「先做组提交（方案 1）：不动安全语义，预计能把每请求摊销成本从 8–9ms 降到亚毫秒级，这是当前性价比最高的一步」并批注「就按这个做一下吧」）。范围：本机实现、定向测试、200 VU 本地隔离压测。2026-12-02 用户指令「提pr」授权推送任务分支并在 `SpeechFUL-Develop` 创建 PR；未授权合并、GitHub Release 或部署，未改动线上试用环境；`E:\SpeechFUL-build-v1.3.6` 的 APK 构建改动保持原样。
 - 需求确认：第一轮按用户引用清单执行候选预检与会话写入优化（`65bc490`）。第二轮在用户确认下实现读路径组提交：每个进程每秒选出一个 leader 执行原样 `CommitAuthorized`，其余读请求在 Gate 行与 anchor 共享锁下完成最终校验并提交；不改变冻结、代次、证据、回放语义。无未决产品取舍。
 - 更新日期：2026-12-02
-- 状态：实现 已完成（`e1cd9db`，测试口径修正 `c74d72a`）；验证 PASS（定向测试；全量套件 1 项既有失败已归因、1 项环境配置后 PASS）；压测 PASS（200 VU 相邻 A/B）；PR #54 已创建（分支已推送）；合并 未合并；发布 未发布
+- 状态：实现 已完成（`e1cd9db`；PR CI 修正 `a8f51e5`、`f651432`、`a942565`）；验证 PASS（本地定向；PR CI `a942565` 15/15 success）；压测 PASS（200 VU 相邻 A/B）；PR #54 已创建（分支已推送）；合并 未合并；发布 未发布
 
 ## 目标与范围
 
@@ -65,6 +65,13 @@
 | 二进制部署 | `e1cd9db` | `community.group` sha256 `f25dadd9…ce43`；`verifier.group` sha256 `ef123426…a1b`；对照 `community.ctl`（`65bc490`）sha256 `c8cab861…3556` |
 | 200 VU 压测 | `65bc490` 对照 → `e1cd9db` 组提交；WSL2 Ubuntu 24.04 / PostgreSQL 16.15 / 200 VU；预热 30s + 测量 300s | PASS：156.2 → 506.2 RPS（+224.1%）；读请求 145.4 → 478.6 RPS（+229.1%）；feed P50 889.3 → 6.0ms，P99 1,209.4 → 211.1ms；全部 200/202，0 错误；Gate 两轮均 `OPEN:4`。报告 `REPORT-2026-12-02-GATE-READ-GROUP.md`，证据 `gate-read-group-load-20261202.md` 与原始 JSON/CSV |
 | 网络配额 | 200 VU 轮 | PASS：组提交轮 200=150,001（98.62%）、202=2,098（1.38%），无 4xx/5xx/超时 |
+| PR CI 首轮 | PR #54 head `7b57fcb`；`SpeechFUL-Develop` pull_request workflows | FAIL：`Read critical section final`（frozen comparison `main-r1-new` 报 `cohort_reported_failure` 与 `invalid_transaction_boundary_comments/feed/image`）；组提交跟随者不写锚点，旧断言要求每个读恰好一次检查点。另有 `TestFeedBatchSixListsPostgres`、`TestFeedContinuationPreviewsPostgres`、`TestUnifiedDMBlockPreparedReadCompatibilityPostgres` 受窗口/重建选举影响 |
+| CI 修正：fail closed | `a8f51e5` | 跟随者未知 COMMIT 结果不写检查点、锚点无差异可供 `Abort` 发现，`CommitAuthorizedRead` 显式 `Freeze("UNCERTAIN_SHARED_READ_COMMIT")`；ACK-loss 用例断言 SQL 与 anchor 同时 `FROZEN`、会话续期仍落库、checkpoint 不前进。本地单独复跑 PASS |
+| CI 修正：测试口径 | `f651432` | 受控时钟按 `gate.clock()` 固定 leader/follower 窗口；prepared 重建/冲突重试重新固定 leader；Go 基准改为按只读队列累计锚点（至少一次），比较策略允许读请求 0 锚点但要求队列 `checkpoint_not_observed` 不出现；新增策略边界单测 |
+| CI 修正本地验证 | `f651432`；WSL Ubuntu 24.04 / PostgreSQL 16.15 一次性集群；`POST_MEDIA_PYTHON=/usr/bin/python3 POST_MEDIA_VALIDATOR=/tmp/sf-media-validator.py POST_MEDIA_FIXTURES=/tmp/hnuhole-media-fixtures` | PASS：定向 16 tests，131.337s（comment media races、ACK-loss、feed continuation、batch six lists、prepared post media 6 组、thumbnail、unified DM block 等）；`-race -p 1` 复跑首轮 CI 失败对应 8 组 50.123s PASS；组提交 3 组 `-race` 17.108s PASS；`python tools/read-critical-section/tests/test_run_comparison.py` 17 tests OK（skip 3） |
+| PR CI 第二轮 | PR #54 head `f651432` | FAIL 1/15：`frozen-comparison` 在 `size-50-new` 报 `checkpoint_not_observed`/`cohort_process_failed`/`cohort_reported_failure`；首轮失败的 Gate/Feed/Snapshot/Media 5 个 job 均转 success；`Authorization Gate` 与 `Post search performance` 记录时仍在运行 |
+| CI 修正：短 cohort 检查点 | `a942565` | `size-50` 仅 8 波且 setup 读已占用 1s 窗口，测量段可全部为 follower；Go harness 回退为逐请求边界校验，比较策略改为在新的 main 只读队列整体要求至少一次 durable checkpoint（`require_read_checkpoint`），避免 leader 路径整体失效被 follower 掩盖。本地 `REQ001` size-50 harness（8 samples/1 warmup）PASS failures=0；策略单测 17 OK（skip 3） |
+| PR CI 第三轮 | PR #54 head `a942565` | PASS 15/15。`Read critical section final`（frozen comparison）PASS，`size-50` 修正生效；`Authorization Gate`、`Post search performance` 均 success。中途 `Direct message chat` 的 `flutter-and-android` 两次从 Maven Central 解析 `kotlin-gradle-plugins-bom:2.2.20` 收到 HTTP 429（`reliable-chat-sql` 与全部 Flutter DM 单测通过；同 SHA `Android prerelease` 的 `Independent Android packages and locked dependencies`、`Build and verify actual candidate` 均 success）；第 3 次 `rerun-failed-jobs` 后 success，判定为网络基础设施失败，非代码回归 |
 
 ## 阻碍与下一步
 
@@ -73,3 +80,7 @@
 - 组提交轮 CPU 均值 79.9%、峰值 104%，P99 仍为 200ms 量级；后续瓶颈转向 CPU 与长尾，不是 Gate 持久化。
 - 全量套件已在 `c74d72a` 完成：445 PASS / 2 FAIL / 112 SKIP；唯一代码相关失败为 `65bc490` 既有项，另一项经集群日志设置加固后 PASS。
 - 分支已推送至 `develop` 远端，PR #54 已创建；未合并、未发布。
+- PR CI 首轮失败均归因于组提交测试口径，不是产品回归：跟随者合法地不写检查点；另有一个真实边界——跟随者 COMMIT 结果未知时没有锚点差异可触发 `Abort` 的冻结。后者已在 `a8f51e5` 显式 `Freeze` 修正，前者在 `f651432` 修正断言与基准策略。
+- `f651432` 的 15 个 PR workflows 已完成 14 success，唯一 `frozen-comparison` 失败已由 `a942565` 修正并在下一轮通过。
+- `size-50-new` 的失败进一步确认：短 cohort 可能在 setup 读的 1s 窗口内全部走 follower，逐 cohort 要求锚点不成立。`a942565` 将检查点上移为整轮 main 只读队列口径，并已用本地 harness 复现并验证。
+- `a942565` 复跑确认 `frozen-comparison` 通过；`Direct message chat` 的失败为 Gradle 依赖下载 429，与本次代码无关，同 SHA 第 3 次重跑后全部 15 个 workflows success。未获授权不合并、不发布。
