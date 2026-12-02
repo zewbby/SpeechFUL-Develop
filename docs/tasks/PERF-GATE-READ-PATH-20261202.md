@@ -72,6 +72,7 @@
 | PR CI 第二轮 | PR #54 head `f651432` | FAIL 1/15：`frozen-comparison` 在 `size-50-new` 报 `checkpoint_not_observed`/`cohort_process_failed`/`cohort_reported_failure`；首轮失败的 Gate/Feed/Snapshot/Media 5 个 job 均转 success；`Authorization Gate` 与 `Post search performance` 记录时仍在运行 |
 | CI 修正：短 cohort 检查点 | `a942565` | `size-50` 仅 8 波且 setup 读已占用 1s 窗口，测量段可全部为 follower；Go harness 回退为逐请求边界校验，比较策略改为在新的 main 只读队列整体要求至少一次 durable checkpoint（`require_read_checkpoint`），避免 leader 路径整体失效被 follower 掩盖。本地 `REQ001` size-50 harness（8 samples/1 warmup）PASS failures=0；策略单测 17 OK（skip 3） |
 | PR CI 第三轮 | PR #54 head `a942565` | PASS 15/15。`Read critical section final`（frozen comparison）PASS，`size-50` 修正生效；`Authorization Gate`、`Post search performance` 均 success。中途 `Direct message chat` 的 `flutter-and-android` 两次从 Maven Central 解析 `kotlin-gradle-plugins-bom:2.2.20` 收到 HTTP 429（`reliable-chat-sql` 与全部 Flutter DM 单测通过；同 SHA `Android prerelease` 的 `Independent Android packages and locked dependencies`、`Build and verify actual candidate` 均 success）；第 3 次 `rerun-failed-jobs` 后 success，判定为网络基础设施失败，非代码回归 |
+| 任务记录提交 | `c6a23d6`（仅 docs） | PR CI 15/15 success；产品代码与测试证据仍绑定 `a942565` |
 
 ## 阻碍与下一步
 
