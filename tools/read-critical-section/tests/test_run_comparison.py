@@ -209,14 +209,22 @@ class ComparisonTests(unittest.TestCase):
         report=comparison.evaluate_cohort(changed,spec,0)
         self.assertEqual("FAIL",report["result"])
         self.assertIn("invalid_transaction_boundary_like",report["reasons"])
-        # Election is process-wide: the cohort must still observe one leader.
+        # Election is process-wide and interval-based: a short cohort may see
+        # only followers. The run-wide check uses the long prepared main pairs.
         changed=copy.deepcopy(data)
         for sample in changed["samples"]:
             if sample["kind"] in read_kinds:
                 sample["observation"]["stages"][sample["kind"]+".anchor_write"]["calls"]=0
         report=comparison.evaluate_cohort(changed,spec,0)
-        self.assertEqual("FAIL",report["result"])
-        self.assertIn("checkpoint_not_observed",report["reasons"])
+        self.assertEqual("PASS",report["result"],report["reasons"])
+        self.assertEqual(0,report["readAnchors"])
+        self.assertFalse(comparison.require_read_checkpoint([report]))
+        report["readAnchors"]=1
+        self.assertTrue(comparison.require_read_checkpoint([report]))
+        # The fixed baseline always writes anchors; it cannot mask the new side.
+        old=copy.deepcopy(report)
+        old["spec"]=dict(report["spec"],prepared=False)
+        self.assertFalse(comparison.require_read_checkpoint([old]))
 
     def test_exact_thresholds_and_non_main_reporting(self):
         spec=dict(comparison.profiles()[0],samples=2)

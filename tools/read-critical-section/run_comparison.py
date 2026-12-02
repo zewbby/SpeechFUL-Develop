@@ -346,15 +346,25 @@ def evaluate_cohort(data, spec, returncode, expected_source=None):
             rebuilds += sum(stage.get("calls", 0) for name, stage in stages.items() if name.endswith("prepared_read_rebuild"))
         metrics[kind] = {"elapsed": quantiles(elapsed), "gateHoldPerRequest": quantiles(holds), "readConflicts": conflicts, "readRebuilds": rebuilds,
                          "requestFailures": sum(sample["requestFailed"] for sample in selected)}
-    # Election is process-wide, so the read cohort only has to prove that the
-    # durable checkpoint still advanced at least once; followers are valid.
-    if read_anchors == 0:
-        reasons.append("checkpoint_not_observed")
+    # A protected read either leads its read-commit window and writes the one
+    # durable checkpoint, or follows and validates without one. Whether this
+    # cohort observed a leader is judged run-wide by require_read_checkpoint:
+    # a short scale cohort can sit entirely inside the setup reads' 1s window.
     return {"label": spec["label"], "spec": spec, "result": "FAIL" if reasons else "PASS", "reasons": sorted(set(reasons)),
             "actualConfiguration":public_configuration(data,spec),
             "metrics": metrics, "samples": samples, "warmupFailures": [public_sample(sample) for sample in data.get("warmupFailures", [])],
+            "readAnchors": read_anchors,
             "cohortClock": {key: value for key, value in clock.items() if type(value) is int},
             "sourceCommit": data.get("sourceCommit") if SHA.fullmatch(str(data.get("sourceCommit", ""))) else "unknown"}
+
+
+def require_read_checkpoint(reports):
+    # Each cohort is its own process and leader election is interval-based, so
+    # short scale cohorts may legitimately contain only followers. The long
+    # prepared main cohorts span multiple windows and must prove that the
+    # durable checkpoint still advances under group commit.
+    return any(report.get("readAnchors", 0) > 0 for report in reports
+               if report["spec"]["prepared"] and report["spec"]["category"] == "main")
 
 
 def compare_pair(old, new, enforce):
@@ -559,6 +569,8 @@ def run(args):
                 pairs.append(compare_pair(matched[0], matched[1], matched[0]["spec"]["category"] == "main"))
         if len(reports) == len(profiles()) and all(report["result"]=="PASS" for report in reports):
             summary["result"] = "PASS" if all(pair["result"]=="PASS" for pair in pairs) else "FAIL"
+        if len(reports) == len(profiles()) and not require_read_checkpoint(reports):
+            summary.update(result="FAIL", reason="checkpoint_not_observed")
         summary["performanceResult"] = summary["result"]
         summary["phase"] = "complete" if len(reports)==len(profiles()) else "cohort_failed"
         summary["notRun"] = [spec["label"] for spec in profiles() if spec["label"] not in {report["label"] for report in reports}]
