@@ -15,15 +15,15 @@ import (
 
 // Give overlapping receipt transactions the first turn at the shared Gate.
 // A full transaction's worth of commits can be published immediately.
-// A trickle of completions also releases a hint after half a second.
 const commentPublicationBatchSize = 16
+const commentPublicationCoalesceDelay = 25 * time.Millisecond
 
 type commentPublicationHints struct {
-	wake       chan struct{}
-	mu         sync.Mutex
-	writers    int
-	ready      int
-	firstReady time.Time
+	wake    chan struct{}
+	mu      sync.Mutex
+	writers int
+	ready   int
+	timer   *time.Timer
 }
 
 func (p *commentPublicationHints) beginWrite() {
@@ -38,15 +38,34 @@ func (p *commentPublicationHints) finishWrite(ready bool) {
 	p.writers--
 	if ready {
 		p.ready++
-		if p.firstReady.IsZero() {
-			p.firstReady = time.Now()
-		}
 	}
-	if p.ready > 0 && (p.writers == 0 || p.ready >= commentPublicationBatchSize || time.Since(p.firstReady) >= 500*time.Millisecond) {
-		p.firstReady = time.Time{}
-		p.ready = 0
-		p.signal()
+	if p.ready == 0 {
+		return
 	}
+	if p.writers == 0 || p.ready >= commentPublicationBatchSize {
+		p.releaseLocked()
+	} else if p.timer == nil {
+		// A slow outstanding writer might be the last one. Arm the deadline
+		// on the first commit, independently of subsequent completions.
+		var timer *time.Timer
+		timer = time.AfterFunc(commentPublicationCoalesceDelay, func() {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if p.timer == timer {
+				p.releaseLocked()
+			}
+		})
+		p.timer = timer
+	}
+}
+
+func (p *commentPublicationHints) releaseLocked() {
+	if p.timer != nil {
+		p.timer.Stop()
+		p.timer = nil
+	}
+	p.ready = 0
+	p.signal()
 }
 
 func (p *commentPublicationHints) signal() {

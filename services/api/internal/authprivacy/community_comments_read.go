@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/comments"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/commentsnapshot"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/posts"
 )
 
@@ -126,8 +127,10 @@ func (c *Community) readCommentsLegacy(ctx context.Context, b [32]byte, q Commen
 	return c.withCommentSession(ctx, b, func(tx pgx.Tx, account uuid.UUID, d AuthorizationDecision, _ restriction) (any, error) {
 		postID := q.ID
 		var root any
+		scope := commentsnapshot.Scope{Kind: comments.MainComments, Sort: q.Sort}
 		if q.Replies {
 			root = q.ID
+			scope.Kind, scope.Root = comments.Replies, uuid.MustParse(q.ID)
 			e := tx.QueryRow(ctx, `SELECT t.post_id::text FROM c_comments.tasks t JOIN c_comments.attempts x USING(task_id) JOIN public.community_identities ci ON ci.identity_id=t.identity_id WHERE t.comment_id=$1 AND NOT c_posts.accounts_blocked($2,ci.account_id) AND t.root_comment_id IS NULL AND t.deleted_at IS NULL AND NOT COALESCE((to_jsonb(t)->>'moderation_hidden')::boolean,false) AND NOT EXISTS(SELECT 1 FROM c_comments.tasks root_row WHERE root_row.comment_id=t.root_comment_id AND (root_row.deleted_at IS NOT NULL OR COALESCE((to_jsonb(root_row)->>'moderation_hidden')::boolean,false))) AND x.state='PUBLISHED'`, q.ID, account).Scan(&postID)
 			if errors.Is(e, pgx.ErrNoRows) {
 				return nil, postError("COMMENT_NOT_FOUND", 404)
@@ -166,44 +169,15 @@ func (c *Community) readCommentsLegacy(ctx context.Context, b [32]byte, q Commen
 				return nil, postError("CURSOR_INVALID", 400)
 			}
 		} else {
-			rows, e := tx.Query(ctx, `SELECT t.comment_id::text,x.terminal_at,(SELECT count(*) FROM c_comments.likes l WHERE l.comment_id=t.comment_id) FROM c_comments.tasks t JOIN c_comments.attempts x USING(task_id) JOIN public.community_identities ci ON ci.identity_id=t.identity_id WHERE t.post_id=$1 AND t.root_comment_id IS NOT DISTINCT FROM $2::uuid AND x.state='PUBLISHED' AND NOT c_posts.accounts_blocked($3,ci.account_id) AND t.deleted_at IS NULL AND NOT COALESCE((to_jsonb(t)->>'moderation_hidden')::boolean,false) AND NOT EXISTS(SELECT 1 FROM c_comments.tasks root_row WHERE root_row.comment_id=t.root_comment_id AND (root_row.deleted_at IS NOT NULL OR COALESCE((to_jsonb(root_row)->>'moderation_hidden')::boolean,false))) LIMIT 10001`, postID, root, account)
+			scope.Post = uuid.MustParse(postID)
+			var e error
+			ids, e = c.orderedCommentIDs(ctx, tx, account, scope)
 			if e != nil {
-				return nil, e
-			}
-			order := []comments.OrderItem{}
-			for rows.Next() {
-				var i comments.OrderItem
-				if e = rows.Scan(&i.CommentID, &i.PublishedAt, &i.LikeCount); e != nil {
-					break
+				var limitError *PostError
+				if errors.As(e, &limitError) && limitError.Code == "COMMENT_SNAPSHOT_TOO_LARGE" {
+					return nil, postError("RATE_LIMITED", 429)
 				}
-				order = append(order, i)
-			}
-			if e == nil {
-				e = rows.Err()
-			}
-			rows.Close()
-			if e != nil {
 				return nil, e
-			}
-			if len(order) > 10000 {
-				return nil, postError("RATE_LIMITED", 429)
-			}
-			kind := comments.MainComments
-			if q.Replies {
-				kind = comments.Replies
-			}
-			snapshot, e := comments.NewSortedSnapshot(kind, order, q.Sort)
-			if e != nil {
-				return nil, e
-			}
-			for i := 0; i < snapshot.Len(); i += 50 {
-				page, e := snapshot.Page(i, 50)
-				if e != nil {
-					return nil, e
-				}
-				for _, item := range page.Items {
-					ids = append(ids, uuid.MustParse(item.CommentID))
-				}
 			}
 			if _, e = tx.Exec(ctx, `DELETE FROM c_comments.snapshots WHERE expires_at<=$1`, d.TrustedAt); e != nil {
 				return nil, e

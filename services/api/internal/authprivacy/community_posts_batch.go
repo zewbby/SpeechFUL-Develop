@@ -16,6 +16,16 @@ type publicListRow struct {
 	ordinal int64
 }
 
+// In addition to the edited text and tags used by search, the typed post
+// projection needs the media and moderation columns. Older schemas use
+// readPublicPost, which reads optional fields by name.
+const publicPostProjectionColumnsSQL = `SELECT count(*)=4 AND to_regclass('c_posts.blocked_authors') IS NOT NULL FROM pg_attribute WHERE NOT attisdropped AND (
+ (attrelid='c_posts.posts'::regclass AND (
+   (attname='edited_at' AND atttypid='timestamptz'::regtype)
+   OR (attname='edited_image_ids' AND atttypid='uuid[]'::regtype)
+   OR (attname='moderation_hidden' AND atttypid='bool'::regtype AND attnotnull)))
+ OR (attrelid='c_posts.attempt_contents'::regclass AND attname='image_count' AND atttypid='integer'::regtype))`
+
 // Cursor metadata, filtering and the publication ceiling share one round trip.
 // Continuations do not scan MAX again. Missing channels keep the old error.
 func (c *Community) publicListPosition(ctx context.Context, tx pgx.Tx, account uuid.UUID, q PostQuery, at time.Time) (posts.CursorPosition, []string, error) {
@@ -351,11 +361,16 @@ func (c *Community) listPublicPostsBatchWithProof(ctx context.Context, tx pgx.Tx
 		}
 	}
 	for _, r := range entries {
-		card := postCard(r.post.PublicPost)
-		page.Items = append(page.Items, card)
-		feed.Items = append(feed.Items, r.post)
-		own.Items = append(own.Items, posts.OwnPostCard{Post: card, ServerSortAt: r.post.PublishedAt})
-		author.Items = append(author.Items, r.post)
+		switch q.Kind {
+		case PostFeed:
+			feed.Items = append(feed.Items, r.post)
+		case PostAuthor:
+			author.Items = append(author.Items, r.post)
+		case PostOwnList:
+			own.Items = append(own.Items, posts.OwnPostCard{Post: postCard(r.post.PublicPost), ServerSortAt: r.post.PublishedAt})
+		default:
+			page.Items = append(page.Items, postCard(r.post.PublicPost))
+		}
 		p.LastAt = r.post.PublishedAt
 		p.LastOrdinal = r.ordinal
 	}

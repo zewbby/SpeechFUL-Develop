@@ -191,11 +191,14 @@ func (c *Community) ReadPosts(ctx context.Context, bearer [32]byte, query PostQu
 			}
 			return posts.OwnPostCapabilities{PostID: query.ID, CanDelete: true, CanEdit: false}, nil
 		case PostDetail:
-			r, _, err := readPublicPost(ctx, tx, account, query.ID)
+			rows, err := c.publicListProjection(ctx, tx, account, []string{query.ID}, query, nil)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, postError("POST_NOT_FOUND", 404)
 			}
-			return posts.PublicPostResponse{Post: r}, err
+			if err != nil {
+				return nil, err
+			}
+			return posts.PublicPostResponse{Post: rows[0].post.PublicPost}, nil
 		case PostAuthor:
 			identity, err := readPublicAuthorIdentity(ctx, tx, account, query.ID)
 			if errors.Is(err, pgx.ErrNoRows) {

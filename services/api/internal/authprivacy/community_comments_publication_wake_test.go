@@ -124,12 +124,12 @@ func TestCommentTextPublicationHintsWaitForConcurrentReceipts(t *testing.T) {
 	p.beginWrite()
 	p.beginWrite()
 	p.finishWrite(true)
-	p.firstReady = time.Now().Add(-time.Second)
-	p.finishWrite(true)
-	if len(p.wake) != 1 {
+	select {
+	case <-p.wake:
+	case <-time.After(time.Second):
 		t.Fatal("sustained submissions starved the publisher")
 	}
-	<-p.wake
+	p.finishWrite(false)
 	p.finishWrite(false)
 	if len(p.wake) != 0 {
 		t.Fatal("previously released hint was sent twice")
@@ -172,7 +172,7 @@ func TestCommentTextPublicationRoundPreservesMaintenanceProgress(t *testing.T) {
 		config: DefaultWorkerConfig(), commentTask: task("ready"), commentWake: hints.wake,
 		tasks: []durableTask{task("first"), task("second"), task("comments"), task("last")},
 	}
-	if err := worker.runRound(context.Background(), hints.wake); err != nil {
+	if err := worker.runRound(context.Background(), true); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(order, []string{"first", "ready", "second", "comments", "ready", "last"}) {

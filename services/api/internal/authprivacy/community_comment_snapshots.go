@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
-	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/readtiming"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,6 +12,7 @@ import (
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/comments"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/commentsnapshot"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/posts"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/readtiming"
 )
 
 func commentSnapshotError(err error) error {
@@ -96,7 +96,19 @@ func (c *Community) orderedCommentIDs(ctx context.Context, tx pgx.Tx, viewer uui
 	if scope.Root != uuid.Nil {
 		root = scope.Root
 	}
-	rows, e := tx.Query(ctx, `SELECT t.comment_id::text,x.terminal_at,(SELECT count(*) FROM c_comments.likes l WHERE l.comment_id=t.comment_id) FROM c_comments.tasks t JOIN c_comments.attempts x USING(task_id) JOIN public.community_identities ci ON ci.identity_id=t.identity_id WHERE t.post_id=$1 AND t.root_comment_id IS NOT DISTINCT FROM $2::uuid AND x.state='PUBLISHED' AND NOT c_posts.accounts_blocked($3,ci.account_id) AND t.deleted_at IS NULL AND NOT COALESCE((to_jsonb(t)->>'moderation_hidden')::boolean,false) AND NOT EXISTS(SELECT 1 FROM c_comments.tasks root_row WHERE root_row.comment_id=t.root_comment_id AND (root_row.deleted_at IS NOT NULL OR COALESCE((to_jsonb(root_row)->>'moderation_hidden')::boolean,false))) LIMIT 10001`, scope.Post, root, viewer)
+	// Recent order only needs publication time and ID. Page projection reads
+	// the actual counts and the viewer's likes for the returned comments.
+	likes := `0::bigint`
+	if scope.Sort != comments.Recent {
+		likes = `(SELECT count(*) FROM c_comments.likes l WHERE l.comment_id=t.comment_id)`
+	}
+	rows, e := tx.Query(ctx, `SELECT t.comment_id::text,x.terminal_at,`+likes+`
+ FROM c_comments.tasks t JOIN c_comments.attempts x USING(task_id)
+ JOIN public.community_identities ci ON ci.identity_id=t.identity_id
+ WHERE t.post_id=$1 AND t.root_comment_id IS NOT DISTINCT FROM $2::uuid AND x.state='PUBLISHED'
+ AND NOT c_posts.accounts_blocked($3,ci.account_id) AND t.deleted_at IS NULL AND NOT COALESCE((to_jsonb(t)->>'moderation_hidden')::boolean,false)
+ AND NOT EXISTS(SELECT 1 FROM c_comments.tasks root_row WHERE root_row.comment_id=t.root_comment_id AND (root_row.deleted_at IS NOT NULL OR COALESCE((to_jsonb(root_row)->>'moderation_hidden')::boolean,false)))
+ LIMIT 10001`, scope.Post, root, viewer)
 	if e != nil {
 		return nil, e
 	}

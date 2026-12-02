@@ -56,6 +56,8 @@ type DurableWorker struct {
 	observe     WorkerObserver
 	commentWake <-chan struct{}
 	commentTask durableTask
+	postWake    <-chan struct{}
+	postTask    durableTask
 }
 
 func NewCommunityWorker(c *Community, config WorkerConfig, sign Signer, receive ReceiptReceiver, observe WorkerObserver) (*DurableWorker, error) {
@@ -110,6 +112,10 @@ func NewCommunityWorker(c *Community, config WorkerConfig, sign Signer, receive 
 		tasks = append(tasks, durableTask{"recommendation_cleanup", c.CleanRecommendation})
 	}
 	w := &DurableWorker{config: config, tasks: tasks, observe: observe}
+	if c.PostsEnabled() {
+		w.postWake = c.posts.publicationWake
+		w.postTask = durableTask{"posts", countTask(c.publishReadyPosts)}
+	}
 	if c.CommentsEnabled() {
 		w.commentWake = c.comments.publication.wake
 		w.commentTask = durableTask{"comments", countTask(c.publishReadyComments)}
@@ -133,13 +139,16 @@ func NewVerifierWorker(e *Eligibility, config WorkerConfig, observe WorkerObserv
 	return &DurableWorker{config: config, tasks: tasks, observe: observe}, nil
 }
 
-func (w *DurableWorker) runTask(ctx context.Context, task durableTask) (WorkerObservation, error) {
+func (w *DurableWorker) runTask(ctx context.Context, task durableTask, hinted bool) (WorkerObservation, error) {
 	started := time.Now()
 	taskCtx, cancel := context.WithTimeout(ctx, w.config.TaskTimeout)
 	defer cancel()
 	limit := w.config.BatchSize
 	if task.name == "recommendation_cleanup" {
 		limit = min(limit*2048, 32768)
+	}
+	if hinted && task.name == "posts" {
+		limit = min(limit, postPublicationHintBatchSize)
 	}
 	count, err := task.run(taskCtx, limit)
 	return WorkerObservation{Name: task.name, Processed: count, Duration: time.Since(started), Failed: err != nil, BatchLimit: limit}, err
@@ -148,20 +157,20 @@ func (w *DurableWorker) runTask(ctx context.Context, task durableTask) (WorkerOb
 // RunOnce has no overlapping rounds. Context cancellation stops accepting work
 // and waits for the bounded in-flight tasks, including their durable finalizers.
 func (w *DurableWorker) RunOnce(ctx context.Context) error {
-	return w.runRound(ctx, nil)
+	return w.runRound(ctx, false)
 }
 
-func (w *DurableWorker) runRound(ctx context.Context, wake <-chan struct{}) error {
+func (w *DurableWorker) runRound(ctx context.Context, hints bool) error {
 	if w == nil || w.config.Validate() != nil {
 		return errors.New("invalid durable worker")
 	}
 	jobs := make(chan durableTask)
 	var wg sync.WaitGroup
 	var lock sync.Mutex
-	var commentClass sync.Mutex
+	var postClass, commentClass sync.Mutex
 	var failures []error
-	run := func(task durableTask) {
-		observation, err := w.runTask(ctx, task)
+	run := func(task durableTask, hinted bool) {
+		observation, err := w.runTask(ctx, task, hinted)
 		lock.Lock()
 		defer lock.Unlock()
 		if err != nil {
@@ -171,20 +180,20 @@ func (w *DurableWorker) runRound(ctx context.Context, wake <-chan struct{}) erro
 			w.observe(observation)
 		}
 	}
-	// Give a queued publication one turn between maintenance classes. It uses
-	// the same worker slot; a full batch cannot starve the next regular task.
-	tryPublication := func() {
-		if wake == nil || !commentClass.TryLock() {
+	// Each queued class gets one bounded turn before a maintenance task.
+	// Use the same worker slots and locks as the periodic sweeps.
+	tryPublication := func(class *sync.Mutex, wake <-chan struct{}, task durableTask) {
+		if !hints || wake == nil || ctx.Err() != nil || !class.TryLock() {
 			return
 		}
-		defer commentClass.Unlock()
+		defer class.Unlock()
 		lock.Lock()
 		healthy := len(failures) == 0
 		lock.Unlock()
 		if healthy {
 			select {
 			case <-wake:
-				run(w.commentTask)
+				run(task, true)
 			default:
 			}
 		}
@@ -198,14 +207,20 @@ func (w *DurableWorker) runRound(ctx context.Context, wake <-chan struct{}) erro
 				if ctx.Err() != nil {
 					return
 				}
-				if task.name == "comments" {
+				switch task.name {
+				case "posts":
+					postClass.Lock()
+					run(task, false)
+					postClass.Unlock()
+				case "comments":
 					commentClass.Lock()
-					run(task)
+					run(task, false)
 					commentClass.Unlock()
-				} else {
-					tryPublication()
+				default:
+					tryPublication(&commentClass, w.commentWake, w.commentTask)
+					tryPublication(&postClass, w.postWake, w.postTask)
 					if ctx.Err() == nil {
-						run(task)
+						run(task, false)
 					}
 				}
 			}
@@ -234,50 +249,65 @@ func (w *DurableWorker) Run(ctx context.Context) error {
 		return errors.New("invalid durable worker")
 	}
 	delay := w.config.Interval
-	wake := w.commentWake
+	hints := true
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
-		err := w.runRound(ctx, wake)
+		err := w.runRound(ctx, hints)
 		if ctx.Err() != nil {
 			return nil
 		}
 		if err == nil {
 			delay = w.config.Interval
-			wake = w.commentWake
+			hints = true
 		} else {
 			delay = min(w.config.MaxBackoff, delay*2)
-			wake = nil
+			hints = false
 		}
-		w.waitForNextRound(ctx, delay, err == nil)
+		w.waitForNextRound(ctx, delay, hints)
 	}
 }
 
-// Only the comment class runs on a hint, with the normal batch and timeout.
-// A fixed deadline preserves maintenance progress under continuous sends.
+// Prefer the other class after each batch. The fixed deadline preserves
+// maintenance progress, including expiry checks, under continuous sends.
 func (w *DurableWorker) waitForNextRound(ctx context.Context, delay time.Duration, healthy bool) {
-	var wake <-chan struct{}
+	type publication struct {
+		wake <-chan struct{}
+		task durableTask
+	}
+	first, second := publication{task: w.commentTask}, publication{task: w.postTask}
 	if healthy {
-		wake = w.commentWake
+		first.wake, second.wake = w.commentWake, w.postWake
 	}
 	deadline := time.Now().Add(delay)
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	for ctx.Err() == nil && time.Now().Before(deadline) {
+		// If both are ready, select alone can repeatedly choose the same class.
+		next := &first
 		select {
-		case <-ctx.Done():
-			return
-		case <-timer.C:
-			return
-		case <-wake:
-			observation, err := w.runTask(ctx, w.commentTask)
-			if w.observe != nil {
-				w.observe(observation)
+		case <-first.wake:
+		default:
+			select {
+			case <-ctx.Done():
+				return
+			case <-timer.C:
+				return
+			case <-first.wake:
+			case <-second.wake:
+				next = &second
 			}
-			if err != nil {
-				wake = nil // Retry on the normal polling/backoff schedule.
-			}
+		}
+		observation, err := w.runTask(ctx, next.task, true)
+		if w.observe != nil {
+			w.observe(observation)
+		}
+		if err != nil {
+			next.wake = nil // Only the periodic poll retries this class after failure.
+		}
+		if next == &first {
+			first, second = second, first
 		}
 	}
 }

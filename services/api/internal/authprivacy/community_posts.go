@@ -25,6 +25,7 @@ type PostConfig struct {
 	SearchDocuments                       bool
 }
 type postServices struct {
+	publicationWake            chan struct{}
 	commands                   *posts.CommandCodec
 	cursors                    *posts.CursorCodec
 	commandTag, fingerprintTag [32]byte
@@ -36,6 +37,7 @@ type postServices struct {
 	preparedFeedReads          bool
 	preparedMediaReads         bool
 	batchListReads             bool
+	hasImageCount              bool
 }
 type PostResponse struct {
 	Recommendation        *rw.Capability `json:"-"`
@@ -85,7 +87,7 @@ func (c *Community) WithPosts(ctx context.Context, config PostConfig) (*Communit
 		}
 	}
 	clone := *c
-	clone.posts = &postServices{commands: commands, cursors: cursors,
+	clone.posts = &postServices{commands: commands, cursors: cursors, publicationWake: make(chan struct{}, 1),
 		preparedFeedReads: config.PreparedFeedReads, preparedMediaReads: config.PreparedMediaReads,
 		searchDocuments: config.SearchDocuments}
 	if err = c.pool.QueryRow(ctx, `SELECT to_regclass('c_posts.hidden_posts') IS NOT NULL`).Scan(&clone.posts.hiddenPostsEnabled); err != nil {
@@ -99,10 +101,11 @@ func (c *Community) WithPosts(ctx context.Context, config PostConfig) (*Communit
 	}
 	// Older deployments can lack edit/tag columns. Only parse direct-column
 	// search SQL after checking every required column and type at startup.
-	if err = c.pool.QueryRow(ctx, postSearchColumnsSQL).Scan(&clone.posts.typedSearchEnabled); err != nil {
+	if err = c.pool.QueryRow(ctx, `SELECT (`+postSearchColumnsSQL+`),(`+publicPostProjectionColumnsSQL+`),
+ EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='c_posts.attempt_contents'::regclass AND attname='image_count' AND atttypid='integer'::regtype AND attnotnull AND NOT attisdropped)`).Scan(&clone.posts.typedSearchEnabled, &clone.posts.batchListReads, &clone.posts.hasImageCount); err != nil {
 		return nil, err
 	}
-	clone.posts.batchListReads = clone.posts.typedSearchEnabled && !config.LegacyListReads
+	clone.posts.batchListReads = clone.posts.batchListReads && clone.posts.typedSearchEnabled && !config.LegacyListReads
 	clone.posts.commandTag = postKeyCommitment("HNUHOLE/POST-COMMAND-KEY-COMMITMENT/V1", config.KeyKey)
 	clone.posts.fingerprintTag = postKeyCommitment("HNUHOLE/POST-FINGERPRINT-KEY-COMMITMENT/V1", config.FingerprintKey)
 	if err = clone.checkPostProtocolKeys(ctx, nil); err != nil {
@@ -227,7 +230,7 @@ func (c *Community) withPostSessionAtPrepared(ctx context.Context, token [32]byt
 	a := credentialAccount{account: account}
 	var session credentialSession
 	var mute restriction
-	if account != uuid.Nil && expectedSessionGeneration != nil && c.nativePreparedReads() {
+	if account != uuid.Nil && c.nativePreparedReads() {
 		a, session, mute, err = lockPreparedPostSession(ctx, tx, account, token)
 		if err != nil && !errors.Is(err, ErrSessionInvalid) {
 			return result, ErrAuthorizationUnavailable
@@ -461,7 +464,8 @@ func (c *Community) executePostCommandOnce(ctx context.Context, bearer [32]byte,
 	if err != nil {
 		return PostResponse{}, err
 	}
-	return c.withPostSession(ctx, bearer, func(tx pgx.Tx, account uuid.UUID, final AuthorizationDecision, mute restriction) (any, error) {
+	var freshText bool
+	response, err := c.withPostSession(ctx, bearer, func(tx pgx.Tx, account uuid.UUID, final AuthorizationDecision, mute restriction) (any, error) {
 		key, e := c.posts.commands.KeyDigest(account.String(), command)
 		if e != nil {
 			return nil, e
@@ -631,8 +635,13 @@ func (c *Community) executePostCommandOnce(ctx context.Context, bearer [32]byte,
 		default:
 			return nil, posts.ErrInvalidIntent
 		}
+		freshText = r.State == "ACCEPTED" && len(intent.Images) == 0
 		return r, writePostReceipt(ctx, tx, account, key, fp, r, final.TrustedAt)
 	})
+	if err == nil && freshText {
+		c.signalPostPublication()
+	}
+	return response, err
 }
 func writePostAttempt(ctx context.Context, tx pgx.Tx, task string, version int32, generation int64, intent posts.Intent, digest [32]byte, at time.Time) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO c_posts.publication_attempts(task_id,version,accepted_stop_generation,state,accepted_at,acceptance_ordinal) VALUES($1,$2,$3,'ACCEPTED',$4,nextval('c_posts.acceptance_ordinal_seq'))`, task, version, generation, at); err != nil {

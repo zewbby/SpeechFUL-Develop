@@ -78,12 +78,6 @@ func NewSortedSnapshot(kind OrderKind, items []OrderItem, mode SortMode) (Snapsh
 		// Canonical UUID text ordering matches raw-byte lexicographic ordering.
 		return a.CommentID < b.CommentID
 	}
-	sort.Slice(copyItems, func(i, j int) bool {
-		if copyItems[i].LikeCount != copyItems[j].LikeCount {
-			return copyItems[i].LikeCount > copyItems[j].LikeCount
-		}
-		return chronological(copyItems[i], copyItems[j])
-	})
 	if pinned > len(copyItems) {
 		pinned = len(copyItems)
 	}
@@ -94,10 +88,18 @@ func NewSortedSnapshot(kind OrderKind, items []OrderItem, mode SortMode) (Snapsh
 			}
 			return copyItems[i].CommentID < copyItems[j].CommentID
 		})
-	} else if mode != MostLiked {
-		sort.Slice(copyItems[pinned:], func(i, j int) bool {
-			return chronological(copyItems[pinned+i], copyItems[pinned+j])
+	} else {
+		sort.Slice(copyItems, func(i, j int) bool {
+			if copyItems[i].LikeCount != copyItems[j].LikeCount {
+				return copyItems[i].LikeCount > copyItems[j].LikeCount
+			}
+			return chronological(copyItems[i], copyItems[j])
 		})
+		if mode != MostLiked {
+			sort.Slice(copyItems[pinned:], func(i, j int) bool {
+				return chronological(copyItems[pinned+i], copyItems[pinned+j])
+			})
+		}
 	}
 	return Snapshot{kind: kind, pinned: pinned, items: copyItems}, nil
 }

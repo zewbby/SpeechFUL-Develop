@@ -226,7 +226,12 @@ func (c *Community) UploadPostImage(ctx context.Context, token [32]byte, task, m
 	if e != nil {
 		return time.Time{}, ErrAuthorizationUnavailable
 	}
-	defer c.gate.Abort(ctx, tx)
+	finished := false
+	defer func() {
+		if !finished {
+			_ = c.gate.Abort(ctx, tx)
+		}
+	}()
 	var state string
 	if e = tx.QueryRow(ctx, `SELECT state FROM c_auth.accounts WHERE account_id=$1 FOR UPDATE`, account).Scan(&state); e != nil {
 		return time.Time{}, ErrAuthorizationUnavailable
@@ -240,6 +245,7 @@ func (c *Community) UploadPostImage(ctx context.Context, token [32]byte, task, m
 		return time.Time{}, e
 	}
 	var at time.Time
+	var stored bool
 	_, e = c.gate.CommitAuthorized(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {
 		if err := requireSharedPolicyFence(ctx, tx); err != nil {
 			return err
@@ -265,12 +271,20 @@ func (c *Community) UploadPostImage(ctx context.Context, token [32]byte, task, m
 		if uploaded {
 			return nil
 		} // lost PUT response: same bytes are idempotent
-		_, e := tx.Exec(ctx, `UPDATE c_posts.images SET payload=$4,display_width=$5,display_height=$6,frames=$7,verified_at=$8,cycle_duration_ms=$9,max_frame_duration_ms=$10 WHERE task_id=$1 AND version=$2 AND media_id=$3 AND payload IS NULL`, task, version, media, data, metadata.DisplayWidth, metadata.DisplayHeight, metadata.Frames, at, metadata.CycleDurationMS, metadata.MaxFrameDurationMS)
+		tag, e := tx.Exec(ctx, `UPDATE c_posts.images SET payload=$4,display_width=$5,display_height=$6,frames=$7,verified_at=$8,cycle_duration_ms=$9,max_frame_duration_ms=$10 WHERE task_id=$1 AND version=$2 AND media_id=$3 AND payload IS NULL`, task, version, media, data, metadata.DisplayWidth, metadata.DisplayHeight, metadata.Frames, at, metadata.CycleDurationMS, metadata.MaxFrameDurationMS)
+		stored = e == nil && tag.RowsAffected() == 1
 		return e
 	})
 	if errors.Is(e, errPostProtocolIntegrity) {
 		_ = c.gate.Abort(ctx, tx)
+		finished = true
 		e = c.freezePostProtocol(ctx)
+	}
+	if e == nil {
+		finished = true
+		if stored {
+			c.signalPostPublication()
+		}
 	}
 	return at, e
 }
@@ -328,11 +342,7 @@ func (c *Community) ReadPostImages(ctx context.Context, bearer [32]byte, post, c
 
 // Worker checks the entire immutable set again under its final authorization,
 // including SQL byte length/hash. No partial post becomes public.
-func (c *Community) postImagesReady(ctx context.Context, tx pgx.Tx, task uuid.UUID, version int32, at time.Time) (bool, error) {
-	var count int
-	if e := tx.QueryRow(ctx, `SELECT COALESCE((to_jsonb(x)->>'image_count')::int,0) FROM c_posts.attempt_contents x WHERE task_id=$1 AND version=$2`, task, version).Scan(&count); e != nil {
-		return false, e
-	}
+func (c *Community) postImagesReady(ctx context.Context, tx pgx.Tx, task uuid.UUID, version int32, count int, at time.Time) (bool, error) {
 	if count == 0 {
 		return true, nil
 	}

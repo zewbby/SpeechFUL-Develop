@@ -28,6 +28,7 @@ type Community struct {
 	pool              *pgxpool.Pool
 	verifier          *protocol.Verifier
 	gate              AuthorizationGate
+	candidateReads    *postCandidateReads
 	signingEpoch      uint32
 	requestKey        [32]byte
 	receiptSigner     Signer
@@ -46,7 +47,18 @@ func NewCommunity(pool *pgxpool.Pool, verifier *protocol.Verifier, signingEpoch 
 	if pool == nil || verifier == nil || requestKey == ([32]byte{}) || gate == nil {
 		return nil, errors.New("invalid community configuration")
 	}
-	return &Community{pool: pool, verifier: verifier, gate: gate, signingEpoch: signingEpoch, requestKey: requestKey}, nil
+	c := &Community{pool: pool, verifier: verifier, gate: gate, signingEpoch: signingEpoch, requestKey: requestKey}
+	if native, ok := gate.(*PostgresAuthorizationGate); ok {
+		if native == nil {
+			return nil, errors.New("missing community authorization gate")
+		}
+		// Only the process-wide file provider is known to be independent of
+		// caller context. Other providers keep their own per-request checks.
+		if provider, ok := native.evidence.(*FileAuthorizationEvidenceProvider); native.schema == "c_auth" && ok && provider != nil {
+			c.candidateReads = &postCandidateReads{gate: native, pool: pool, provider: provider}
+		}
+	}
+	return c, nil
 }
 
 // NewCommunityWithReceiptSigner additionally enables post-commit receipt work

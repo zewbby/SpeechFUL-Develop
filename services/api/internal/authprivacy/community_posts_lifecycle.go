@@ -116,19 +116,59 @@ func (c *Community) ApplyAccountMute(ctx context.Context, account uuid.UUID, exp
 
 // 候选扫描不先锁attempt。账号锁之后才处理本账号资源，避免与取消线程反转锁序。
 func (c *Community) PublishAcceptedPosts(ctx context.Context, limit int) (int64, error) {
+	return c.driveAcceptedPosts(ctx, limit, false)
+}
+
+func (c *Community) signalPostPublication() {
+	select {
+	case c.posts.publicationWake <- struct{}{}:
+	default:
+	}
+}
+
+// Each post takes a separate final Gate transaction. Give other classes a
+// turn after at most four, even when many acceptance signals coalesced.
+const postPublicationHintBatchSize = 4
+
+func (c *Community) publishReadyPosts(ctx context.Context, limit int) (int64, error) {
+	return c.driveAcceptedPosts(ctx, limit, true)
+}
+
+func (c *Community) postAttemptImageCountSQL() string {
+	if c.posts.hasImageCount {
+		return "x.image_count"
+	}
+	// An older instance can also outlive an online image schema upgrade.
+	return "COALESCE((to_jsonb(x)->>'image_count')::int,0)"
+}
+
+func (c *Community) driveAcceptedPosts(ctx context.Context, limit int, readyOnly bool) (int64, error) {
 	if !c.PostsEnabled() {
 		return 0, nil
 	}
 	if limit < 1 || limit > 100 {
 		return 0, ErrIntentInvalid
 	}
-	query := `SELECT t.task_id,t.owner_account_id FROM c_posts.publication_tasks t JOIN c_posts.publication_attempts a ON a.task_id=t.task_id AND a.version=t.latest_attempt_version WHERE a.state='ACCEPTED' ORDER BY a.accepted_at,t.task_id LIMIT $1`
+	query := `SELECT t.task_id,t.owner_account_id FROM c_posts.publication_tasks t JOIN c_posts.publication_attempts a ON a.task_id=t.task_id AND a.version=t.latest_attempt_version WHERE a.state='ACCEPTED'`
+	order := ` ORDER BY `
 	if c.PostImagesEnabled() {
-		// An incomplete old upload must not block unrelated ready/text posts.
-		// This is only a scheduling hint, never the final publication check.
-		query = `SELECT t.task_id,t.owner_account_id FROM c_posts.publication_tasks t JOIN c_posts.publication_attempts a ON a.task_id=t.task_id AND a.version=t.latest_attempt_version WHERE a.state='ACCEPTED' ORDER BY (NOT EXISTS(SELECT 1 FROM c_posts.images m WHERE m.task_id=t.task_id AND m.version=a.version AND m.payload IS NULL)) DESC,a.accepted_at,t.task_id LIMIT $1`
+		const ready = `NOT EXISTS(SELECT 1 FROM c_posts.images m WHERE m.task_id=t.task_id AND m.version=a.version AND (m.payload IS NULL OR m.verified_at IS NULL OR m.erased_at IS NOT NULL))`
+		if readyOnly {
+			query += ` AND ` + ready
+		} else {
+			// Wall time only orders the sweep. The final Gate clock decides expiry.
+			order += `(` + ready + ` OR a.accepted_at <= statement_timestamp()-interval '24 hours') DESC,`
+		}
+	} else if readyOnly || c.posts.hasImageCount {
+		// A text-only worker may share a DB with an image-enabled instance.
+		textOnly := `EXISTS(SELECT 1 FROM c_posts.attempt_contents x WHERE x.task_id=t.task_id AND x.version=a.version AND ` + c.postAttemptImageCountSQL() + `=0)`
+		if readyOnly {
+			query += ` AND ` + textOnly
+		} else {
+			order += `(` + textOnly + `) DESC,`
+		}
 	}
-	rows, err := c.pool.Query(ctx, query, limit)
+	rows, err := c.pool.Query(ctx, query+order+`a.accepted_at,t.task_id LIMIT $1`, limit)
 	if err != nil {
 		return 0, ErrAuthorizationUnavailable
 	}
@@ -149,36 +189,44 @@ func (c *Community) PublishAcceptedPosts(ctx context.Context, limit int) (int64,
 		return 0, ErrAuthorizationUnavailable
 	}
 	var processed int64
+	progress := false
 	for _, item := range candidates {
-		if err = c.publishPostCandidate(ctx, item.account, item.task); err != nil {
+		terminal, err := c.publishPostCandidate(ctx, item.account, item.task)
+		if err != nil {
 			return processed, err
 		}
 		processed++
+		progress = progress || terminal
+	}
+	if readyOnly && len(candidates) == limit && progress {
+		c.signalPostPublication()
 	}
 	return processed, nil
 }
-func (c *Community) publishPostCandidate(ctx context.Context, account, task uuid.UUID) error {
-	decision, err := c.gate.Snapshot(ctx)
+func (c *Community) publishPostCandidate(ctx context.Context, account, task uuid.UUID) (bool, error) {
+	decision, err := c.postCandidateDecision(ctx, c.pool)
 	if err != nil {
-		return err
+		return false, err
 	}
 	tx, err := begin(ctx, c.pool)
 	if err != nil {
-		return ErrAuthorizationUnavailable
+		return false, ErrAuthorizationUnavailable
 	}
-	defer c.gate.Abort(ctx, tx)
+	finished := false
+	defer func() {
+		if !finished {
+			_ = c.gate.Abort(ctx, tx)
+		}
+	}()
 	var accountState string
 	if err = tx.QueryRow(ctx, `SELECT state FROM c_auth.accounts WHERE account_id=$1 FOR UPDATE`, account).Scan(&accountState); err != nil {
-		return ErrAuthorizationUnavailable
+		return false, ErrAuthorizationUnavailable
 	}
-	ban, err := lockRestriction(ctx, tx, account)
-	if err != nil {
-		return ErrAuthorizationUnavailable
+	var ban, mute restriction
+	if err = tx.QueryRow(ctx, `SELECT ban_state,ban_ends_at,mute_state,mute_ends_at FROM c_auth.account_restrictions WHERE account_id=$1 FOR UPDATE`, account).Scan(&ban.state, &ban.ends, &mute.state, &mute.ends); err != nil {
+		return false, ErrAuthorizationUnavailable
 	}
-	var mute restriction
-	if err = tx.QueryRow(ctx, `SELECT mute_state,mute_ends_at FROM c_auth.account_restrictions WHERE account_id=$1`, account).Scan(&mute.state, &mute.ends); err != nil {
-		return ErrAuthorizationUnavailable
-	}
+	var terminal bool
 	_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {
 		if e := c.checkPostProtocolKeys(ctx, tx); e != nil {
 			return e
@@ -191,10 +239,11 @@ func (c *Community) publishPostCandidate(ctx context.Context, account, task uuid
 		var version int32
 		var deleted *time.Time
 		var contentAvailable bool
-		e := tx.QueryRow(ctx, `SELECT a.state,t.post_id,t.identity_id,t.latest_attempt_version,i.deleted_at,p.visibility,(x.erased_at IS NULL)
+		var imageCount int
+		e := tx.QueryRow(ctx, `SELECT a.state,t.post_id,t.identity_id,t.latest_attempt_version,i.deleted_at,p.visibility,(x.erased_at IS NULL),`+c.postAttemptImageCountSQL()+`
  FROM c_posts.publication_tasks t JOIN c_posts.publication_attempts a ON a.task_id=t.task_id AND a.version=t.latest_attempt_version
  JOIN public.community_identities i ON i.identity_id=t.identity_id JOIN c_posts.posts p ON p.post_id=t.post_id
- JOIN c_posts.attempt_contents x ON x.task_id=a.task_id AND x.version=a.version WHERE t.task_id=$1 AND t.owner_account_id=$2`, task, account).Scan(&state, &post, &identity, &version, &deleted, &postVisibility, &contentAvailable)
+ JOIN c_posts.attempt_contents x ON x.task_id=a.task_id AND x.version=a.version WHERE t.task_id=$1 AND t.owner_account_id=$2`, task, account).Scan(&state, &post, &identity, &version, &deleted, &postVisibility, &contentAvailable, &imageCount)
 		if errors.Is(e, pgx.ErrNoRows) {
 			return nil
 		}
@@ -202,6 +251,7 @@ func (c *Community) publishPostCandidate(ctx context.Context, account, task uuid
 			return e
 		}
 		if state != "ACCEPTED" {
+			terminal = true
 			return nil
 		}
 		if accountState != "ACTIVE" || bannedAt(ban, final.TrustedAt) || mutedAt(mute, final.TrustedAt) || deleted != nil || !contentAvailable || postVisibility != "INTERNAL" {
@@ -212,34 +262,35 @@ func (c *Community) publishPostCandidate(ctx context.Context, account, task uuid
 			if accountState != "ACTIVE" || bannedAt(ban, final.TrustedAt) || mutedAt(mute, final.TrustedAt) {
 				code = "PUBLISHING_STOPPED"
 			}
+			terminal = true
 			_, e = tx.Exec(ctx, `UPDATE c_posts.publication_attempts SET state='FAILED',terminal_at=$3,failure_code=$4 WHERE task_id=$1 AND version=$2`, task, version, final.TrustedAt, code)
 			return e
 		}
-		ready, e := c.postImagesReady(ctx, tx, task, version, final.TrustedAt)
+		ready, e := c.postImagesReady(ctx, tx, task, version, imageCount, final.TrustedAt)
 		if e != nil {
 			return e
 		}
 		if !ready {
 			return nil
 		}
+		terminal = true
 		var ordinal int64
 		if e = tx.QueryRow(ctx, `SELECT nextval('c_posts.publication_ordinal_seq')`).Scan(&ordinal); e != nil {
 			return e
 		}
-		if _, e = tx.Exec(ctx, `UPDATE c_posts.publication_attempts SET state='PUBLISHED',terminal_at=$3 WHERE task_id=$1 AND version=$2`, task, version, final.TrustedAt); e != nil {
-			return e
-		}
-		if _, e = tx.Exec(ctx, `UPDATE c_posts.posts SET visibility='PUBLISHED',published_attempt_version=$2,published_at=$3,publication_ordinal=$4 WHERE post_id=$1 AND visibility='INTERNAL'`, post, version, final.TrustedAt, ordinal); e != nil {
-			return e
-		}
-		_, e = tx.Exec(ctx, `UPDATE c_posts.account_publication_control SET last_public_identity_id=$2,last_public_at=$3,last_public_ordinal=$4 WHERE account_id=$1`, account, identity, final.TrustedAt, ordinal)
-		return e
+		writes := &pgx.Batch{}
+		writes.Queue(`UPDATE c_posts.publication_attempts SET state='PUBLISHED',terminal_at=$3 WHERE task_id=$1 AND version=$2`, task, version, final.TrustedAt)
+		writes.Queue(`UPDATE c_posts.posts SET visibility='PUBLISHED',published_attempt_version=$2,published_at=$3,publication_ordinal=$4 WHERE post_id=$1 AND visibility='INTERNAL'`, post, version, final.TrustedAt, ordinal)
+		writes.Queue(`UPDATE c_posts.account_publication_control SET last_public_identity_id=$2,last_public_at=$3,last_public_ordinal=$4 WHERE account_id=$1`, account, identity, final.TrustedAt, ordinal)
+		return tx.SendBatch(ctx, writes).Close()
 	})
 	if errors.Is(err, errPostProtocolIntegrity) {
 		_ = c.gate.Abort(ctx, tx)
-		return c.freezePostProtocol(ctx)
+		finished = true
+		return false, c.freezePostProtocol(ctx)
 	}
-	return err
+	finished = err == nil
+	return terminal && finished, err
 }
 
 func (c *Community) CleanupPostPayloads(ctx context.Context, limit int) (int64, error) {

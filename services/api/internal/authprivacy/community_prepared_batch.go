@@ -11,7 +11,7 @@ import (
 )
 
 // Batch preserves three distinct statements and their server execution order.
-// Only already-bound native prepared reads use it. Every command is a SELECT
+// The native path has already resolved the caller account. Every command is a SELECT
 // for that same caller, in the existing explicit final transaction, before
 // the Gate lock. No dependent authorization decision is pipelined or cached.
 func lockPreparedPostSession(ctx context.Context, tx pgx.Tx, account uuid.UUID, token [32]byte) (a credentialAccount, session credentialSession, mute restriction, err error) {
