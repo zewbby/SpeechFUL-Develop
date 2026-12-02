@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // WorkerConfig gives each durable work class a batch and deadline. Concurrency
@@ -54,6 +56,7 @@ type DurableWorker struct {
 	config      WorkerConfig
 	tasks       []durableTask
 	observe     WorkerObserver
+	pool        *pgxpool.Pool
 	commentWake <-chan struct{}
 	commentTask durableTask
 	postWake    <-chan struct{}
@@ -111,7 +114,7 @@ func NewCommunityWorker(c *Community, config WorkerConfig, sign Signer, receive 
 	if c.recommendation != nil && c.recommendation.installed {
 		tasks = append(tasks, durableTask{"recommendation_cleanup", c.CleanRecommendation})
 	}
-	w := &DurableWorker{config: config, tasks: tasks, observe: observe}
+	w := &DurableWorker{config: config, tasks: tasks, observe: observe, pool: c.pool}
 	if c.PostsEnabled() {
 		w.postWake = c.posts.publicationWake
 		w.postTask = durableTask{"posts", countTask(c.publishReadyPosts)}
@@ -160,6 +163,16 @@ func (w *DurableWorker) RunOnce(ctx context.Context) error {
 	return w.runRound(ctx, false)
 }
 
+// Hints are optional. Leave accepted work to the regular sweeps when an
+// extra publication pass would already have to queue for a DB connection.
+func (w *DurableWorker) canRunPublicationHint() bool {
+	if w.pool == nil {
+		return true
+	}
+	stat := w.pool.Stat()
+	return stat.IdleConns() > 0 || stat.TotalConns() < stat.MaxConns()
+}
+
 func (w *DurableWorker) runRound(ctx context.Context, hints bool) error {
 	if w == nil || w.config.Validate() != nil {
 		return errors.New("invalid durable worker")
@@ -193,7 +206,9 @@ func (w *DurableWorker) runRound(ctx context.Context, hints bool) error {
 		if healthy {
 			select {
 			case <-wake:
-				run(task, true)
+				if w.canRunPublicationHint() {
+					run(task, true)
+				}
 			default:
 			}
 		}
@@ -298,6 +313,11 @@ func (w *DurableWorker) waitForNextRound(ctx context.Context, delay time.Duratio
 			case <-second.wake:
 				next = &second
 			}
+		}
+		if !w.canRunPublicationHint() {
+			// Sleep until the scheduled sweep even if new hints keep arriving.
+			first.wake, second.wake = nil, nil
+			continue
 		}
 		observation, err := w.runTask(ctx, next.task, true)
 		if w.observe != nil {
