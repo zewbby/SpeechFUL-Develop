@@ -147,6 +147,26 @@ func (s *FileAuthorizationAnchorStore) withLocked(fn func(*authorizationAnchor, 
 	return fn(&a, exists)
 }
 
+// withReadLocked takes a shared cross-process lock for a non-mutating check.
+// Callers lock the database gate row FOR SHARE first, preserving the same
+// row -> anchor order as writers. Shared holders never write the anchor.
+func (s *FileAuthorizationAnchorStore) withReadLocked(fn func(*authorizationAnchor, bool) error) error {
+	lockFile, err := os.OpenFile(s.Path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	defer lockFile.Close()
+	if err = syscall.Flock(int(lockFile.Fd()), syscall.LOCK_SH); err != nil {
+		return err
+	}
+	defer syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN)
+	a, exists, err := s.readLocked()
+	if err != nil {
+		return err
+	}
+	return fn(&a, exists)
+}
+
 func (s *FileAuthorizationAnchorStore) readLocked() (authorizationAnchor, bool, error) {
 	raw, err := readAuthorizationCheckpointSlots(s.Path, s.public, s.signatures)
 	if errors.Is(err, os.ErrNotExist) {

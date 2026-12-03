@@ -40,6 +40,7 @@ func TestFeedPreparedTimelinePostgres(t *testing.T) {
 	i := identityChange(t, l.c, owner.SessionToken, "CREATE", uuid.Nil, "时间线作者").IdentityID
 	old := preparedFeedPublish(t, l, owner.SessionToken, i, "first")
 	latest := preparedFeedPublish(t, l, owner.SessionToken, i, "latest")
+	forceLabReadGroupLeader(l)
 	ctx, trace := readtiming.Start(context.Background())
 	r, e := l.c.ReadPosts(ctx, reader.SessionToken, PostQuery{Kind: PostFeed, Limit: 1})
 	if e != nil {

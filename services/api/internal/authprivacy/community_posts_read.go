@@ -138,7 +138,13 @@ func (c *Community) ReadPosts(ctx context.Context, bearer [32]byte, query PostQu
 		return response, err
 	}
 	var capability *rw.Capability
-	response, err := c.withPostSession(ctx, bearer, func(tx pgx.Tx, account uuid.UUID, final AuthorizationDecision, mute restriction) (any, error) {
+	// Read-only queries join the Gate read group; record/view and task
+	// materialization keep the exclusive final commit.
+	withSession := c.withPostSession
+	if postReadOnlyKind(query.Kind) {
+		withSession = c.withPostSessionRead
+	}
+	response, err := withSession(ctx, bearer, func(tx pgx.Tx, account uuid.UUID, final AuthorizationDecision, mute restriction) (any, error) {
 		if query.IdentityID != "" {
 			var owned bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.community_identities WHERE identity_id=$1 AND account_id=$2 AND deleted_at IS NULL)`, query.IdentityID, account).Scan(&owned); err != nil {
@@ -224,6 +230,19 @@ func (c *Community) ReadPosts(ctx context.Context, bearer [32]byte, query PostQu
 		capFeedPreviewExpiry(&response)
 	}
 	return response, err
+}
+
+// postReadOnlyKind reports queries whose final transaction never records a
+// view, materializes task rows or writes business state beyond session renewal.
+// They may validate in the shared Gate read group.
+func postReadOnlyKind(kind PostReadKind) bool {
+	switch kind {
+	case PostComposerContext, PostChannelFeed, PostFeed, PostFeedPreferences,
+		PostDetail, PostAuthor, PostOwnList, PostLikedList, PostFavoriteList,
+		PostCapabilities:
+		return true
+	}
+	return false
 }
 
 func readPostComposerContext(ctx context.Context, tx pgx.Tx, account uuid.UUID) (posts.ComposerContext, error) {

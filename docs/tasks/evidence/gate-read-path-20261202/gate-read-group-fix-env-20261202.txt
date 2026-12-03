@@ -1,0 +1,17 @@
+=== RUN   TestFeedBatchNineImagesAndEditedOrderPostgres
+    community_feed_batch_test.go:25: image validator unavailable
+--- FAIL: TestFeedBatchNineImagesAndEditedOrderPostgres (2.57s)
+=== RUN   TestFeedContinuationPreviewsPostgres
+    community_feed_continuation_test.go:13: image validator unavailable
+--- FAIL: TestFeedContinuationPreviewsPostgres (2.63s)
+=== RUN   TestSharedRateNewSameKeyConcurrentUsesOneQuotaWithRuntimeRole
+--- PASS: TestSharedRateNewSameKeyConcurrentUsesOneQuotaWithRuntimeRole (3.88s)
+=== RUN   TestSharedRateVerifierFallbackKeepsOriginalSQLBudgetAndDirtyAtomicity
+    community_rate_admission_test.go:574: ERROR: role "hnuhole_v_recovery" does not exist (SQLSTATE 42704)
+--- FAIL: TestSharedRateVerifierFallbackKeepsOriginalSQLBudgetAndDirtyAtomicity (2.75s)
+=== RUN   TestUnifiedDMBlockPreparedReadCompatibilityPostgres
+    community_unified_block_prepared_compat_test.go:18: image validator unavailable
+--- FAIL: TestUnifiedDMBlockPreparedReadCompatibilityPostgres (2.62s)
+FAIL
+FAIL	github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy	14.609s
+FAIL

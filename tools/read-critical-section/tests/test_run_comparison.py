@@ -187,6 +187,45 @@ class ComparisonTests(unittest.TestCase):
                 stages["prepare_read"]=stages.pop(sample["kind"]+".prepare_read")
         self.assertEqual("PASS",comparison.evaluate_cohort(data,spec,0)["result"])
 
+    def test_read_group_followers_and_leader_keep_the_checkpoint_boundary(self):
+        spec=dict(comparison.profiles()[1],samples=2);data=good_data(spec)
+        read_kinds=("comments","feed","image")
+        # One elected leader is enough for the read cohort; every other read
+        # validates as a follower and commits without a checkpoint.
+        for sample in data["samples"]:
+            if sample["kind"] in read_kinds:
+                sample["observation"]["stages"][sample["kind"]+".anchor_write"]["calls"]=1 if sample["kind"]=="feed" and sample["index"]==0 else 0
+        report=comparison.evaluate_cohort(data,spec,0)
+        self.assertEqual("PASS",report["result"],report["reasons"])
+        # One read may lead its window, but never publish two checkpoints.
+        changed=copy.deepcopy(data)
+        next(sample for sample in changed["samples"] if sample["kind"]=="feed" and sample["index"]==1)["observation"]["stages"]["feed.anchor_write"]["calls"]=2
+        report=comparison.evaluate_cohort(changed,spec,0)
+        self.assertEqual("FAIL",report["result"])
+        self.assertIn("invalid_transaction_boundary_feed",report["reasons"])
+        # The write path keeps its exclusive, exactly-one checkpoint.
+        changed=copy.deepcopy(data)
+        next(sample for sample in changed["samples"] if sample["kind"]=="like")["observation"]["stages"]["like.anchor_write"]["calls"]=0
+        report=comparison.evaluate_cohort(changed,spec,0)
+        self.assertEqual("FAIL",report["result"])
+        self.assertIn("invalid_transaction_boundary_like",report["reasons"])
+        # Election is process-wide and interval-based: a short cohort may see
+        # only followers. The run-wide check uses the long prepared main pairs.
+        changed=copy.deepcopy(data)
+        for sample in changed["samples"]:
+            if sample["kind"] in read_kinds:
+                sample["observation"]["stages"][sample["kind"]+".anchor_write"]["calls"]=0
+        report=comparison.evaluate_cohort(changed,spec,0)
+        self.assertEqual("PASS",report["result"],report["reasons"])
+        self.assertEqual(0,report["readAnchors"])
+        self.assertFalse(comparison.require_read_checkpoint([report]))
+        report["readAnchors"]=1
+        self.assertTrue(comparison.require_read_checkpoint([report]))
+        # The fixed baseline always writes anchors; it cannot mask the new side.
+        old=copy.deepcopy(report)
+        old["spec"]=dict(report["spec"],prepared=False)
+        self.assertFalse(comparison.require_read_checkpoint([old]))
+
     def test_exact_thresholds_and_non_main_reporting(self):
         spec=dict(comparison.profiles()[0],samples=2)
         old=comparison.evaluate_cohort(good_data(spec),spec,0)

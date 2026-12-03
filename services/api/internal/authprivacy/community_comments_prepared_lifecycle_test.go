@@ -282,6 +282,9 @@ func TestCommentPreparedCommitACKLossPostgres(t *testing.T) {
 		t.Fatal("unknown-commit test accidentally selected custom-Gate fallback")
 	}
 	newNonce := postTestKey(t)
+	// Keep this attempt a group follower regardless of scheduling between the
+	// earlier snapshot read and here.
+	holdLabReadGroupWindow(l)
 	ctx, trace := readtiming.Start(context.Background())
 	proxy.armed.Store(true)
 	r, e := l.c.ReadComments(ctx, reader.SessionToken, CommentQuery{ID: post, Limit: 1, SnapshotRequest: newNonce})
@@ -294,16 +297,32 @@ func TestCommentPreparedCommitACKLossPostgres(t *testing.T) {
 		t.Fatal("proxy did not drop a real COMMIT CommandComplete")
 	}
 	stages := trace.Snapshot().Stages
-	if stages["comments.prepare_read"].Calls != 1 || stages["comments.anchor_write"].Calls != 1 || stages["comments.sql_commit"].Calls != 1 || stages["comments.redis_publish"].Calls != 0 {
+	// This attempt follows the earlier snapshot read inside the same group
+	// window, so it validates under shared locks and does not advance the Gate
+	// checkpoint; the session renewal is still a durable SQL commit.
+	if stages["comments.prepare_read"].Calls != 1 || stages["comments.anchor_write"].Calls != 0 || stages["comments.sql_commit"].Calls != 1 || stages["comments.redis_publish"].Calls != 0 {
 		t.Fatal("unknown commit did not exercise the native prepared finalization", stages)
 	}
 	after := preparedReadState(t, l, token)
 	// This is an unknown client result, not a rolled-back transaction. The
-	// persisted checkpoint and legitimate session renewal must remain visible.
-	if !after.highwater.After(before.highwater) || !after.activity.Equal(after.highwater) || !after.expiry.After(before.expiry) {
-		t.Fatal("COMMIT was not durably applied before its ACK was lost")
+	// legitimate session renewal must remain visible, but the follower wrote no
+	// checkpoint, so an ambiguous outcome has no anchor divergence to detect.
+	// It must fail closed by freezing both authority sources.
+	var freezeReason string
+	if e := l.cp.QueryRow(context.Background(), `SELECT freeze_reason FROM c_auth.authorization_gate WHERE singleton_id=1`).Scan(&freezeReason); e != nil || freezeReason != "UNCERTAIN_SHARED_READ_COMMIT" {
+		t.Fatal("unknown follower COMMIT did not record the fail-closed reason", e, freezeReason)
 	}
-	assertPreparedReadAnchorMatches(t, l, after)
+	if after.gate != "FROZEN" || !after.highwater.Equal(before.highwater) || !after.activity.After(before.activity) || !after.expiry.After(before.expiry) {
+		t.Fatal("unknown follower COMMIT was not durably renewed and frozen", after)
+	}
+	if e := l.gate.anchor.withLocked(func(a *authorizationAnchor, exists bool) error {
+		if !exists || !a.Frozen || a.Generation != uint64(after.generation) || a.Version != uint64(after.version) || !a.Highwater.Equal(after.highwater) {
+			t.Fatal("independent anchor did not record the fail-closed freeze")
+		}
+		return nil
+	}); e != nil {
+		t.Fatal(e)
+	}
 	scope := preparedLifecycleScope(l, reader.AccountID, post, cfg)
 	if _, found := preparedLifecycleLookup(t, l, store, scope, newNonce, after.highwater); found {
 		t.Fatal("unconfirmed request published a new Redis nonce")
@@ -316,5 +335,5 @@ func TestCommentPreparedCommitACKLossPostgres(t *testing.T) {
 	if e != nil || usage.AccountCount != 1 {
 		t.Fatal("unknown commit leaked a new Redis reservation", e, usage)
 	}
-	t.Log("durable SQL checkpoint and session renewal matched the open anchor; body/cursor withheld; only the new Redis reservation was aborted")
+	t.Log("session renewal was durable; the unknown shared-read COMMIT left the checkpoint with its group leader and froze both authority sources; body/cursor withheld; only the new Redis reservation was aborted")
 }

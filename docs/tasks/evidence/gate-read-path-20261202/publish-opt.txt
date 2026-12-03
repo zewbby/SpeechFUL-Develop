@@ -1,0 +1,10 @@
+comments attempts by state: ['PUBLISHED|868']
+comments publish latency ms: n=868 P50=130842 P90=238752 P95=253312 P99=263792 max=267210
+posts attempts by state: ['PUBLISHED|404']
+posts publish latency ms: n=404 P50=157376 P90=239072 P95=251648 P99=258534 max=259292
+gate: ['OPEN|4']
+accounts: ['200']
+sessions: ['200']
+snapshots: ['27169']
+comments total: ['6586']
+posts total: ['2974']

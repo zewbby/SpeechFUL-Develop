@@ -407,9 +407,14 @@ func TestReadCriticalSectionBaselinePostgres(t *testing.T) {
 	errorCounts := map[string]int{}
 	for _, operation := range operations {
 		var elapsed, hold, waits, anchor, acquire []int64
-		var holdCalls int64
+		var holdCalls, anchorCalls int64
 		var conflicts, rebuilds int64
 		requestFailures := 0
+		// Read-only operations may join another request's read-commit window:
+		// the elected leader writes the durable checkpoint and followers
+		// validate under shared locks and commit without one. Writes still own
+		// exactly one final checkpoint.
+		readOnly := operation.kind != "like"
 		for _, sample := range measurements {
 			if sample.Kind != operation.kind {
 				continue
@@ -448,9 +453,10 @@ func TestReadCriticalSectionBaselinePostgres(t *testing.T) {
 					rebuilds += stage.Calls
 				}
 			}
-			if requestHoldCalls == 0 || requestAnchorCalls != 1 {
+			if requestHoldCalls == 0 || requestAnchorCalls > 1 || !readOnly && requestAnchorCalls != 1 {
 				failures++
 			}
+			anchorCalls += requestAnchorCalls
 			hold, waits, anchor, acquire = append(hold, holdNS), append(waits, waitNS), append(anchor, anchorNS), append(acquire, acquireNS)
 		}
 		stats[operation.kind] = map[string]any{"elapsed": baselineQuantiles(elapsed), "gateHoldPerRequest": baselineQuantiles(hold), "gateHoldCalls": holdCalls,

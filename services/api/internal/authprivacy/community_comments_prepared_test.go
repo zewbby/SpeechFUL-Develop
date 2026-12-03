@@ -390,6 +390,7 @@ func TestCommentPreparedPagesPostgres(t *testing.T) {
 				cfg.PostgresCursorVersion = 2
 				l.c.comments.snapshotConfig = &cfg
 			}
+			forceLabReadGroupLeader(l)
 			ctx, trace := readtiming.Start(context.Background())
 			r, e := l.c.ReadComments(ctx, owner.SessionToken, CommentQuery{ID: post, Limit: 1})
 			if e != nil {

@@ -1,0 +1,115 @@
+=== RUN   TestAuthorizationGateRollbackBoundaryAndPersistence
+=== RUN   TestAuthorizationGateRollbackBoundaryAndPersistence/five_seconds_tolerated
+=== RUN   TestAuthorizationGateRollbackBoundaryAndPersistence/more_than_five_seconds_frozen
+--- PASS: TestAuthorizationGateRollbackBoundaryAndPersistence (4.66s)
+    --- PASS: TestAuthorizationGateRollbackBoundaryAndPersistence/five_seconds_tolerated (2.36s)
+    --- PASS: TestAuthorizationGateRollbackBoundaryAndPersistence/more_than_five_seconds_frozen (2.30s)
+=== RUN   TestAuthorizationGateFinalTransactionFreezeAndRenewal
+--- PASS: TestAuthorizationGateFinalTransactionFreezeAndRenewal (2.78s)
+=== RUN   TestCommentPreparedCancellationBeforeCheckpointPostgres
+--- PASS: TestCommentPreparedCancellationBeforeCheckpointPostgres (2.77s)
+=== RUN   TestCommentPreparedCommitACKLossPostgres
+    community_comments_prepared_lifecycle_test.go:319: durable SQL checkpoint and session renewal matched the open anchor; body/cursor withheld; only the new Redis reservation was aborted
+--- PASS: TestCommentPreparedCommitACKLossPostgres (2.86s)
+=== RUN   TestCommentPreparedPrivateErrorAuthorizationPostgres
+=== RUN   TestCommentPreparedPrivateErrorAuthorizationPostgres/missing_post
+=== RUN   TestCommentPreparedPrivateErrorAuthorizationPostgres/missing_snapshot
+--- PASS: TestCommentPreparedPrivateErrorAuthorizationPostgres (5.23s)
+    --- PASS: TestCommentPreparedPrivateErrorAuthorizationPostgres/missing_post (2.66s)
+    --- PASS: TestCommentPreparedPrivateErrorAuthorizationPostgres/missing_snapshot (2.57s)
+=== RUN   TestCommentPreparedErrorContextRebuildPostgres
+--- PASS: TestCommentPreparedErrorContextRebuildPostgres (2.59s)
+=== RUN   TestCommentPreparedLocateErrorRebuildPostgres
+--- PASS: TestCommentPreparedLocateErrorRebuildPostgres (2.70s)
+=== RUN   TestCommentPreparedCustomGateFallbackPostgres
+--- PASS: TestCommentPreparedCustomGateFallbackPostgres (2.60s)
+=== RUN   TestCommentPreparedRedisPanicCompensationPostgres
+--- PASS: TestCommentPreparedRedisPanicCompensationPostgres (3.00s)
+=== RUN   TestCommentPreparedFinalFencePostgres
+--- PASS: TestCommentPreparedFinalFencePostgres (2.95s)
+=== RUN   TestCommentPreparedFrozenPagingPostgres
+--- PASS: TestCommentPreparedFrozenPagingPostgres (3.00s)
+=== RUN   TestCommentPreparedAuthorityChangesPostgres
+=== RUN   TestCommentPreparedAuthorityChangesPostgres/session_expiry
+=== RUN   TestCommentPreparedAuthorityChangesPostgres/gate_expiry
+=== RUN   TestCommentPreparedAuthorityChangesPostgres/gate_generation
+=== RUN   TestCommentPreparedAuthorityChangesPostgres/ban
+=== RUN   TestCommentPreparedAuthorityChangesPostgres/closure
+--- PASS: TestCommentPreparedAuthorityChangesPostgres (15.17s)
+    --- PASS: TestCommentPreparedAuthorityChangesPostgres/session_expiry (2.96s)
+    --- PASS: TestCommentPreparedAuthorityChangesPostgres/gate_expiry (3.22s)
+    --- PASS: TestCommentPreparedAuthorityChangesPostgres/gate_generation (3.23s)
+    --- PASS: TestCommentPreparedAuthorityChangesPostgres/ban (2.76s)
+    --- PASS: TestCommentPreparedAuthorityChangesPostgres/closure (3.00s)
+=== RUN   TestCommentPreparedPagesPostgres
+=== RUN   TestCommentPreparedPagesPostgres/legacy
+=== RUN   TestCommentPreparedPagesPostgres/postgres
+=== RUN   TestCommentPreparedPagesPostgres/redis
+--- PASS: TestCommentPreparedPagesPostgres (9.05s)
+    --- PASS: TestCommentPreparedPagesPostgres/legacy (2.93s)
+    --- PASS: TestCommentPreparedPagesPostgres/postgres (2.88s)
+    --- PASS: TestCommentPreparedPagesPostgres/redis (3.24s)
+=== RUN   TestCommentPreparedInterleavingPostgres
+=== RUN   TestCommentPreparedInterleavingPostgres/revoke
+=== RUN   TestCommentPreparedInterleavingPostgres/freeze
+=== RUN   TestCommentPreparedInterleavingPostgres/generation
+=== RUN   TestCommentPreparedInterleavingPostgres/hide
+=== RUN   TestCommentPreparedInterleavingPostgres/delete
+=== RUN   TestCommentPreparedInterleavingPostgres/post_hidden
+=== RUN   TestCommentPreparedInterleavingPostgres/block
+=== RUN   TestCommentPreparedInterleavingPostgres/new_candidate
+=== RUN   TestCommentPreparedInterleavingPostgres/edit
+=== RUN   TestCommentPreparedInterleavingPostgres/twice
+=== RUN   TestCommentPreparedInterleavingPostgres/missing_version
+--- PASS: TestCommentPreparedInterleavingPostgres (33.93s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/revoke (2.90s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/freeze (3.00s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/generation (3.06s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/hide (3.29s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/delete (3.18s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/post_hidden (2.97s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/block (3.13s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/new_candidate (3.05s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/edit (2.98s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/twice (3.32s)
+    --- PASS: TestCommentPreparedInterleavingPostgres/missing_version (3.05s)
+=== RUN   TestCommentBusinessPublicationBatchConcurrentWorkersPostgres
+--- PASS: TestCommentBusinessPublicationBatchConcurrentWorkersPostgres (2.70s)
+=== RUN   TestCredentialAccountLockWaitCannotCrossFreezePostgres
+=== RUN   TestCredentialAccountLockWaitCannotCrossFreezePostgres/read
+=== RUN   TestCredentialAccountLockWaitCannotCrossFreezePostgres/rotate
+=== RUN   TestCredentialAccountLockWaitCannotCrossFreezePostgres/register
+=== RUN   TestCredentialAccountLockWaitCannotCrossFreezePostgres/remove
+=== RUN   TestCredentialAccountLockWaitCannotCrossFreezePostgres/passkey_reset
+--- PASS: TestCredentialAccountLockWaitCannotCrossFreezePostgres (14.36s)
+    --- PASS: TestCredentialAccountLockWaitCannotCrossFreezePostgres/read (2.93s)
+    --- PASS: TestCredentialAccountLockWaitCannotCrossFreezePostgres/rotate (2.80s)
+    --- PASS: TestCredentialAccountLockWaitCannotCrossFreezePostgres/register (3.03s)
+    --- PASS: TestCredentialAccountLockWaitCannotCrossFreezePostgres/remove (2.73s)
+    --- PASS: TestCredentialAccountLockWaitCannotCrossFreezePostgres/passkey_reset (2.87s)
+=== RUN   TestFeedPostSearchHistorySchemaAndGatePostgres
+--- PASS: TestFeedPostSearchHistorySchemaAndGatePostgres (2.67s)
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/freeze/detail
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/freeze/like
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/recover/detail
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/recover/like
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/revoke/detail
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/revoke/like
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/expired/detail
+=== RUN   TestFeedPostSessionNativeFinalRevalidationPostgres/expired/like
+--- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres (23.43s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/freeze/detail (2.78s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/freeze/like (2.80s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/recover/detail (3.06s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/recover/like (3.05s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/revoke/detail (3.00s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/revoke/like (3.10s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/expired/detail (2.92s)
+    --- PASS: TestFeedPostSessionNativeFinalRevalidationPostgres/expired/like (2.72s)
+=== RUN   TestCommentPreparedVersionFactsPostgres
+--- PASS: TestCommentPreparedVersionFactsPostgres (3.24s)
+=== RUN   TestCommentPreparedSchemaPrivilegeAndHooksPostgres
+--- PASS: TestCommentPreparedSchemaPrivilegeAndHooksPostgres (2.55s)
+PASS
+ok  	github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy	143.439s

@@ -121,15 +121,18 @@ func (c *Community) withAuthorizedSession(ctx context.Context, bearer [32]byte, 
 			return ErrSessionInvalid
 		}
 		result.ExpiresAt = expires
-		if expires.Sub(final.TrustedAt) <= renewalWindow {
+		renew := expires.Sub(final.TrustedAt) <= renewalWindow
+		if renew {
 			result.ExpiresAt = final.TrustedAt.Add(sessionLifetime)
 		}
 		if final.TrustedAt.Before(lastActivity) {
 			return ErrAuthorizationUnavailable
 		}
-		if _, e := tx.Exec(ctx, `UPDATE c_auth.sessions SET last_activity_at=$2,expires_at=$3
-			WHERE token_digest=$1`, tokenHash[:], final.TrustedAt, result.ExpiresAt); e != nil {
-			return e
+		if renew || !final.TrustedAt.Before(lastActivity.Add(sessionActivityWriteInterval)) {
+			if _, e := tx.Exec(ctx, `UPDATE c_auth.sessions SET last_activity_at=$2,expires_at=$3
+				WHERE token_digest=$1`, tokenHash[:], final.TrustedAt, result.ExpiresAt); e != nil {
+				return e
+			}
 		}
 		if result.LastReplaced != nil && !final.TrustedAt.Before(result.LastReplaced.ReplacedAt.Add(30*24*time.Hour)) {
 			result.LastReplaced = nil

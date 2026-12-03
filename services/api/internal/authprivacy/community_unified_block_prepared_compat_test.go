@@ -129,6 +129,9 @@ func TestUnifiedDMBlockPreparedReadCompatibilityPostgres(t *testing.T) {
 		preparedReadPool(t, l, func(n int) {
 			finals = n
 			if n != 1 {
+				// The conflicting attempt consumed the election window; the
+				// rebuilt attempt still owns the one final checkpoint.
+				forceLabReadGroupLeader(f.l)
 				return
 			}
 			// The real block command commits after the feed's RO preparation
@@ -144,6 +147,7 @@ func TestUnifiedDMBlockPreparedReadCompatibilityPostgres(t *testing.T) {
 				t.Fatal("unified block did not use exactly one final C checkpoint", changed, writeTrace.Snapshot())
 			}
 		})
+		forceLabReadGroupLeader(f.l)
 		readCtx, trace := readtiming.Start(ctx)
 		response, e := l.c.ReadPosts(readCtx, f.viewer.SessionToken, PostQuery{Kind: PostFeed, Limit: 20})
 		if e != nil {

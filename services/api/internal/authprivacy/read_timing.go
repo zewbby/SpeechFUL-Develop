@@ -94,6 +94,21 @@ func (g *PostgresAuthorizationGate) observedAnchorLock(ctx context.Context, fn f
 	})
 }
 
+func (g *PostgresAuthorizationGate) observedSharedAnchorRead(ctx context.Context, fn func(*authorizationAnchor, bool) error) error {
+	finish := readtiming.Span(ctx, "anchor_lock_read_verify")
+	entered := false
+	defer func() {
+		if !entered {
+			finish()
+		}
+	}()
+	return g.anchor.withReadLocked(func(a *authorizationAnchor, exists bool) error {
+		entered = true
+		finish()
+		return fn(a, exists)
+	})
+}
+
 func observedAuthorizationCommit(ctx context.Context, tx pgx.Tx) error {
 	defer readtiming.Span(ctx, "sql_commit")()
 	return tx.Commit(ctx)

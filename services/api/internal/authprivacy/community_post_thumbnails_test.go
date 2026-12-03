@@ -42,6 +42,7 @@ func TestThumbnailReuseHitAndEncoderIsolationPostgres(t *testing.T) {
 	if err != nil || before.SourceReads != 1 || before.Transforms != 1 || before.StoredBytes < 12 {
 		t.Fatal("cold metrics", before, err)
 	}
+	forceLabReadGroupLeader(f.l)
 	traceCtx, trace := readtiming.Start(ctx)
 	next, err := f.l.c.ReadPostThumbnail(traceCtx, f.viewer.SessionToken, f.post, f.content)
 	if err != nil || !bytes.Equal(first.Value.(ImageBytes).Bytes, next.Value.(ImageBytes).Bytes) {

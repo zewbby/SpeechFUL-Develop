@@ -29,6 +29,10 @@ var (
 const sessionLifetime = 30 * 24 * time.Hour
 const renewalWindow = 7 * 24 * time.Hour
 
+// Activity is written at most once per interval unless the session is due for
+// expiry renewal. This keeps authorization reads from rewriting the row.
+const sessionActivityWriteInterval = time.Minute
+
 // PasswordVerifier owns the bounded Argon2id worker pool. The same worker is
 // used with dummy material when the username does not exist.
 type PasswordVerifier interface {

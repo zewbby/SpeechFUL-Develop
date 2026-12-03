@@ -213,6 +213,7 @@ func TestPreparedPostMediaRoutesAndFallbackPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, route := range []string{"manifest", "original", "thumbnail"} {
+			forceLabReadGroupLeader(f.l)
 			ctx, trace := readtiming.Start(context.Background())
 			var r PostResponse
 			switch route {
@@ -341,11 +342,25 @@ func TestPreparedPostMediaCPUAuthorityAndConflictsPostgres(t *testing.T) {
 				}
 				return nil
 			})
+			// Modes without a traced competing write pin the sole read
+			// checkpoint to the leader. Edit modes rebuild after the competing
+			// edit, so each attempt may lead its own group window.
+			if mode != "delete" && mode != "delete_cpu_error" && mode != "edit_twice" {
+				forceLabReadGroupLeader(f.l)
+			}
 			r, err := f.l.c.ReadPostThumbnail(ctx, f.viewer.SessionToken, f.post, f.content)
 			success := mode == "success" || mode == "edit_once"
 			if success {
-				if err != nil || len(r.Value.(ImageBytes).Bytes) < 12 || preparedMediaCalls(trace.Snapshot(), "anchor_write") != 1 {
-					t.Fatal("prepared media success failed or used extra final checkpoints", err)
+				anchors := preparedMediaCalls(trace.Snapshot(), "anchor_write")
+				limit := int64(1)
+				if mode == "edit_once" {
+					// The bounded rebuild may run as a follower after the
+					// conflicting attempt; each attempt still writes at most
+					// one checkpoint.
+					limit = 2
+				}
+				if err != nil || len(r.Value.(ImageBytes).Bytes) < 12 || anchors > limit || mode == "success" && anchors != 1 {
+					t.Fatal("prepared media success failed or used extra final checkpoints", err, anchors)
 				}
 			} else if err == nil || r.Value != nil || !r.ExpiresAt.IsZero() {
 				t.Fatal("failed private media released bytes or renewal", err)

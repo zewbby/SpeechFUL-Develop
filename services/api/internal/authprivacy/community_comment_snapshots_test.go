@@ -2,6 +2,7 @@ package authprivacy
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"net"
@@ -295,6 +296,11 @@ func TestCommentSnapshotRedisSQLPublicationCompatibilityAndRecovery(t *testing.T
 	if e != nil {
 		t.Fatal(e)
 	}
+	// The activity writer skips sessions touched within the last interval. Move
+	// the row past it so this read still updates c_auth.sessions and the
+	// deferred trigger fires.
+	sessionToken := sha256.Sum256(owner.SessionToken[:])
+	mustExec(t, l.cp, `UPDATE c_auth.sessions SET created_at=created_at-interval '2 minutes',last_activity_at=last_activity_at-interval '2 minutes' WHERE token_digest=$1`, sessionToken[:])
 	mustExec(t, l.cp, `CREATE FUNCTION public.snapshot_fail_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected snapshot commit failure'; END $$; CREATE CONSTRAINT TRIGGER snapshot_fail_commit AFTER UPDATE ON c_auth.sessions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.snapshot_fail_commit()`)
 	failed, e := l.c.ReadComments(ctx, owner.SessionToken, CommentQuery{ID: post})
 	mustExec(t, l.cp, `DROP TRIGGER snapshot_fail_commit ON c_auth.sessions; DROP FUNCTION public.snapshot_fail_commit()`)
