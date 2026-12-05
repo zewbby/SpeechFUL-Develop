@@ -25,6 +25,8 @@ type PostConfig struct {
 	SearchDocuments                       bool
 }
 type postServices struct {
+	homePage                   *homeFeedCache
+	feedFinals                 *feedFinalQueue
 	commands                   *posts.CommandCodec
 	cursors                    *posts.CursorCodec
 	commandTag, fingerprintTag [32]byte
@@ -103,6 +105,10 @@ func (c *Community) WithPosts(ctx context.Context, config PostConfig) (*Communit
 		return nil, err
 	}
 	clone.posts.batchListReads = clone.posts.typedSearchEnabled && !config.LegacyListReads
+	if clone.posts.batchListReads && config.PreparedFeedReads {
+		clone.posts.homePage = &homeFeedCache{}
+		clone.posts.feedFinals = &feedFinalQueue{}
+	}
 	clone.posts.commandTag = postKeyCommitment("HNUHOLE/POST-COMMAND-KEY-COMMITMENT/V1", config.KeyKey)
 	clone.posts.fingerprintTag = postKeyCommitment("HNUHOLE/POST-FINGERPRINT-KEY-COMMITMENT/V1", config.FingerprintKey)
 	if err = clone.checkPostProtocolKeys(ctx, nil); err != nil {
@@ -203,7 +209,18 @@ func (c *Community) withPostSessionMode(ctx context.Context, bearer [32]byte, pr
 		finishForeground := c.rankings.ForegroundStarted()
 		defer finishForeground()
 	}
-	decision, err := c.postCandidateDecision(ctx, c.pool)
+	var decision AuthorizationDecision
+	var err error
+	if sharedRead {
+		release, e := c.enterListRead(ctx)
+		if e != nil {
+			return result, e
+		}
+		defer release()
+		decision, err = c.postReadCandidateDecision(ctx)
+	} else {
+		decision, err = c.postCandidateDecision(ctx, c.pool)
+	}
 	if err != nil {
 		return result, err
 	}
@@ -252,8 +269,16 @@ func (c *Community) withPostSessionAtPreparedMode(ctx context.Context, token [32
 	a := credentialAccount{account: account}
 	var session credentialSession
 	var mute restriction
-	if account != uuid.Nil && expectedSessionGeneration != nil && c.nativePreparedReads() {
-		a, session, mute, err = lockPreparedPostSession(ctx, tx, account, token)
+	var lockedGate *preparedGateLock
+	if account != uuid.Nil && (sharedRead || expectedSessionGeneration != nil) && c.nativePreparedReads() {
+		if gate, ok := c.gate.(*PostgresAuthorizationGate); sharedRead && ok && prepare == nil {
+			lockedGate = gate.preparedReadGateLock(ctx)
+		}
+		if lockedGate != nil {
+			a, session, mute, err = lockPreparedPostSessionWithGate(ctx, tx, account, token, lockedGate)
+		} else {
+			a, session, mute, err = lockPreparedPostSession(ctx, tx, account, token)
+		}
 		if err != nil && !errors.Is(err, ErrSessionInvalid) {
 			return result, ErrAuthorizationUnavailable
 		}
@@ -277,32 +302,14 @@ func (c *Community) withPostSessionAtPreparedMode(ctx context.Context, token [32
 		}
 	}
 	finalize := func(final AuthorizationDecision) error {
-		if account == uuid.Nil {
-			return ErrSessionInvalid
-		}
-		if e := session.validate(a, final); e != nil {
-			return e
-		}
-		if expectedSessionGeneration != nil && session.generation != *expectedSessionGeneration {
-			return ErrSessionInvalid
-		}
-		if e := c.checkPostProtocolKeys(ctx, tx); e != nil {
-			return e
-		}
-		result.ServerTime = final.TrustedAt.UTC()
-		value, e := action(tx, account, final, mute)
-		result.Value = value
-		if errors.Is(e, errPostRejectionRecorded) {
-			result.ExpiresAt = session.expires.UTC()
-			return nil
-		}
-		if e != nil {
-			return e
-		}
-		result.ExpiresAt, e = session.renew(ctx, tx, final.TrustedAt)
+		var e error
+		f := postSessionFinalizer{community: c, tx: tx}
+		result, e = f.finalize(ctx, a, session, mute, expectedSessionGeneration, final, action)
 		return e
 	}
-	if sharedRead {
+	if lockedGate != nil {
+		_, err = lockedGate.commit(ctx, tx, decision.Generation, finalize)
+	} else if sharedRead {
 		if gate, ok := c.gate.(*PostgresAuthorizationGate); ok && gate.schema == "c_auth" {
 			_, err = gate.CommitAuthorizedRead(ctx, tx, decision.Generation, finalize)
 		} else {
@@ -325,6 +332,45 @@ func (c *Community) withPostSessionAtPreparedMode(ctx context.Context, token [32
 	committed = true
 	result.ExpiresAt = result.ExpiresAt.UTC()
 	return result, nil
+}
+
+// One finalizer belongs to one final SQL transaction. The protocol commitments
+// are immutable after binding and common to its members. Each member still
+// validates its own session, generation and resource proof before renewal.
+type postSessionFinalizer struct {
+	community            *Community
+	tx                   pgx.Tx
+	protocolKeysVerified bool
+}
+
+func (f *postSessionFinalizer) finalize(ctx context.Context, a credentialAccount, session credentialSession, mute restriction, expectedGeneration *int64, final AuthorizationDecision, action postSessionAction) (PostResponse, error) {
+	if a.account == uuid.Nil {
+		return PostResponse{}, ErrSessionInvalid
+	}
+	if err := session.validate(a, final); err != nil {
+		return PostResponse{}, err
+	}
+	if expectedGeneration != nil && session.generation != *expectedGeneration {
+		return PostResponse{}, ErrSessionInvalid
+	}
+	if !f.protocolKeysVerified {
+		if err := f.community.checkPostProtocolKeys(ctx, f.tx); err != nil {
+			return PostResponse{}, err
+		}
+		f.protocolKeysVerified = true
+	}
+	value, err := action(f.tx, a.account, final, mute)
+	r := PostResponse{ServerTime: final.TrustedAt.UTC(), Value: value}
+	if errors.Is(err, errPostRejectionRecorded) {
+		r.ExpiresAt = session.expires.UTC()
+		return r, nil
+	}
+	if err != nil {
+		return PostResponse{}, err
+	}
+	expires, err := session.renew(ctx, f.tx, final.TrustedAt)
+	r.ExpiresAt = expires.UTC()
+	return r, err
 }
 func mutedAt(r restriction, at time.Time) bool {
 	return r.state == "MUTED" && (r.ends == nil || at.Before(*r.ends))

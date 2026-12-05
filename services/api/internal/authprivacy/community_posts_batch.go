@@ -321,7 +321,7 @@ func (c *Community) listPublicPostsBatchWithProof(ctx context.Context, tx pgx.Tx
 		}
 		refresh = &r
 	}
-	ids, e := c.publicListCandidates(ctx, tx, account, q, p, blocked, refresh)
+	ids, entries, e := c.publicListPageRows(ctx, tx, account, q, p, blocked, refresh, proof)
 	if capture != nil {
 		capture(p, ids)
 	}
@@ -329,14 +329,6 @@ func (c *Community) listPublicPostsBatchWithProof(ctx context.Context, tx pgx.Tx
 		return nil, e
 	}
 	more := len(ids) > q.Limit
-	pageIDs := ids
-	if more {
-		pageIDs = pageIDs[:q.Limit]
-	}
-	entries, e := c.publicListProjection(ctx, tx, account, pageIDs, q, proof)
-	if e != nil {
-		return nil, e
-	}
 	if q.Incremental {
 		return c.incrementalFeedPage(entries, refresh, p, q, more, at, capture, ids)
 	}
