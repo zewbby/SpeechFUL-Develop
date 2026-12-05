@@ -1,0 +1,97 @@
+{
+  "achievedRPS": 599.98,
+  "measured": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 36999
+    },
+    "comments_list": {
+      "bytes": 156525074,
+      "count": 18500,
+      "errors": 0,
+      "max": 15.21,
+      "mean": 3.79,
+      "p50": 3.63,
+      "p75": 3.89,
+      "p90": 4.31,
+      "p95": 4.86,
+      "p99": 6.9,
+      "p999": 11.38,
+      "status": {
+        "200": 18500
+      }
+    },
+    "post_detail": {
+      "bytes": 6912380,
+      "count": 18499,
+      "errors": 0,
+      "max": 11.99,
+      "mean": 1.28,
+      "p50": 1.17,
+      "p75": 1.3,
+      "p90": 1.52,
+      "p95": 1.76,
+      "p99": 3.33,
+      "p999": 7.53,
+      "status": {
+        "200": 18499
+      }
+    }
+  },
+  "measuredEnd": "2026-12-05T07:13:08.608870465Z",
+  "measuredStart": "2026-12-05T07:12:06.941461715Z",
+  "measuredWindowSeconds": 61.67,
+  "profile": {
+    "baseURL": "https://127.0.0.1:8443",
+    "comments": 1500,
+    "concurrency": 1000,
+    "conversations": 250,
+    "durationSeconds": 60,
+    "mix": "post detail 50%, comment list 50% (read-only)",
+    "ops": "reads",
+    "posts": 500,
+    "target": "local isolated C/V stack (WSL2, PostgreSQL 16.15)",
+    "targetRPS": 600,
+    "warmupSeconds": 30
+  },
+  "warmup": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 18999
+    },
+    "comments_list": {
+      "bytes": 80369398,
+      "count": 9499,
+      "errors": 0,
+      "max": 48.26,
+      "mean": 3.9,
+      "p50": 3.69,
+      "p75": 3.96,
+      "p90": 4.37,
+      "p95": 4.94,
+      "p99": 7.13,
+      "p999": 27.52,
+      "status": {
+        "200": 9499
+      }
+    },
+    "post_detail": {
+      "bytes": 3549834,
+      "count": 9500,
+      "errors": 0,
+      "max": 41.33,
+      "mean": 1.35,
+      "p50": 1.18,
+      "p75": 1.34,
+      "p90": 1.59,
+      "p95": 1.82,
+      "p99": 3.87,
+      "p999": 20.28,
+      "status": {
+        "200": 9500
+      }
+    }
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "environment": "dev",
+  "databaseUrl": "postgres://hnuhole_c_runtime@127.0.0.1:55432/hnuhole_c?sslmode=disable",
+  "databasePasswordFile": "db-c-runtime.password",
+  "publicListen": "127.0.0.1:8443",
+  "internalListen": "127.0.0.1:9443",
+  "publicOrigin": "https://127.0.0.1:8443",
+  "peerOrigin": "https://127.0.0.1:9444",
+  "allowedOrigins": [
+    "https://127.0.0.1:8443",
+    "https://127.0.0.1:8444"
+  ],
+  "allowDevelopmentNetwork": false,
+  "caFile": "dev-ca.pem",
+  "publicCertificateFile": "c-public.pem",
+  "publicKeyFile": "c-public.key",
+  "internalCertificateFile": "c-internal.pem",
+  "internalKeyFile": "c-internal.key",
+  "networkKeyFile": "c-network.key",
+  "signingKeyFile": "c-signing.key",
+  "trustedCommunityKeyFile": "c-signing.pub",
+  "trustedVerifierKeyFile": "v-signing.pub",
+  "requestKeyFile": "c-request.key",
+  "passwordBlocklistFile": "dev-password-blocklist.txt",
+  "gate": {
+    "domain": "hnuhole-c-dev",
+    "evidenceFile": "c-evidence.json",
+    "evidencePublicKeyFile": "c-evidence.pub",
+    "recoveryPublicKeyFile": "c-recovery.pub",
+    "breakGlassPublicKeyFile": "c-breakglass.pub",
+    "anchorFile": "c-anchor.json",
+    "anchorKeyFile": "c-anchor.key"
+  },
+  "posts": {
+    "commandKeyFile": "c-post-command.key",
+    "fingerprintKeyFile": "c-post-fingerprint.key",
+    "cursorKeyFile": "c-post-cursor.key"
+  },
+  "peerGatePublicKeyFiles": [
+    "v-evidence.pub",
+    "v-recovery.pub",
+    "v-breakglass.pub",
+    "v-anchor.pub"
+  ],
+  "requestTimeoutSeconds": 30,
+  "sqlTimeoutSeconds": 10,
+  "shutdownTimeoutSeconds": 20,
+  "workerBatch": 16,
+  "workerTimeoutSeconds": 15,
+  "workerIntervalSeconds": 2,
+  "passwordWorkers": 2,
+  "networkMutationCapacity": 120,
+  "networkQueryCapacity": 240,
+  "networkMaxEntries": 4096,
+  "moderation": true,
+  "postImages": {
+    "pythonFile": "/home/dev/hnuhole-dev/venv/bin/python",
+    "validatorFile": "/home/dev/hnuhole-dev/material/validate_image.py",
+    "validatorSHA256": "252aa6b8a3d10cb72f8b5c3912c8e296776af75f7315c62f247380b50e408403"
+  },
+  "directMessages": true,
+  "comments": {
+    "commandKeyFile": "/home/dev/hnuhole-dev/material/comments-command.key",
+    "fingerprintKeyFile": "/home/dev/hnuhole-dev/material/comments-fingerprint.key",
+    "snapshots": {
+      "createBackend": "postgres",
+      "readPostgres": true,
+      "readRedis": false,
+      "ttlSeconds": 1800,
+      "maxIDs": 10000,
+      "maxPerAccount": 501,
+      "maxSnapshotBytes": 160153,
+      "maxModuleBytes": 67108864,
+      "maxLedgerEntries": 501,
+      "maxLedgerBytes": 4194304,
+      "ledgerFixedReserveBytes": 12582912,
+      "operationBudgetMilliseconds": 500,
+      "prepareLeaseSeconds": 30,
+      "cleanupIntervalSeconds": 10,
+      "cleanupBatchSize": 64,
+      "clockSkewMilliseconds": 2000,
+      "redis": {}
+    }
+  },
+  "databasePoolMaxConns": 24,
+  "databasePoolMinConns": 0,
+  "databaseWorkerPoolMaxConns": 4,
+  "workerConcurrency": 1
+}
