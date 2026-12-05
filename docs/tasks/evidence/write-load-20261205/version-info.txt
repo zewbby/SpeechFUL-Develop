@@ -1,0 +1,30 @@
+2026-12-05 写接口 300/400/500 rps 压测 — 版本与环境
+
+被测代码（部署运行的 community）
+- 提交：b1be4be（perf(read): 空批维护不推进 checkpoint 并按配置隔离 worker 池）
+- worktree／分支：E:\speechful-read800 / perf/read-800-20261205
+- 测试时 HEAD：c87f46b108efdf5206a56e0f0f83f5fedbbe1396（其后两个提交仅文档）
+- 二进制：/home/dev/hnuhole-dev/bin/community.new
+  sha256 add68e34605ec53e01023d998607aab8fddf12c48f0835130a0360d5051324a2
+- 配置：/home/dev/hnuhole-dev/material/c.read-opt-20261205.json
+  sha256 d483a9a55e11e5f2f057182e66ebff7d42416f2e92d4611112e99645cbf038c0
+  （主池 24 / min 0 / worker 池 4 / workerConcurrency 1）
+
+压测 harness
+- 二进制：/home/dev/hnuhole-loadtest/loadtest.write500
+  sha256 19bdd51bc876f9b9e15d633c4098962cb3782a2a264711af356389ef4cc49224
+- 源码：E:\speechful-loadtest\main.go（writes 模式：帖子 14% / 评论 29% / DM 57%）
+- 500 个源 IP（127.0.1.2–255、127.0.2.2–247），500 VU
+
+环境
+- WSL2 Ubuntu 24.04，24 vCPU
+- PostgreSQL 16.15，socket /home/dev/hnuhole-dev/sock，端口 55432，库 hnuhole_c
+- Community HTTPS 127.0.0.1:8443（readiness 200）
+- 数据集：500 用户 / 500 帖 / 1,500 评论 / 250 会话
+
+命令（每档 3 轮，每轮 30s 预热 + 60s 测量）
+./loadtest.write500 -mode=load -ops=writes -target-rps=$R -concurrency=500 -warmup=30 -duration=60
+
+补充探针
+- probe-write-cap.sh：target 300，10s 预热 + 20s 测量，3s 采样
+- probe-starvation.sh：target 150，10s 预热 + 20s 测量，5s 采样 pg_stat_activity 等待事件
