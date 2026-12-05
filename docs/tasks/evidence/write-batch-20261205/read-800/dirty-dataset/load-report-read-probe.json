@@ -1,0 +1,100 @@
+{
+  "achievedRPS": 725.56,
+  "measured": {
+    "_total": {
+      "errorRate": 0.13,
+      "errors": 30,
+      "requests": 23024
+    },
+    "comments_list": {
+      "bytes": 96874466,
+      "count": 11510,
+      "errors": 15,
+      "max": 11236.02,
+      "mean": 739.66,
+      "p50": 701.62,
+      "p75": 1300.69,
+      "p90": 1506.89,
+      "p95": 1566.77,
+      "p99": 1640.16,
+      "p999": 5515.88,
+      "status": {
+        "200": 11495,
+        "503": 15
+      }
+    },
+    "post_detail": {
+      "bytes": 4299018,
+      "count": 11514,
+      "errors": 15,
+      "max": 10747.73,
+      "mean": 706.34,
+      "p50": 675.4,
+      "p75": 1271.82,
+      "p90": 1473.64,
+      "p95": 1534.98,
+      "p99": 1600.91,
+      "p999": 5301.61,
+      "status": {
+        "200": 11499,
+        "503": 15
+      }
+    }
+  },
+  "measuredEnd": "2026-12-05T18:19:28.42768677Z",
+  "measuredStart": "2026-12-05T18:18:56.695141436Z",
+  "measuredWindowSeconds": 31.73,
+  "profile": {
+    "baseURL": "https://127.0.0.1:8443",
+    "comments": 1500,
+    "concurrency": 1000,
+    "conversations": 250,
+    "durationSeconds": 30,
+    "mix": "post detail 50%, comment list 50% (read-only)",
+    "ops": "reads",
+    "posts": 500,
+    "target": "local isolated C/V stack (WSL2, PostgreSQL 16.15)",
+    "targetRPS": 800,
+    "warmupSeconds": 5
+  },
+  "warmup": {
+    "_total": {
+      "errorRate": 0.02,
+      "errors": 1,
+      "requests": 4972
+    },
+    "comments_list": {
+      "bytes": 20967303,
+      "count": 2489,
+      "errors": 1,
+      "max": 5050.91,
+      "mean": 70.58,
+      "p50": 34.95,
+      "p75": 89.8,
+      "p90": 165.2,
+      "p95": 199.77,
+      "p99": 228.74,
+      "p999": 959.73,
+      "status": {
+        "200": 2488,
+        "503": 1
+      }
+    },
+    "post_detail": {
+      "bytes": 927839,
+      "count": 2483,
+      "errors": 0,
+      "max": 4353.99,
+      "mean": 41.26,
+      "p50": 2.81,
+      "p75": 58.23,
+      "p90": 116.6,
+      "p95": 150.79,
+      "p99": 173.4,
+      "p999": 3038.39,
+      "status": {
+        "200": 2483
+      }
+    }
+  }
+}

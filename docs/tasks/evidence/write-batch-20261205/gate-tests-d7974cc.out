@@ -1,0 +1,29 @@
+=== RUN   TestGateReadGroupLeaderAdvancesAndFollowerDoesNotPostgres
+--- PASS: TestGateReadGroupLeaderAdvancesAndFollowerDoesNotPostgres (2.71s)
+=== RUN   TestGateReadGroupSharedReadersValidateConcurrentlyPostgres
+--- PASS: TestGateReadGroupSharedReadersValidateConcurrentlyPostgres (2.64s)
+=== RUN   TestGateReadGroupFreezeWaitsForValidatedReadPostgres
+--- PASS: TestGateReadGroupFreezeWaitsForValidatedReadPostgres (3.30s)
+=== RUN   TestGateReadGroupPendingAdvanceFailsClosedAndAbortReplaysPostgres
+--- PASS: TestGateReadGroupPendingAdvanceFailsClosedAndAbortReplaysPostgres (2.67s)
+=== RUN   TestGateReadGroupLeaderFailureRetriesNextWindowPostgres
+--- PASS: TestGateReadGroupLeaderFailureRetriesNextWindowPostgres (2.43s)
+=== RUN   TestGateWriteGroupLeaderAdvancesAndFollowerDoesNotPostgres
+--- PASS: TestGateWriteGroupLeaderAdvancesAndFollowerDoesNotPostgres (2.62s)
+=== RUN   TestGateWriteGroupSharedWritersCommitConcurrentlyPostgres
+--- PASS: TestGateWriteGroupSharedWritersCommitConcurrentlyPostgres (2.58s)
+=== RUN   TestGateWriteGroupFreezeWaitsForValidatedWritePostgres
+--- PASS: TestGateWriteGroupFreezeWaitsForValidatedWritePostgres (2.83s)
+=== RUN   TestGateWriteGroupPendingAdvanceFallsBackExclusivePostgres
+--- PASS: TestGateWriteGroupPendingAdvanceFallsBackExclusivePostgres (2.56s)
+=== RUN   TestGateWriteGroupLeaderFailureRetriesNextWindowPostgres
+--- PASS: TestGateWriteGroupLeaderFailureRetriesNextWindowPostgres (2.58s)
+=== RUN   TestCommentBusinessPublicationBatchConcurrentWorkersPostgres
+--- PASS: TestCommentBusinessPublicationBatchConcurrentWorkersPostgres (3.03s)
+=== RUN   TestPostAtomicAcceptanceOriginalReceiptAndWorkerPostgres
+--- PASS: TestPostAtomicAcceptanceOriginalReceiptAndWorkerPostgres (2.83s)
+=== RUN   TestSessionResultPrecheckWorkerAndGateContentionPostgres
+    community_session_results_precheck_test.go:497: W6 Gate row held: empty task returned in 3.427428ms with zero Gate calls
+--- PASS: TestSessionResultPrecheckWorkerAndGateContentionPostgres (2.84s)
+PASS
+ok  	github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy	35.645s

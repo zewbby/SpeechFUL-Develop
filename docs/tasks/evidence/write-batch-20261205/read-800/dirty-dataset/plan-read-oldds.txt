@@ -1,0 +1,43 @@
+post=fd6a059f-d42f-4ea0-9206-8598904d9d64 acc=ac03e0c7-5999-404b-9050-a325683e9b26
+Limit  (cost=10.57..2116.78 rows=1 width=48) (actual time=0.678..23.460 rows=1057 loops=1)
+  Buffers: shared hit=12262 read=467
+  ->  Nested Loop Anti Join  (cost=10.57..2116.78 rows=1 width=48) (actual time=0.677..23.385 rows=1057 loops=1)
+        Buffers: shared hit=12262 read=467
+        ->  Nested Loop  (cost=10.14..2085.92 rows=1 width=40) (actual time=0.668..21.749 rows=1057 loops=1)
+              Buffers: shared hit=10148 read=467
+              ->  Nested Loop  (cost=9.87..2077.33 rows=1 width=56) (actual time=0.361..15.162 rows=1057 loops=1)
+                    Buffers: shared hit=4777 read=467
+                    ->  Bitmap Heap Scan on tasks t  (cost=9.45..2068.88 rows=1 width=64) (actual time=0.330..6.904 rows=1057 loops=1)
+                          Recheck Cond: (post_id = 'fd6a059f-d42f-4ea0-9206-8598904d9d64'::uuid)
+                          Filter: ((deleted_at IS NULL) AND (NOT (root_comment_id IS DISTINCT FROM NULL::uuid)) AND (NOT COALESCE(((to_jsonb(t.*) ->> 'moderation_hidden'::text))::boolean, false)))
+                          Heap Blocks: exact=1013
+                          Buffers: shared hit=847 read=169
+                          ->  Bitmap Index Scan on comment_task_thread  (cost=0.00..9.45 rows=670 width=0) (actual time=0.206..0.206 rows=1057 loops=1)
+                                Index Cond: (post_id = 'fd6a059f-d42f-4ea0-9206-8598904d9d64'::uuid)
+                                Buffers: shared hit=2 read=1
+                    ->  Index Scan using comment_one_published on attempts x  (cost=0.42..8.44 rows=1 width=24) (actual time=0.007..0.008 rows=1 loops=1057)
+                          Index Cond: (task_id = t.task_id)
+                          Buffers: shared hit=3930 read=298
+              ->  Index Scan using community_identities_pkey on community_identities ci  (cost=0.27..8.54 rows=1 width=16) (actual time=0.006..0.006 rows=1 loops=1057)
+                    Index Cond: (identity_id = t.identity_id)
+                    Filter: (NOT c_posts.accounts_blocked('ac03e0c7-5999-404b-9050-a325683e9b26'::uuid, account_id))
+                    Buffers: shared hit=5371
+        ->  Index Scan using tasks_comment_id_key on tasks root_row  (cost=0.42..8.45 rows=1 width=16) (actual time=0.000..0.000 rows=0 loops=1057)
+              Index Cond: (comment_id = t.root_comment_id)
+              Filter: ((deleted_at IS NOT NULL) OR COALESCE(((to_jsonb(root_row.*) ->> 'moderation_hidden'::text))::boolean, false))
+        SubPlan 1
+          ->  Aggregate  (cost=14.37..14.38 rows=1 width=8) (actual time=0.001..0.001 rows=1 loops=1057)
+                Buffers: shared hit=2114
+                ->  Bitmap Heap Scan on likes l  (cost=4.21..14.35 rows=7 width=0) (actual time=0.000..0.000 rows=0 loops=1057)
+== exists post visibility
+Result  (cost=8.69..8.70 rows=1 width=1) (actual time=0.380..0.380 rows=1 loops=1)
+  Buffers: shared hit=98 read=1
+  InitPlan 1 (returns $0)
+    ->  Index Scan using posts_pkey on posts  (cost=0.42..8.69 rows=1 width=0) (actual time=0.378..0.378 rows=1 loops=1)
+          Index Cond: (post_id = 'fd6a059f-d42f-4ea0-9206-8598904d9d64'::uuid)
+          Filter: ((NOT moderation_hidden) AND (visibility = 'PUBLISHED'::text) AND (NOT c_posts.accounts_blocked('ac03e0c7-5999-404b-9050-a325683e9b26'::uuid, owner_account_id)))
+          Buffers: shared hit=98 read=1
+Planning:
+  Buffers: shared hit=240 read=18
+Planning Time: 0.901 ms
+Execution Time: 0.418 ms
