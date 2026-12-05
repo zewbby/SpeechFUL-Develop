@@ -50,8 +50,9 @@ func TestFeedPreparedTimelinePostgres(t *testing.T) {
 	if len(page.Items) != 1 || page.Items[0].PostID != latest || page.NextCursor == nil {
 		t.Fatal("prepared first page", page)
 	}
-	if trace.Snapshot().Stages["feed.anchor_write"].Calls != 1 {
-		t.Fatal("read did not have one final checkpoint")
+	stages := trace.Snapshot().Stages
+	if stages["feed.feed_checkpoint_scheduled"].Calls != 1 || stages["feed.anchor_write"].Calls != 0 {
+		t.Fatalf("read did not schedule its checkpoint outside the final transaction: %+v", stages)
 	}
 	original := *l.c
 	calls := 0

@@ -19,11 +19,8 @@ import (
 const authorizationSkew = 5 * time.Second
 const authorizationEvidenceTTL = 5 * time.Minute
 
-// authorizationReadCommitInterval is the group-commit window for protected
-// reads. One read per window runs the exclusive durable checkpoint commit; the
-// rest validate under shared locks and rely on PostgreSQL's concurrent WAL
-// commit. It stays well inside authorizationSkew so time-rollback detection is
-// not weakened.
+// authorizationReadCommitInterval limits attempts to advance the durable
+// checkpoint on read traffic. It stays well inside authorizationSkew.
 const authorizationReadCommitInterval = time.Second
 
 var ErrAuthorizationUnavailable = errors.New("authorization safety gate unavailable")
@@ -75,6 +72,8 @@ type PostgresAuthorizationGate struct {
 	clock               func() time.Time
 	signatures          *authorizationSignatureMemo
 	readCommit          *atomic.Int64
+	feedCheckpoint      *atomic.Bool
+	readCandidates      *candidateReadGroup
 }
 
 func NewPostgresAuthorizationGate(c AuthorizationGateConfig) (*PostgresAuthorizationGate, error) {
@@ -95,7 +94,9 @@ func NewPostgresAuthorizationGate(c AuthorizationGateConfig) (*PostgresAuthoriza
 		recoveryPublicKey:   append(ed25519.PublicKey(nil), c.RecoveryPublicKey...),
 		breakGlassPublicKey: append(ed25519.PublicKey(nil), c.BreakGlassPublicKey...),
 		anchor:              c.Anchor, clock: c.Clock, signatures: &authorizationSignatureMemo{},
-		readCommit: new(atomic.Int64),
+		readCommit:     new(atomic.Int64),
+		feedCheckpoint: new(atomic.Bool),
+		readCandidates: &candidateReadGroup{yielded: make(chan struct{}, maxYieldedFeedGateWaiters)},
 	}, nil
 }
 
@@ -107,25 +108,28 @@ type gateRow struct {
 	checkpoint string
 }
 
-func (g *PostgresAuthorizationGate) readGateRow(ctx context.Context, tx pgx.Tx) (gateRow, error) {
-	defer readtiming.Span(ctx, "gate_row_lock")()
+func (g *PostgresAuthorizationGate) gateRowSQL() string {
+	return `SELECT gate_state,authorization_generation,trusted_high_watermark,evidence_version,COALESCE(checkpoint_id::text,'')
+        FROM ` + g.schema + `.authorization_gate WHERE singleton_id=1`
+}
+
+func scanGateRow(row pgx.Row) (gateRow, error) {
 	var r gateRow
-	err := tx.QueryRow(ctx, `SELECT gate_state,authorization_generation,trusted_high_watermark,evidence_version,COALESCE(checkpoint_id::text,'')
-		FROM `+g.schema+`.authorization_gate WHERE singleton_id=1 FOR UPDATE`).Scan(&r.state, &r.generation, &r.highwater, &r.version, &r.checkpoint)
-	if err == nil {
-		observeGateRowAcquired(ctx, tx)
-	}
+	err := row.Scan(&r.state, &r.generation, &r.highwater, &r.version, &r.checkpoint)
 	return r, err
 }
 
-// readGateRowShared keeps a candidate precheck consistent with the concurrent
-// checkpoint without excluding other prechecks. The final business commit
-// still takes the row FOR UPDATE and remains the authority point.
+func (g *PostgresAuthorizationGate) readGateRow(ctx context.Context, tx pgx.Tx) (gateRow, error) {
+	return readLockedGateRow(ctx, tx, g.gateRowSQL()+" FOR UPDATE")
+}
+
 func (g *PostgresAuthorizationGate) readGateRowShared(ctx context.Context, tx pgx.Tx) (gateRow, error) {
+	return readLockedGateRow(ctx, tx, g.gateRowSQL()+" FOR SHARE")
+}
+
+func readLockedGateRow(ctx context.Context, tx pgx.Tx, sql string) (gateRow, error) {
 	defer readtiming.Span(ctx, "gate_row_lock")()
-	var r gateRow
-	err := tx.QueryRow(ctx, `SELECT gate_state,authorization_generation,trusted_high_watermark,evidence_version,COALESCE(checkpoint_id::text,'')
-		FROM `+g.schema+`.authorization_gate WHERE singleton_id=1 FOR SHARE`).Scan(&r.state, &r.generation, &r.highwater, &r.version, &r.checkpoint)
+	r, err := scanGateRow(tx.QueryRow(ctx, sql))
 	if err == nil {
 		observeGateRowAcquired(ctx, tx)
 	}
@@ -355,7 +359,7 @@ func (g *PostgresAuthorizationGate) recheckLockedGateRow(ctx context.Context, tx
 	return decision, nil
 }
 
-// recheckSharedGateRow verifies a candidate under a shared SQL row lock and a
+// recheckSharedGateRow verifies a candidate using the supplied SQL row and a
 // shared cross-process anchor lock. It never writes; if the anchor is ahead of
 // SQL or any check fails, it returns unavailable so the caller can fall back to
 // the exclusive precheck, which owns checkpoint replay and freeze persistence.
@@ -393,7 +397,15 @@ func (g *PostgresAuthorizationGate) recheckSharedGateRow(ctx context.Context, ro
 func (g *PostgresAuthorizationGate) CommitAuthorized(ctx context.Context, tx pgx.Tx, expected uint64, validate ...func(AuthorizationDecision) error) (AuthorizationDecision, error) {
 	defer readtiming.Span(ctx, "gate_commit_authorized")()
 	row, err := g.readGateRow(ctx, tx)
-	if err != nil || expected == 0 || row.generation < 0 || uint64(row.generation) != expected {
+	if err != nil {
+		return AuthorizationDecision{}, ErrAuthorizationUnavailable
+	}
+	return g.commitAuthorizedWithGateRow(ctx, tx, row, expected, validate...)
+}
+
+// The caller must hold the Gate row FOR UPDATE in tx.
+func (g *PostgresAuthorizationGate) commitAuthorizedWithGateRow(ctx context.Context, tx pgx.Tx, row gateRow, expected uint64, validate ...func(AuthorizationDecision) error) (AuthorizationDecision, error) {
+	if expected == 0 || row.generation <= 0 || uint64(row.generation) != expected {
 		return AuthorizationDecision{}, ErrAuthorizationUnavailable
 	}
 	var decision AuthorizationDecision
@@ -405,7 +417,7 @@ func (g *PostgresAuthorizationGate) CommitAuthorized(ctx context.Context, tx pgx
 			finishCancel()
 		}
 	}()
-	err = g.observedAnchorLock(ctx, func(a *authorizationAnchor, exists bool) error {
+	err := g.observedAnchorLock(ctx, func(a *authorizationAnchor, exists bool) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -484,25 +496,47 @@ func (g *PostgresAuthorizationGate) readCommitDue() bool {
 }
 
 // CommitAuthorizedRead is the final authority check for protected reads. One
-// elected read per interval runs CommitAuthorized unchanged, so the independent
-// checkpoint still advances with a bounded lag. All other reads validate under
+// elected read per interval attempts CommitAuthorized unchanged. Successful
+// leaders advance the independent checkpoint; failed attempts are not durable
+// progress and the next window may retry. All other reads validate under
 // the Gate row and anchor shared locks and commit without writing the
 // checkpoint; PostgreSQL group-commits their concurrent WAL flushes. Freeze,
 // recovery and writes take the row exclusively, so none of them can interleave
 // with a validated read before its commit.
 func (g *PostgresAuthorizationGate) CommitAuthorizedRead(ctx context.Context, tx pgx.Tx, expected uint64, validate ...func(AuthorizationDecision) error) (AuthorizationDecision, error) {
-	if g.readCommitDue() {
-		return g.CommitAuthorized(ctx, tx, expected, validate...)
+	leader := g.readCommitDue()
+	if leader {
+		readtiming.Span(ctx, "gate_read_leader_attempt")()
+		decision, err := g.CommitAuthorized(ctx, tx, expected, validate...)
+		observeReadLeaderResult(ctx, err)
+		return decision, err
 	}
+	readtiming.Span(ctx, "gate_read_follower")()
 	defer readtiming.Span(ctx, "gate_commit_authorized")()
 	row, err := g.readGateRowShared(ctx, tx)
-	if err != nil || expected == 0 || row.generation <= 0 || uint64(row.generation) != expected {
+	if err != nil {
+		return AuthorizationDecision{}, ErrAuthorizationUnavailable
+	}
+	return g.commitAuthorizedReadFollower(ctx, tx, row, expected, validate...)
+}
+
+func observeReadLeaderResult(ctx context.Context, err error) {
+	if err == nil {
+		readtiming.Span(ctx, "gate_read_leader_success")()
+	} else {
+		readtiming.Span(ctx, "gate_read_leader_failure")()
+	}
+}
+
+// The caller must hold the Gate row FOR SHARE in tx.
+func (g *PostgresAuthorizationGate) commitAuthorizedReadFollower(ctx context.Context, tx pgx.Tx, row gateRow, expected uint64, validate ...func(AuthorizationDecision) error) (AuthorizationDecision, error) {
+	if expected == 0 || row.generation <= 0 || uint64(row.generation) != expected {
 		return AuthorizationDecision{}, ErrAuthorizationUnavailable
 	}
 	var decision AuthorizationDecision
 	var reason string
 	var validateErr error
-	err = g.observedSharedAnchorRead(ctx, func(a *authorizationAnchor, exists bool) error {
+	err := g.observedSharedAnchorRead(ctx, func(a *authorizationAnchor, exists bool) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -545,7 +579,11 @@ func (g *PostgresAuthorizationGate) CommitAuthorizedRead(ctx context.Context, tx
 		// Shared readers never advance the checkpoint, so an uncertain commit
 		// leaves no anchor divergence for Abort to detect. Freeze explicitly:
 		// an ambiguous business outcome must remain fail closed.
-		_ = g.Freeze(finish, "UNCERTAIN_SHARED_READ_COMMIT")
+		// A commit timeout exhausts finish itself. Give the freeze its own
+		// bounded opportunity to persist the unknown outcome.
+		freeze, cancelFreeze := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancelFreeze()
+		_ = g.Freeze(freeze, "UNCERTAIN_SHARED_READ_COMMIT")
 		return AuthorizationDecision{}, ErrAuthorizationUnavailable
 	}
 	return decision, nil

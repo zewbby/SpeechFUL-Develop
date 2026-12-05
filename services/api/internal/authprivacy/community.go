@@ -21,7 +21,10 @@ import (
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/rankings"
 )
 
+const listReadAdmissionLimit = 32
+
 type Community struct {
+	listReadSlots     chan struct{}
 	recommendation    *recommendationServices
 	recoveryPaused    bool
 	sharedRate        *communityRate
@@ -46,7 +49,10 @@ func NewCommunity(pool *pgxpool.Pool, verifier *protocol.Verifier, signingEpoch 
 	if pool == nil || verifier == nil || requestKey == ([32]byte{}) || gate == nil {
 		return nil, errors.New("invalid community configuration")
 	}
-	return &Community{pool: pool, verifier: verifier, gate: gate, signingEpoch: signingEpoch, requestKey: requestKey}, nil
+	return &Community{
+		pool: pool, verifier: verifier, gate: gate, signingEpoch: signingEpoch, requestKey: requestKey,
+		listReadSlots: make(chan struct{}, listReadAdmissionLimit),
+	}, nil
 }
 
 // NewCommunityWithReceiptSigner additionally enables post-commit receipt work

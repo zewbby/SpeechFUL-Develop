@@ -1,7 +1,6 @@
 package authprivacy
 
 import (
-	"bytes"
 	"context"
 	"errors"
 
@@ -10,16 +9,23 @@ import (
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/readtiming"
 )
 
-// Batch preserves three distinct statements and their server execution order.
-// Only already-bound native prepared reads use it. Every command is a SELECT
-// for that same caller, in the existing explicit final transaction, before
-// the Gate lock. No dependent authorization decision is pipelined or cached.
-func lockPreparedPostSession(ctx context.Context, tx pgx.Tx, account uuid.UUID, token [32]byte) (a credentialAccount, session credentialSession, mute restriction, err error) {
+func lockPreparedPostSession(ctx context.Context, tx pgx.Tx, account uuid.UUID, token [32]byte) (credentialAccount, credentialSession, restriction, error) {
+	return lockPreparedPostSessionWithGate(ctx, tx, account, token, nil)
+}
+
+// The final transaction locks the account, restrictions and session in that
+// order. When supplied, the Gate lock is appended as the last statement.
+// The batch only acquires rows; the caller still evaluates authorization.
+func lockPreparedPostSessionWithGate(ctx context.Context, tx pgx.Tx, account uuid.UUID, token [32]byte, gate *preparedGateLock) (a credentialAccount, session credentialSession, mute restriction, err error) {
 	a.account, session.token = account, token
 	batch := &pgx.Batch{}
 	batch.Queue(`SELECT state,session_generation FROM c_auth.accounts WHERE account_id=$1 FOR UPDATE`, account)
 	batch.Queue(`SELECT ban_state,ban_ends_at,mute_state,mute_ends_at FROM c_auth.account_restrictions WHERE account_id=$1 FOR UPDATE`, account)
 	batch.Queue(lockCredentialSessionSQL, account, token[:])
+	if gate != nil {
+		gate.queue(batch)
+		defer readtiming.Span(ctx, "gate_session_batch")()
+	}
 	results := tx.SendBatch(ctx, batch)
 	defer func() {
 		if closeErr := results.Close(); closeErr != nil {
@@ -38,7 +44,49 @@ func lockPreparedPostSession(ctx context.Context, tx pgx.Tx, account uuid.UUID, 
 	} else if err != nil {
 		err = ErrAuthorizationUnavailable
 	}
+	if gate != nil && (err == nil || errors.Is(err, ErrSessionInvalid)) {
+		if e := gate.scan(ctx, tx, results.QueryRow()); e != nil {
+			err = ErrAuthorizationUnavailable
+		}
+	}
 	return
+}
+
+// A prepared final read queues the Gate lock after the caller's locks, on
+// the same transaction. The normal Gate checks consume that locked row.
+type preparedGateLock struct {
+	gate   *PostgresAuthorizationGate
+	leader bool
+	row    gateRow
+}
+
+func (p *preparedGateLock) queue(batch *pgx.Batch) {
+	strength := " FOR SHARE"
+	if p.leader {
+		strength = " FOR UPDATE"
+	}
+	batch.Queue(p.gate.gateRowSQL() + strength)
+}
+
+func (p *preparedGateLock) scan(ctx context.Context, tx pgx.Tx, source pgx.Row) error {
+	row, err := scanGateRow(source)
+	if err == nil {
+		p.row = row
+		observeGateRowAcquired(ctx, tx)
+	}
+	return err
+}
+
+func (p *preparedGateLock) commit(ctx context.Context, tx pgx.Tx, expected uint64, validate func(AuthorizationDecision) error) (AuthorizationDecision, error) {
+	defer readtiming.Span(ctx, "gate_commit_authorized")()
+	if p.leader {
+		readtiming.Span(ctx, "gate_read_leader_attempt")()
+		decision, err := p.gate.commitAuthorizedWithGateRow(ctx, tx, p.row, expected, validate)
+		observeReadLeaderResult(ctx, err)
+		return decision, err
+	}
+	readtiming.Span(ctx, "gate_read_follower")()
+	return p.gate.commitAuthorizedReadFollower(ctx, tx, p.row, expected, validate)
 }
 
 // The proof and display counters remain two fresh SQL statements. They are
@@ -63,8 +111,8 @@ func (p *feedReadProof) revalidateWithViewCounts(ctx context.Context, tx pgx.Tx,
 	if e != nil {
 		return nil, e
 	}
-	if !bytes.Equal(current, p.versions) {
-		return nil, errReadConflict
+	if e = p.compare(ctx, current); e != nil {
+		return nil, e
 	}
 	rows, e := results.Query()
 	if e != nil {
