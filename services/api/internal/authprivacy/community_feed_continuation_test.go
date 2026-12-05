@@ -96,11 +96,10 @@ func TestFeedContinuationPreviewsPostgres(t *testing.T) {
 	preparedReadPool(t, f.l, func(attempt int) {
 		if attempt == 1 {
 			mustExec(t, f.l.cp, "UPDATE c_posts.posts SET moderation_hidden=true WHERE post_id=$1", f.post)
-			return
+			// The first batch already picked its lock strength. Open the next
+			// election window before the rebuilt attempt constructs its batch.
+			forceLabReadGroupLeader(f.l)
 		}
-		// The conflicting attempt consumes the election window, so re-elect the
-		// rebuilt attempt; it still must publish exactly one checkpoint.
-		forceLabReadGroupLeader(f.l)
 	})
 	rebuilt, stages := read()
 	if stages["feed.prepared_read_conflict"].Calls != 1 || stages["feed.finalize_read"].Calls != 2 ||
