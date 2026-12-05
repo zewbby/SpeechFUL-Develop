@@ -549,7 +549,7 @@ func (c *Community) CleanupRecoveryState(ctx context.Context, limit int) (int64,
 	if limit < 1 || limit > 1000 {
 		return 0, ErrResetIntentInvalid
 	}
-	decision, err := c.gate.Snapshot(ctx)
+	decision, err := c.sweepDecision(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -581,6 +581,9 @@ func (c *Community) CleanupRecoveryState(ctx context.Context, limit int) (int64,
 	rows.Close()
 	if err != nil {
 		return 0, err
+	}
+	if len(candidates) == 0 {
+		return 0, nil
 	}
 	var count int64
 	for _, item := range candidates {
@@ -680,6 +683,9 @@ func (c *Community) cleanupRecoveryEvents(ctx context.Context, decision Authoriz
 	rows.Close()
 	if err != nil {
 		return ErrAuthorizationUnavailable
+	}
+	if len(ids) == 0 {
+		return nil
 	}
 	_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {
 		_, e := tx.Exec(ctx, `DELETE FROM c_auth.security_events WHERE event_id=ANY($1::uuid[])

@@ -461,6 +461,11 @@ func (g *PostgresAuthorizationGate) commitAuthorizedWithGateRow(ctx context.Cont
 			reason = "ANCHOR_WRITE_FAILURE"
 			return err
 		}
+		// Protected reads defer local synchronous commit. A checkpoint commit
+		// must stay durable, so restore it before the row update and commit.
+		if _, err := tx.Exec(finish, `SET LOCAL synchronous_commit = on`); err != nil {
+			return err
+		}
 		_, err := tx.Exec(finish, `UPDATE `+g.schema+`.authorization_gate SET trusted_high_watermark=$1,
 			evidence_version=$2,evidence_issued_at=$3,evidence_valid_until=$4,checkpoint_id=$5 WHERE singleton_id=1`,
 			decision.TrustedAt, int64(e.Version), e.IssuedAt, e.ValidUntil, updated.CheckpointID)

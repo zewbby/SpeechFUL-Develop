@@ -256,7 +256,11 @@ func (c *Community) withPostSessionAtPreparedShared(ctx context.Context, token [
 
 func (c *Community) withPostSessionAtPreparedMode(ctx context.Context, token [32]byte, account uuid.UUID, decision AuthorizationDecision, expectedSessionGeneration *int64, prepare postSessionPrepare, action postSessionAction, sharedRead bool) (PostResponse, error) {
 	var result PostResponse
-	tx, err := begin(ctx, c.pool)
+	start := begin
+	if sharedRead {
+		start = beginRead
+	}
+	tx, err := start(ctx, c.pool)
 	if err != nil {
 		return result, ErrAuthorizationUnavailable
 	}

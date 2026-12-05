@@ -14,7 +14,7 @@ func (c *Community) CleanupCredentialState(ctx context.Context, limit int) (int6
 	if limit < 1 || limit > 1000 {
 		return 0, ErrIntentInvalid
 	}
-	d, err := c.gate.Snapshot(ctx)
+	d, err := c.sweepDecision(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -27,10 +27,12 @@ func (c *Community) CleanupCredentialState(ctx context.Context, limit int) (int6
 		c.gate.Abort(ctx, tx)
 		return 0, ErrAuthorizationUnavailable
 	}
-	_, err = c.gate.CommitAuthorized(ctx, tx, d.Generation, func(f AuthorizationDecision) error {
-		_, e := tx.Exec(ctx, `UPDATE c_auth.request_results SET state='EXPIRED',request_hmac=NULL,hmac_key_version=NULL,intent_id=NULL,reset_intent_id=NULL,credential_change_id=NULL,auth_challenge_id=NULL,result_code=NULL,expires_at=NULL WHERE key_digest=ANY($1::bytea[]) AND state='LIVE' AND expires_at<=$2`, keys, f.TrustedAt)
-		return e
-	})
+	if len(keys) > 0 {
+		_, err = c.gate.CommitAuthorized(ctx, tx, d.Generation, func(f AuthorizationDecision) error {
+			_, e := tx.Exec(ctx, `UPDATE c_auth.request_results SET state='EXPIRED',request_hmac=NULL,hmac_key_version=NULL,intent_id=NULL,reset_intent_id=NULL,credential_change_id=NULL,auth_challenge_id=NULL,result_code=NULL,expires_at=NULL WHERE key_digest=ANY($1::bytea[]) AND state='LIVE' AND expires_at<=$2`, keys, f.TrustedAt)
+			return e
+		})
+	}
 	c.gate.Abort(ctx, tx)
 	if err != nil {
 		return 0, err

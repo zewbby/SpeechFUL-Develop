@@ -117,7 +117,7 @@ func (c *Community) cleanupPostEditImages(ctx context.Context, limit int) (int64
 	if !c.PostsEnabled() || !c.posts.editEnabled {
 		return 0, nil
 	}
-	decision, err := c.gate.Snapshot(ctx)
+	decision, err := c.sweepDecision(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -126,6 +126,14 @@ func (c *Community) cleanupPostEditImages(ctx context.Context, limit int) (int64
 		return 0, ErrAuthorizationUnavailable
 	}
 	defer observedAuthorizationAbort(ctx, c.gate, tx)
+	var pending bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM c_posts.post_edit_media
+ WHERE command_digest IS NOT NULL AND staged_at<=$1)`, decision.TrustedAt.Add(-postEditStageLifetime)).Scan(&pending); err != nil {
+		return 0, ErrAuthorizationUnavailable
+	}
+	if !pending {
+		return 0, nil
+	}
 	var removed int64
 	_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {
 		result, err := tx.Exec(ctx, `WITH expired AS (

@@ -43,7 +43,9 @@ func (c *Community) CleanRecommendation(ctx context.Context, maxRows int) (int, 
 	// in CommitAuthorized. A generation change therefore stops the pass; newly
 	// due objects can wait for the next pass instead of publishing another
 	// durable preflight checkpoint for every row (including the empty tail).
-	d, err := c.gate.Snapshot(ctx)
+	// The sweep decision only reads evidence, so an empty pass leaves no
+	// checkpoint behind.
+	d, err := c.sweepDecision(ctx)
 	if err != nil {
 		return 0, err
 	}

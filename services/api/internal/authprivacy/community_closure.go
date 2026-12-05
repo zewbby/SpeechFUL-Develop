@@ -395,7 +395,7 @@ func (c *Community) FinalizeDueClosures(ctx context.Context, limit int) (int64, 
 	if limit < 1 || limit > 1000 {
 		return 0, ErrIntentInvalid
 	}
-	decision, err := c.gate.Snapshot(ctx)
+	decision, err := c.sweepDecision(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -417,6 +417,9 @@ func (c *Community) FinalizeDueClosures(ctx context.Context, limit int) (int64, 
 	rows.Close()
 	if err != nil {
 		return 0, ErrAuthorizationUnavailable
+	}
+	if len(accounts) == 0 {
+		return 0, nil
 	}
 	var closed int64
 	for _, account := range accounts {
@@ -629,7 +632,7 @@ func (c *Community) CleanupClosureStatuses(ctx context.Context, limit int) (int6
 	if limit < 1 || limit > 1000 {
 		return 0, ErrIntentInvalid
 	}
-	decision, err := c.gate.Snapshot(ctx)
+	decision, err := c.sweepDecision(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -734,6 +737,9 @@ func (c *Community) expireClosureResults(ctx context.Context, decision Authoriza
 		ORDER BY key_digest LIMIT $2 FOR UPDATE SKIP LOCKED`, decision.TrustedAt, limit)
 	if err != nil {
 		return ErrAuthorizationUnavailable
+	}
+	if len(keys) == 0 {
+		return nil
 	}
 	_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {
 		_, e := tx.Exec(ctx, `UPDATE c_auth.request_results SET state='EXPIRED',request_hmac=NULL,hmac_key_version=NULL,
