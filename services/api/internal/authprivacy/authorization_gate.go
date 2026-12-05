@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -30,12 +31,15 @@ const authorizationReadCommitInterval = time.Second
 // authorizationSkew.
 const authorizationWriteCommitInterval = 20 * time.Millisecond
 
-// authorizationWriteRefreshTimeout bounds the detached checkpoint refresh. The
-// refresh queues for the exclusive Gate row lock, so a short budget keeps a
-// stalled refresh from holding newly arriving shared writers behind it; the
-// business transaction is already durable and a later window retries the
-// advance.
-const authorizationWriteRefreshTimeout = 50 * time.Millisecond
+// authorizationWriteRefreshWindow bounds one detached checkpoint refresh,
+// including its retries. The business transaction is already durable, so the
+// refresh never delays or fails a caller; a later window elects a new attempt.
+const authorizationWriteRefreshWindow = 200 * time.Millisecond
+
+// authorizationWriteRefreshRetry spaces non-blocking attempts at the exclusive
+// Gate row lock. A NOWAIT request never queues behind shared writers, so a busy
+// row neither stalls them nor holds a pool connection while it is retried.
+const authorizationWriteRefreshRetry = 2 * time.Millisecond
 
 var ErrAuthorizationUnavailable = errors.New("authorization safety gate unavailable")
 
@@ -87,6 +91,7 @@ type PostgresAuthorizationGate struct {
 	signatures          *authorizationSignatureMemo
 	readCommit          *atomic.Int64
 	writeCommit         *atomic.Int64
+	writeRefresh        atomic.Bool
 	feedCheckpoint      *atomic.Bool
 	readCandidates      *candidateReadGroup
 }
@@ -141,6 +146,12 @@ func (g *PostgresAuthorizationGate) readGateRow(ctx context.Context, tx pgx.Tx) 
 
 func (g *PostgresAuthorizationGate) readGateRowShared(ctx context.Context, tx pgx.Tx) (gateRow, error) {
 	return readLockedGateRow(ctx, tx, g.gateRowSQL()+" FOR SHARE")
+}
+
+// readGateRowNoWait takes the Gate row exclusively without queueing. A busy row
+// returns SQLSTATE 55P03 instead of placing the refresh ahead of shared writers.
+func (g *PostgresAuthorizationGate) readGateRowNoWait(ctx context.Context, tx pgx.Tx) (gateRow, error) {
+	return readLockedGateRow(ctx, tx, g.gateRowSQL()+" FOR UPDATE NOWAIT")
 }
 
 func readLockedGateRow(ctx context.Context, tx pgx.Tx, sql string) (gateRow, error) {
@@ -573,10 +584,31 @@ func (g *PostgresAuthorizationGate) CommitAuthorizedWrite(ctx context.Context, t
 	}
 	if leader {
 		// The business transaction is durable. Advance the independent checkpoint
-		// separately so the exclusive Gate lock never spans business work.
-		g.refreshWriteCheckpoint(ctx, expected)
+		// separately so the exclusive Gate lock never spans business work and a
+		// busy row never delays the caller.
+		g.scheduleWriteRefresh(ctx, expected)
 	}
 	return decision, nil
+}
+
+var errWriteRefreshBusy = errors.New("authorization gate row busy")
+
+// scheduleWriteRefresh starts at most one detached checkpoint refresh. The
+// elected caller only signals; the goroutine retries a non-blocking exclusive
+// row lock until it publishes the checkpoint or its window expires. A busy Gate
+// row therefore never delays a committed business write, and queued refreshes
+// never stand in front of shared writers.
+func (g *PostgresAuthorizationGate) scheduleWriteRefresh(ctx context.Context, expected uint64) {
+	if !g.writeRefresh.CompareAndSwap(false, true) {
+		return
+	}
+	base := context.WithoutCancel(ctx)
+	go func() {
+		defer g.writeRefresh.Store(false)
+		refreshCtx, cancel := context.WithTimeout(base, authorizationWriteRefreshWindow)
+		defer cancel()
+		g.refreshWriteCheckpoint(refreshCtx, expected)
+	}()
 }
 
 // refreshWriteCheckpoint publishes the independent checkpoint after an elected
@@ -584,16 +616,41 @@ func (g *PostgresAuthorizationGate) CommitAuthorizedWrite(ctx context.Context, t
 // already durable, so a failed or timed-out refresh is left to a later window
 // and never turns a committed write into a caller-visible failure.
 func (g *PostgresAuthorizationGate) refreshWriteCheckpoint(ctx context.Context, expected uint64) {
-	refreshCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), authorizationWriteRefreshTimeout)
-	defer cancel()
-	tx, err := begin(refreshCtx, g.pool)
-	if err == nil {
-		_, err = g.CommitAuthorized(refreshCtx, tx, expected)
-		if err != nil {
-			_ = tx.Rollback(refreshCtx)
+	for {
+		err := g.refreshWriteCheckpointOnce(ctx, expected)
+		if !errors.Is(err, errWriteRefreshBusy) {
+			observeWriteRefreshResult(ctx, err)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			observeWriteRefreshResult(ctx, ctx.Err())
+			return
+		case <-time.After(authorizationWriteRefreshRetry):
 		}
 	}
-	observeWriteRefreshResult(refreshCtx, err)
+}
+
+func (g *PostgresAuthorizationGate) refreshWriteCheckpointOnce(ctx context.Context, expected uint64) error {
+	tx, err := begin(ctx, g.pool)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	row, err := g.readGateRowNoWait(ctx, tx)
+	if err != nil {
+		if isGateRowBusy(err) {
+			return errWriteRefreshBusy
+		}
+		return err
+	}
+	_, err = g.commitAuthorizedWithGateRow(ctx, tx, row, expected)
+	return err
+}
+
+func isGateRowBusy(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "55P03"
 }
 
 // writeCommitDue elects one caller per interval to publish the durable commit

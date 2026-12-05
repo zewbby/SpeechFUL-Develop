@@ -18,6 +18,37 @@ func holdWriteGroupWindow(c *gateControl) {
 	c.gate.writeCommit.Store(c.clock.now().UnixNano())
 }
 
+// waitWriteCheckpoint waits for the detached refresh of an elected write to
+// publish the independent checkpoint.
+func waitWriteCheckpoint(t *testing.T, c *gateControl, before gateRow) gateRow {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		row := gateRowForTest(t, c)
+		if row.highwater.After(before.highwater) && row.checkpoint != before.checkpoint {
+			return row
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("write group did not advance the checkpoint: before=%+v after=%+v", before, row)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func waitTraceCalls(t *testing.T, trace *readtiming.Trace, name string, want int64) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if got := trace.Snapshot().Stages[name].Calls; got == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("trace stage %q calls = %d, want %d: %v", name, trace.Snapshot().Stages[name].Calls, want, trace.Snapshot().Stages)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func commitWriteForTest(t *testing.T, c *gateControl, generation uint64, validate ...func(AuthorizationDecision) error) (AuthorizationDecision, error) {
 	t.Helper()
 	ctx := context.Background()
@@ -49,10 +80,11 @@ func TestGateWriteGroupLeaderAdvancesAndFollowerDoesNotPostgres(t *testing.T) {
 	if _, e = c.gate.CommitAuthorizedWrite(leaderCtx, tx, base.Generation); e != nil {
 		t.Fatal(e)
 	}
+	waitTraceCalls(t, leaderTrace, "anchor_write", 1)
+	afterLeader := waitWriteCheckpoint(t, c, before)
 	if leaderTrace.Snapshot().Stages["anchor_write"].Calls != 1 {
 		t.Fatal("write leader did not publish the durable checkpoint")
 	}
-	afterLeader := gateRowForTest(t, c)
 	if !afterLeader.highwater.After(before.highwater) || afterLeader.checkpoint == before.checkpoint {
 		t.Fatal("write leader did not advance the checkpoint", before, afterLeader)
 	}
@@ -269,10 +301,9 @@ func TestGateWriteGroupLeaderFailureRetriesNextWindowPostgres(t *testing.T) {
 	if _, e = c.gate.CommitAuthorizedWrite(txCtx, tx2, base.Generation); e != nil {
 		t.Fatal(e)
 	}
-	if trace.Snapshot().Stages["anchor_write"].Calls != 1 {
-		t.Fatal("next window did not elect a new write leader", fmt.Sprint(trace.Snapshot().Stages))
-	}
-	if row := gateRowForTest(t, c); !row.highwater.After(before.highwater) {
+	waitTraceCalls(t, trace, "anchor_write", 1)
+	after := waitWriteCheckpoint(t, c, before)
+	if !after.highwater.After(before.highwater) {
 		t.Fatal("retried write leader did not advance the checkpoint")
 	}
 }
