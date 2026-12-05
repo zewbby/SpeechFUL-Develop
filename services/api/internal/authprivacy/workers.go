@@ -56,6 +56,7 @@ type DurableWorker struct {
 	observe     WorkerObserver
 	commentWake <-chan struct{}
 	commentTask durableTask
+	commentRun  sync.Mutex
 }
 
 func NewCommunityWorker(c *Community, config WorkerConfig, sign Signer, receive ReceiptReceiver, observe WorkerObserver) (*DurableWorker, error) {
@@ -184,7 +185,9 @@ func (w *DurableWorker) runRound(ctx context.Context, wake <-chan struct{}) erro
 		if healthy {
 			select {
 			case <-wake:
+				w.commentRun.Lock()
 				run(w.commentTask)
+				w.commentRun.Unlock()
 			default:
 			}
 		}
@@ -200,7 +203,9 @@ func (w *DurableWorker) runRound(ctx context.Context, wake <-chan struct{}) erro
 				}
 				if task.name == "comments" {
 					commentClass.Lock()
+					w.commentRun.Lock()
 					run(task)
+					w.commentRun.Unlock()
 					commentClass.Unlock()
 				} else {
 					tryPublication()
@@ -233,6 +238,15 @@ func (w *DurableWorker) Run(ctx context.Context) error {
 	if w == nil || w.config.Validate() != nil {
 		return errors.New("invalid durable worker")
 	}
+	var hints sync.WaitGroup
+	if w.commentWake != nil {
+		hints.Add(1)
+		go func() {
+			defer hints.Done()
+			w.runCommentHints(ctx)
+		}()
+		defer hints.Wait()
+	}
 	delay := w.config.Interval
 	wake := w.commentWake
 	for {
@@ -254,6 +268,45 @@ func (w *DurableWorker) Run(ctx context.Context) error {
 	}
 }
 
+// A committed comment must not wait for a long maintenance round. Hints are
+// serviced on their own goroutine so publication keeps draining while posts or
+// cleanup passes run; passes stay serialized with the scheduled comment class
+// through commentRun, so the pool and Gate still see one batch at a time.
+func (w *DurableWorker) runCommentHints(ctx context.Context) {
+	var backoff time.Duration
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-w.commentWake:
+		}
+		if backoff > 0 {
+			timer := time.NewTimer(backoff)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
+		}
+		observation, err := w.runCommentPass(ctx)
+		if w.observe != nil {
+			w.observe(observation)
+		}
+		if err != nil {
+			backoff = min(w.config.MaxBackoff, max(w.config.Interval, backoff*2))
+		} else {
+			backoff = 0
+		}
+	}
+}
+
+func (w *DurableWorker) runCommentPass(ctx context.Context) (WorkerObservation, error) {
+	w.commentRun.Lock()
+	defer w.commentRun.Unlock()
+	return w.runTask(ctx, w.commentTask)
+}
+
 // Only the comment class runs on a hint, with the normal batch and timeout.
 // A fixed deadline preserves maintenance progress under continuous sends.
 func (w *DurableWorker) waitForNextRound(ctx context.Context, delay time.Duration, healthy bool) {
@@ -271,7 +324,7 @@ func (w *DurableWorker) waitForNextRound(ctx context.Context, delay time.Duratio
 		case <-timer.C:
 			return
 		case <-wake:
-			observation, err := w.runTask(ctx, w.commentTask)
+			observation, err := w.runCommentPass(ctx)
 			if w.observe != nil {
 				w.observe(observation)
 			}

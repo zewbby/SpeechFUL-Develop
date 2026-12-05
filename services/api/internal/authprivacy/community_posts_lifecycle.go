@@ -181,7 +181,7 @@ func (c *Community) publishPostCandidate(ctx context.Context, account, task uuid
 	if err = tx.QueryRow(ctx, `SELECT mute_state,mute_ends_at FROM c_auth.account_restrictions WHERE account_id=$1`, account).Scan(&mute.state, &mute.ends); err != nil {
 		return ErrAuthorizationUnavailable
 	}
-	_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {
+	err = c.commitContentWrite(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {
 		if e := c.checkPostProtocolKeys(ctx, tx); e != nil {
 			return e
 		}

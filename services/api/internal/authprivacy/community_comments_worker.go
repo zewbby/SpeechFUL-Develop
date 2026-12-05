@@ -15,8 +15,10 @@ import (
 
 // Give overlapping receipt transactions the first turn at the shared Gate.
 // A full transaction's worth of commits can be published immediately.
-// A trickle of completions also releases a hint after half a second.
-const commentPublicationBatchSize = 16
+// A trickle of completions also releases a hint after half a second. The batch
+// stays small because its shared Gate row lock is held for the whole publish
+// loop and delays the elected checkpoint refresh behind it.
+const commentPublicationBatchSize = 4
 
 type commentPublicationHints struct {
 	wake       chan struct{}
@@ -207,7 +209,7 @@ func (c *Community) publishCommentBatch(ctx context.Context, jobs []commentPubli
 		return 0, err
 	}
 	failedAt := 0
-	_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {
+	err = c.commitContentWrite(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {
 		if err := c.checkPostProtocolKeys(ctx, tx); err != nil {
 			return err
 		}
