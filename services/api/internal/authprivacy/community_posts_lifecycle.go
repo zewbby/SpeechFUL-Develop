@@ -168,7 +168,15 @@ func (c *Community) publishPostCandidate(ctx context.Context, account, task uuid
 	if err != nil {
 		return ErrAuthorizationUnavailable
 	}
-	defer c.gate.Abort(ctx, tx)
+	finished := false
+	defer func() {
+		// A successful commit already persisted the final authority. Aborting
+		// afterwards opens a new transaction and contends for the global gate
+		// row for nothing; publishCommentBatch guards the same way.
+		if !finished {
+			_ = c.gate.Abort(ctx, tx)
+		}
+	}()
 	var accountState string
 	if err = tx.QueryRow(ctx, `SELECT state FROM c_auth.accounts WHERE account_id=$1 FOR UPDATE`, account).Scan(&accountState); err != nil {
 		return ErrAuthorizationUnavailable
@@ -240,6 +248,9 @@ func (c *Community) publishPostCandidate(ctx context.Context, account, task uuid
 	if errors.Is(err, errPostProtocolIntegrity) {
 		_ = c.gate.Abort(ctx, tx)
 		return c.freezePostProtocol(ctx)
+	}
+	if err == nil {
+		finished = true
 	}
 	return err
 }
