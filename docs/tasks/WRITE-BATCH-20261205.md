@@ -3,12 +3,12 @@
 - 模式：常规
 - 负责人／状态维护人：当前 Session
 - 执行 Session（指挥模式）：无
-- 分支／Worktree／PR：`perf/write-batch-20261205` @ `d7974cc`（基于 `1771155`；基线 `470be28`，含读优化 `b1be4be`）；`E:\speechful-read800`；PR 未创建
+- 分支／Worktree／PR：`perf/write-batch-20261205` @ `58eb356`（功能基线 `d7974cc`，含 post 复测文档 `f0726fa`；基线 `470be28`，含读优化 `b1be4be`）；`E:\speechful-read800`；PR 未创建
 - 本轮规则版本（指挥模式）：不适用
-- 授权依据与边界：用户 2026-12-05 明确选择“按 10–20ms 窗口实施（推荐）”，授权把 C Safety Gate 内容写提交改为窗口内共享 checkpoint 的批量推进，并复测 300/400/500 rps。授权不含 Push/PR/合并/部署；不含 V Gate、认证/凭据/恢复等账号写路径的批量改造；不含正式数据修改；不含数据库 schema 变更。
+- 授权依据与边界：用户 2026-12-05 明确选择“按 10–20ms 窗口实施（推荐）”，授权把 C Safety Gate 内容写提交改为窗口内共享 checkpoint 的批量推进，并复测 300/400/500 rps。用户 2026-12-06 追加批准评论 live 计数的推荐修复（含该计数表的 schema 变更）并复测 2 轮，该授权覆盖上述“不含数据库 schema 变更”的限制。其余边界不变：不含 Push/PR/合并/部署；不含 V Gate、认证/凭据/恢复等账号写路径的批量改造；不含正式数据修改。
 - 需求确认：目标为三条内容写接口（帖子/评论/DM）合计 300 rps 时 P99 ≤100ms。已确认取舍：窗口内写共享同一 anchor 推进点，回滚检测粒度从逐写变为 ≤10–20ms；业务数据仍由 PostgreSQL WAL 持久化。窗口取值 20ms（用户批准区间上界，优先吞吐）。读路径现有 1s checkpoint 粒度可作先例。未决：无。
 - 更新日期：2026-12-06
-- 状态：实现 完成；验证 完成（混合 300 rps 用户目标 PASS；400/500 记录在案；800 读回归 P99/错误 PASS、Max 未达标且同环境基线同样超限，见“800 rps 读回归”；单接口 300 rps 见“单接口 300 rps × 3”：DM PASS、post 3/5 轮 PASS（第 3、5 轮 429）、comment FAIL；已知限制见“检查点推进速率与偏差”）；合并 未合并；发布 未发布
+- 状态：实现 完成；验证 完成（混合 300 rps 用户目标 PASS；400/500 记录在案；800 读回归 P99/错误 PASS、Max 未达标且同环境基线同样超限，见“800 rps 读回归”；单接口 300 rps 见“单接口 300 rps × 3”：DM PASS、post 3/5 轮 PASS（第 3、5 轮 429）；comment 根因修复后 2 轮 PASS，见“评论单接口修复”；已知限制见“检查点推进速率与偏差”）；合并 未合并；发布 未发布
 
 ## 目标与范围
 
@@ -155,8 +155,35 @@
 - 容量账：24 连接 ÷ 约 110ms/请求 ≈ 218/s，与三轮 212–235 rps 吻合；500 VU ÷ 220/s ≈ 2.3s 周转，与 P50 1.34–2.10s、P99 约 3s 一致。PG CPU 1,592–1,663%（14–16 核）说明是吞吐饱和，不是核数余量。
 - 次要因素：gate 行刷新在持有 `FOR UPDATE` 时以 `synchronous_commit=on` 提交，58s 内 gate 行 UPDATE +12；等待采样 WALSync 48.4%、Lock:transactionid 52.7%（1–2 个等待者）、IO:DataFileRead 15–19%、BufferMapping 11.8%，共享 gate 查询 70/82 条采样 ≥1s。全表扫描的 IO/buffer 争用放大这些尾等待，但 gate 查询在活跃采样中约 0.9 条/次，池未被整体卡死，主约束仍是计数查询的连接占用。
 - 发布：ACCEPTED 每轮净增约 12–13k（0→38,405），发布轮询的 `ORDER BY (x.image IS NULL OR EXISTS…)` 用不上 `comment_pending` 部分索引，加重 WAL/IO；混合 300 rps 下评论仅约 87/s（约为上限的 40%），故达标。
-- 可行修复（未授权，不实施）：① 维护每账号 live 可见任务计数（schema 变更，O(1)）；② live 任务覆盖/部分索引 + 按 task 的 latest-version 探测（单独改写仍需扫每账号约 1,426 条历史 task，实测 25ms，不够）；③ 将 `shared_buffers` 提到大于 `attempts` 工作集以减少读放大（环境调参）。
+- 可行修复：① 维护每账号 live 可见任务计数（schema 变更，O(1)）——2026-12-06 已获用户批准并实施，见“评论单接口修复”；② live 任务覆盖/部分索引 + 按 task 的 latest-version 探测（单独改写仍需扫每账号约 1,426 条历史 task，实测 25ms，不够，未采用）；③ 将 `shared_buffers` 提到大于 `attempts` 工作集以减少读放大（环境调参，未采用）。
 - 证据：诊断脚本与输出在 `E:\speechful-loadtest`（`diag-comment.sh`、`diag-comment/`、`explain-live*.sql`），未复制进任务证据目录。
+
+## 评论单接口修复：维护式 live 计数（2026-12-06）
+
+- 授权：用户 annotation「按你的来把修复后再跑两轮」批准推荐方案①（新增每账号 live 计数、O(1) 读取）并复测 2 轮；该授权明确覆盖计数表的 schema 变更，仍不含 Push/PR/合并/发布。
+- 实现（`58eb356`）：
+  - migration 0060 新增 `c_comments.owner_live_counts(owner_account_id PK, live_count int CHECK>=0)`；`SECURITY DEFINER SET search_path=pg_catalog` 单函数 + 两个触发器维护 live 定义（`owner_visible` 且最新 attempt 版本为 `ACCEPTED`/`FAILED`）。迁移按该定义回填。
+  - 运行时仅授予 SELECT；启动校验新增表、两个触发器与最小权限断言；accept 路径以 `COALESCE(live_count,0)` 替代原对 603k 行 `attempts` 的扫描，128/账号上限与 `TASK_LIMIT_REACHED → PERMISSION_DENIED` 回执词表不变。
+  - 锁序：accept 先锁 `c_auth.accounts` 再写 attempt 计数行；发布侧按账号 UUID 排序持 `FOR NO KEY UPDATE`，同账号 accept/发布串行，无计数行死锁环。
+  - 测试（全部 PASS）：`TestCommentLiveCountMaintenancePostgres`（0→2、FAILED 重试不重复计数、发布 −2、放弃 −1、上限拒绝、回落再受理）；完整评论/帖子 schema 隔离套件（authprivacy 57.2s + authprivacyhttp 9.4s）；DM、收件箱、身份头像、feed、推荐 goose 与 runtime closure。
+- 迁移 Up SQL sha256 `7f84ea0a…`（3,695 B）；Down 有意禁止（需前向修复）。
+- 开发库应用：只应用 0060 对象，0055–0059 保持未应用以固定 0054 基线。首次把账本写成 60 触发启动 `database_schema`——推荐 schema 校验要求“已应用版本 ≥56 必须存在 `c_recommendation`”；撤销该账本行（对象保留）后 `CheckDatabase` 全项通过。该库为一次性压测库；全量重建须从 0054 正常执行 goose。
+- 部署：`community.live-count-0060` sha256 `97f2d619…`（23,154,085 B），`https://127.0.0.1:8443/health/ready` = 200。
+
+### 修复后评论单接口 300 rps × 2
+
+- 条件：100% comment publish、500 并发、30s 预热 + 60s 测量、配置 `d483a9a5…`、harness `f18b6115…`；两轮衔接，未重启服务。
+
+| 轮次 | 实际 rps | P50 (ms) | P99 (ms) | P999 (ms) | Max (ms) | 错误 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 299.81 | 6.75 | 84.31 | 163.38 | 203.07 | 0 |
+| 2 | 299.85 | 6.41 | 50.67 | 160.84 | 198.38 | 0 |
+
+- PASS：两轮吞吐 299.81/299.85 rps、P99 84.31/50.67ms、0 错误（全部 202）；对比修复前 211.98–235.39 rps、P99 2,939–3,186ms。
+- 积压与计数：每轮结束 `c_comments.attempts` ACCEPTED=0；`owner_live_counts` 500 行、0 删除、111,786 次 UPDATE，`max/sum live_count=0`，与 canonical 查询零偏差（0|0）。
+- 资源（sampler 峰值）：PG CPU r1 963.7% / r2 166.0%（修复前 1,592–1,663%）、db_active 21/5、未授予锁 2/1、app CPU 100%/92%。
+- 评论 accept→publish（异步提示）P99 998.39 / 137.19ms、Max 1,034.12 / 234.62ms。
+- 证据：`evidence/write-batch-20261205/single-iface-300-livecount/`（version-info、2×load-report/stats/counters/sampler/out）。
 
 ## 400 rps 复测
 
@@ -243,5 +270,6 @@
 ## 阻碍与下一步
 
 - 用户目标（300 rps、P99 ≤100ms 取三轮平均）已达成；400/500 与读回归按上表记录。
+- 评论单接口上限已由 `58eb356` 修复并两轮 PASS（299.8 rps、P99 50.67–84.31ms）；migration 0060 仅应用于一次性压测库与测试环境，未进入任何正式环境。
 - 已知偏差两处：检查点推进为机会式（≤20ms 未达成，见上节）；帖子发布在持续写载下停摆（既有容量限制）。
-- 未执行：Push、PR、合并、部署；P2-1 类 schema/协议变更未获授权。
+- 未执行：Push、PR、合并、部署（含正式库迁移）；其余 schema/协议变更未获授权。
