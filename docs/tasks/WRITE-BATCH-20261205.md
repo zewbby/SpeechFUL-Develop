@@ -3,12 +3,12 @@
 - 模式：常规
 - 负责人／状态维护人：当前 Session
 - 执行 Session（指挥模式）：无
-- 分支／Worktree／PR：`perf/write-batch-20261205` @ `58eb356`（功能基线 `d7974cc`，含 post 复测文档 `f0726fa`；基线 `470be28`，含读优化 `b1be4be`）；`E:\speechful-read800`；PR 未创建
+- 分支／Worktree／PR：`perf/write-batch-20261205` @ `984372b`（功能基线 `d7974cc`，含 post 复测文档 `f0726fa`；基线 `470be28`，含读优化 `b1be4be`）；`E:\speechful-read800`；PR 未创建
 - 本轮规则版本（指挥模式）：不适用
-- 授权依据与边界：用户 2026-12-05 明确选择“按 10–20ms 窗口实施（推荐）”，授权把 C Safety Gate 内容写提交改为窗口内共享 checkpoint 的批量推进，并复测 300/400/500 rps。用户 2026-12-06 追加批准评论 live 计数的推荐修复（含该计数表的 schema 变更）并复测 2 轮，该授权覆盖上述“不含数据库 schema 变更”的限制。其余边界不变：不含 Push/PR/合并/部署；不含 V Gate、认证/凭据/恢复等账号写路径的批量改造；不含正式数据修改。
-- 需求确认：目标为三条内容写接口（帖子/评论/DM）合计 300 rps 时 P99 ≤100ms。已确认取舍：窗口内写共享同一 anchor 推进点，回滚检测粒度从逐写变为 ≤10–20ms；业务数据仍由 PostgreSQL WAL 持久化。窗口取值 20ms（用户批准区间上界，优先吞吐）。读路径现有 1s checkpoint 粒度可作先例。未决：无。
+- 授权依据与边界：用户 2026-12-05 明确选择“按 10–20ms 窗口实施（推荐）”，授权把 C Safety Gate 内容写提交改为窗口内共享 checkpoint 的批量推进，并复测 300/400/500 rps。用户 2026-12-06 追加批准评论 live 计数的推荐修复（含该计数表的 schema 变更）并复测 2 轮，该授权覆盖上述“不含数据库 schema 变更”的限制。用户 2026-12-06 将评论单接口目标收紧为 P99 ≤50ms，并批准按计划修复 post 发布成功后的冗余 Gate Abort、复测 2 轮。其余边界不变：不含 Push/PR/合并/部署；不含 V Gate、认证/凭据/恢复等账号写路径的批量改造；不含正式数据修改。
+- 需求确认：目标为三条内容写接口（帖子/评论/DM）合计 300 rps 时 P99 ≤100ms。已确认取舍：窗口内写共享同一 anchor 推进点，回滚检测粒度从逐写变为 ≤10–20ms；业务数据仍由 PostgreSQL WAL 持久化。窗口取值 20ms（用户批准区间上界，优先吞吐）。读路径现有 1s checkpoint 粒度可作先例。2026-12-06 用户将评论单接口 300 rps 的验收目标单独收紧为 P99 ≤50ms（其余接口与档位不变）。未决：无。
 - 更新日期：2026-12-06
-- 状态：实现 完成；验证 完成（混合 300 rps 用户目标 PASS；400/500 记录在案；800 读回归 P99/错误 PASS、Max 未达标且同环境基线同样超限，见“800 rps 读回归”；单接口 300 rps 见“单接口 300 rps × 3”：DM PASS、post 3/5 轮 PASS（第 3、5 轮 429）；comment 根因修复后 2 轮 PASS，见“评论单接口修复”；已知限制见“检查点推进速率与偏差”）；合并 未合并；发布 未发布
+- 状态：实现 完成；验证 完成（混合 300 rps 用户目标 PASS；400/500 记录在案；800 读回归 P99/错误 PASS、Max 未达标且同环境基线同样超限，见“800 rps 读回归”；单接口 300 rps 见“单接口 300 rps × 3”：DM PASS、post 3/5 轮 PASS（第 3、5 轮 429）；comment 根因修复后 2 轮 PASS（P99 50.67–84.31ms），随后目标收紧至 P99 ≤50ms，冗余 Abort 修复后 2 轮 PASS（32.54/33.40ms），见“评论单接口 P99 ≤50ms 优化”；已知限制见“检查点推进速率与偏差”）；合并 未合并；发布 未发布
 
 ## 目标与范围
 
@@ -60,6 +60,7 @@
 | 门控与业务写测试 | authlab PostgreSQL（`/tmp/sf-authlab-sock:55440`） | PASS：13/13，`ok … 35.645s`；5 写组 + 5 读组 + 评论并发发布/帖子受理/会话预检 |
 | 300 rps × 3 | `community.batch-hints2` sha256 `aad9376b…`；配置 `d483a9a5…`；`loadtest.write500` `19bdd51b…` | PASS：299.83 / 299.95 / 299.94 rps，0 错误；三轮平均 P99 post 61.82 / comment 84.19 / DM 61.29ms |
 | 单接口 300 rps × 3 | 同二进制／配置；harness `loadtest.single` `f18b6115…` | post：追加 2 轮后 3/5 轮 PASS（通过轮 P99 26.80–37.53ms），第 3、5 轮 429 上限 FAIL；comment：211.98–235.39 rps、P99 2.94–3.19s FAIL；DM：299.98–299.99 rps、P99 11.23–20.46ms PASS。详见“单接口 300 rps × 3” |
+| 评论单接口 P99 ≤50ms | `984372b` / `community.post-abort` `c561cf48…`；配置 `d483a9a5…`；harness `loadtest.single` `f18b6115…` | PASS：两轮 299.98/299.99 rps、P99 32.54/33.40ms、0 错误；轮末 ACCEPTED=0、live 计数 drift 0\|0。详见“评论单接口 P99 ≤50ms 优化” |
 | 400 rps × 3 | 同上 | 吞吐 PASS：399.86 / 399.88 / 399.81 rps，0 错误；P99 平均 post 116.07 / comment 160.80 / DM 119.79ms |
 | 500 rps × 3 | 同上 | 吞吐 499.63 / 499.83 / 498.41 rps，0 错误；P99 平均 post 221.98 / comment 265.71 / DM 230.27ms；第 2 轮 413–462ms（PG 峰值 14 核） |
 | 800 rps 读回归 | `d7974cc` / `community.batch-hints2` `aad9376b…`；`loadtest` `688b96bb…`；重建 500 帖 × 3 评论数据集 | P99/吞吐/错误 PASS：799.97 rps ×2，详情 P99 4.33 / 4.76ms、评论 11.40 / 12.15ms，0 错误；Max FAIL：详情 80.72 / 76.97ms、评论 94.51 / 128.40ms。同环境基线二进制两轮同样超限（详情 Max 60.36 / 75.49ms、评论 57.65 / 77.97ms），判定为环境尾延迟，不判定为本改动的读路径回退 |
@@ -185,6 +186,31 @@
 - 评论 accept→publish（异步提示）P99 998.39 / 137.19ms、Max 1,034.12 / 234.62ms。
 - 证据：`evidence/write-batch-20261205/single-iface-300-livecount/`（version-info、2×load-report/stats/counters/sampler/out）。
 
+## 评论单接口 P99 ≤50ms 优化：post 发布成功后的冗余 Abort（2026-12-06）
+
+- 授权：用户 2026-12-06 将评论单接口 300 rps 目标收紧为 P99 ≤50ms；在根因分析后以「按照计划优化」「继续呀」批准本修复与复测。范围仅开发机实现、测试、部署与压测，不含 Push/PR/合并/正式部署。
+- 根因（已确认）：`publishPostCandidate`（`community_posts_lifecycle.go`）在 `commitContentWrite` 成功提交后仍执行 `defer c.gate.Abort`。`Abort` 会新开事务、对全局 Gate 行 `FOR UPDATE`、取 anchor 独占 flock 后提交。上一轮 r1/r2 期间约 1 万条 ACCEPTED 帖子积压排空，每个候选（含图片未就绪的 no-op）都多一次排他 Gate 事务；该事务通常不 UPDATE gate 行，因此两轮 `gate_upd` 仅 +48/+42，未暴露在计数器里，但会排在大量 `FOR SHARE` 提交者后面并反过来阻塞后续共享提交者。评论发布批次已有 `finished` 保护（`community_comments_worker.go`），post 路径漏掉了同一写法。
+- 实现（`984372b`）：`publishPostCandidate` 引入 `finished`，仅 `!finished` 时 Abort；`commitContentWrite` 返回 nil 后置 `finished=true`；`errPostProtocolIntegrity` 的显式 Abort + freeze 与其他错误路径行为不变。`CleanupPostPayloads` 的同类无条件 Abort 未改动，记录为后续项。
+- 回归测试：新增 `TestPostPublicationSuccessDoesNotAbortGatePostgres`（`community_posts_test.go`），以 `postSessionCommitGate` 委托真实 Gate 并计数。未修复代码下 FAIL：`successful publication opened 1 gate aborts`；修复后 PASS（`aborts == 0`）。
+- 相邻回归（隔离 fixture，`run-comment-text-isolated.sh`）：13/13 PASS（新增测试 + post 原子受理 + post Gate freeze/stale session + 5×WriteGroup + 5×ReadGroup），`ok … 36.120s`；证据 `test-post-abort.txt`。
+- 构建/部署（仅开发机）：`community.post-abort` sha256 `c561cf48…`（23,155,352 B）；配置 `d483a9a5…`、harness `f18b6115…` 不变；readiness 200；goose 账本保持 54（0054），未改 schema。
+- 测前归一：posts/comments ACCEPTED=0；`owner_live_counts` 500 行、max/sum=0、canonical drift 0|0；以 owner 角色手动 ANALYZE 6 张热表（20:14:33），`n_mod_since_analyze` 清零。
+- 条件：100% comment publish、500 并发、30s 预热 + 60s 测量；两轮衔接，未重启服务。
+
+| 轮次 | 实际 rps | P50 (ms) | P90 (ms) | P95 (ms) | P99 (ms) | P999 (ms) | Max (ms) | 错误 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 299.98 | 6.26 | 8.24 | 9.29 | 32.54 | 176.73 | 237.45 | 0 |
+| 2 | 299.99 | 6.37 | 8.47 | 9.62 | 33.40 | 169.20 | 203.59 | 0 |
+| 目标 | ≥299.5 | — | — | — | ≤50 | — | — | 0 |
+
+- PASS：两轮 rps 299.98/299.99、错误 0（全部 202）、P99 32.54/33.40ms，均 ≤50ms；轮末 posts/comments ACCEPTED=0，live 计数 max/sum=0 且 drift 0|0。
+- r2 测量窗口（20:16:43–20:17:44）内 `c_comments.attempts` 仍发生一次 autoanalyze（20:16:56），P99 仍为 33.40ms；`owner_live_counts` 的 autoanalyze（20:17:58）在测量结束后。
+- 计数器：gate 行 UPDATE r1 +24 / r2 +15（修复前同参数 +48/+42）；posts PUBLISHED 全程 +0，comments PUBLISHED 每轮 +27,996（= 9,497 预热 + 18,499 测量；r2 为 9,499 + 18,497）。
+- 资源（sampler 峰值）：app CPU 78%/70%、PG CPU 343%/149%、db_active 13/5、active_waiters 9/3、未授予锁 1/1。
+- 残余尾部：P999 169–177ms、Max 204–237ms；与修复前两轮（P999 163/161ms、Max 203/198ms）同量级，P99 已由 84.31/50.67ms 降至 32.54/33.40ms。
+- 边界说明：稳态 comment-only 不产生 post 候选，本轮两轮不会触发被修路径；被修路径由回归测试覆盖，两轮验证的是稳态 P99 目标。`CleanupPostPayloads` 的同类 Abort 未在本次授权范围。
+- 证据：`evidence/write-batch-20261205/single-iface-300-tailfix/`（version-info、2×load-report/stats/counters/sampler/out、test-post-abort.txt、postcheck.txt）。
+
 ## 400 rps 复测
 
 - 条件同 300 档（`d7974cc` / `community.batch-hints2` / `d483a9a5…`），起测前帖子积压排空到每账号平均 54.6。
@@ -270,6 +296,6 @@
 ## 阻碍与下一步
 
 - 用户目标（300 rps、P99 ≤100ms 取三轮平均）已达成；400/500 与读回归按上表记录。
-- 评论单接口上限已由 `58eb356` 修复并两轮 PASS（299.8 rps、P99 50.67–84.31ms）；migration 0060 仅应用于一次性压测库与测试环境，未进入任何正式环境。
+- 评论单接口上限已由 `58eb356` 修复；目标收紧为 P99 ≤50ms 后，`984372b` 修复 post 发布成功后的冗余 Gate Abort 并两轮 PASS（299.98/299.99 rps、P99 32.54/33.40ms）。migration 0060 仅应用于一次性压测库与测试环境，未进入任何正式环境。
 - 已知偏差两处：检查点推进为机会式（≤20ms 未达成，见上节）；帖子发布在持续写载下停摆（既有容量限制）。
 - 未执行：Push、PR、合并、部署（含正式库迁移）；其余 schema/协议变更未获授权。

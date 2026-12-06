@@ -1,0 +1,31 @@
+=== RUN   TestGateReadGroupLeaderAdvancesAndFollowerDoesNotPostgres
+--- PASS: TestGateReadGroupLeaderAdvancesAndFollowerDoesNotPostgres (2.44s)
+=== RUN   TestGateReadGroupSharedReadersValidateConcurrentlyPostgres
+--- PASS: TestGateReadGroupSharedReadersValidateConcurrentlyPostgres (2.51s)
+=== RUN   TestGateReadGroupFreezeWaitsForValidatedReadPostgres
+--- PASS: TestGateReadGroupFreezeWaitsForValidatedReadPostgres (2.79s)
+=== RUN   TestGateReadGroupPendingAdvanceFailsClosedAndAbortReplaysPostgres
+--- PASS: TestGateReadGroupPendingAdvanceFailsClosedAndAbortReplaysPostgres (2.67s)
+=== RUN   TestGateReadGroupLeaderFailureRetriesNextWindowPostgres
+--- PASS: TestGateReadGroupLeaderFailureRetriesNextWindowPostgres (2.58s)
+=== RUN   TestGateWriteGroupLeaderAdvancesAndFollowerDoesNotPostgres
+--- PASS: TestGateWriteGroupLeaderAdvancesAndFollowerDoesNotPostgres (2.61s)
+=== RUN   TestGateWriteGroupSharedWritersCommitConcurrentlyPostgres
+--- PASS: TestGateWriteGroupSharedWritersCommitConcurrentlyPostgres (2.49s)
+=== RUN   TestGateWriteGroupFreezeWaitsForValidatedWritePostgres
+--- PASS: TestGateWriteGroupFreezeWaitsForValidatedWritePostgres (2.68s)
+=== RUN   TestGateWriteGroupPendingAdvanceFallsBackExclusivePostgres
+--- PASS: TestGateWriteGroupPendingAdvanceFallsBackExclusivePostgres (2.52s)
+=== RUN   TestGateWriteGroupLeaderFailureRetriesNextWindowPostgres
+--- PASS: TestGateWriteGroupLeaderFailureRetriesNextWindowPostgres (2.80s)
+=== RUN   TestPostAtomicAcceptanceOriginalReceiptAndWorkerPostgres
+--- PASS: TestPostAtomicAcceptanceOriginalReceiptAndWorkerPostgres (3.17s)
+=== RUN   TestPostPublicationSuccessDoesNotAbortGatePostgres
+--- PASS: TestPostPublicationSuccessDoesNotAbortGatePostgres (2.86s)
+=== RUN   TestPostGateFreezeAndStaleSessionFinalAuthorizationPostgres
+--- PASS: TestPostGateFreezeAndStaleSessionFinalAuthorizationPostgres (2.96s)
+PASS
+ok  	github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy	36.120s
+testing: warning: no tests to run
+PASS
+ok  	github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacyhttp	1.019s [no tests to run]
