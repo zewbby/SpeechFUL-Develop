@@ -1,0 +1,30 @@
+== ready
+200
+== pid
+1159 /home/dev/hnuhole-dev/bin/community.read-batchfix -config /home/dev/hnuhole-dev/material/c.read-opt-20261205.json
+== ledger
+54|54
+== bin/config hashes
+f9dccf1d1f0cd08e0190d274b121db5584af978a94222de67f5e2ee9f38ccc74  /home/dev/hnuhole-dev/bin/community.read-batchfix
+d483a9a55e11e5f2f057182e66ebff7d42416f2e92d4611112e99645cbf038c0  /home/dev/hnuhole-dev/material/c.read-opt-20261205.json
+== states
+posts|PUBLISHED|407854
+comments|PUBLISHED|897526
+snapshots|45936
+dm|48355|48355
+== live counters
+500|0|0
+drift|0|0
+== autoanalyze last 20 min
+c_comments.snapshots|00:49:09
+c_auth.authorization_gate|00:49:09
+c_auth.sessions|00:49:09
+c_posts.ranking_inputs|00:48:09
+c_posts.account_publication_control|00:48:09
+c_posts.read_feed_scope_versions|00:48:09
+c_comments.read_post_versions|00:42:08
+c_posts.posts|00:37:09
+c_posts.read_feed_post_versions|00:37:08
+c_dm.messages|00:35:11
+== dataset
+users=500 posts=500 comments=1500 convs=250

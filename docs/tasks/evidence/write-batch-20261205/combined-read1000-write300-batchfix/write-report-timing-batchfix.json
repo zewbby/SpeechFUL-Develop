@@ -1,0 +1,129 @@
+{
+ "achievedRPS": 299.98,
+ "measured": {
+  "_total": {
+   "errorRate": 0,
+   "errors": 0,
+   "requests": 18495
+  },
+  "comment_publish": {
+   "bytes": 584567,
+   "count": 5363,
+   "errors": 0,
+   "max": 133.21,
+   "mean": 14.08,
+   "p50": 12.86,
+   "p75": 14.62,
+   "p90": 17.06,
+   "p95": 20.23,
+   "p99": 44.37,
+   "p999": 103.82,
+   "status": {
+    "202": 5363
+   }
+  },
+  "dm_send": {
+   "bytes": 2254861,
+   "count": 10542,
+   "errors": 0,
+   "max": 118.17,
+   "mean": 9.94,
+   "p50": 8.78,
+   "p75": 10.35,
+   "p90": 12.45,
+   "p95": 15.32,
+   "p99": 38.18,
+   "p999": 79.21,
+   "status": {
+    "200": 10542
+   }
+  },
+  "post_publish": {
+   "bytes": 406630,
+   "count": 2590,
+   "errors": 0,
+   "max": 154.88,
+   "mean": 20.02,
+   "p50": 18.4,
+   "p75": 21.25,
+   "p90": 25.01,
+   "p95": 29.35,
+   "p99": 56.44,
+   "p999": 100.04,
+   "status": {
+    "202": 2590
+   }
+  }
+ },
+ "measuredEnd": "2026-12-06T16:02:14.897961618Z",
+ "measuredStart": "2026-12-06T16:01:13.242829319Z",
+ "measuredWindowSeconds": 61.66,
+ "profile": {
+  "baseURL": "https://127.0.0.1:8443",
+  "comments": 1500,
+  "concurrency": 500,
+  "conversations": 250,
+  "durationSeconds": 60,
+  "mix": "post publish 14%, comment publish 29%, dm send 57% (write-only)",
+  "ops": "writes",
+  "posts": 500,
+  "target": "local isolated C/V stack (WSL2, PostgreSQL 16.15)",
+  "targetRPS": 300,
+  "warmupSeconds": 30
+ },
+ "warmup": {
+  "_total": {
+   "errorRate": 0,
+   "errors": 0,
+   "requests": 9496
+  },
+  "comment_publish": {
+   "bytes": 300404,
+   "count": 2756,
+   "errors": 0,
+   "max": 438.6,
+   "mean": 18.15,
+   "p50": 11.99,
+   "p75": 13.94,
+   "p90": 17.89,
+   "p95": 31.74,
+   "p99": 229.64,
+   "p999": 422.36,
+   "status": {
+    "202": 2756
+   }
+  },
+  "dm_send": {
+   "bytes": 1157372,
+   "count": 5411,
+   "errors": 0,
+   "max": 447.14,
+   "mean": 14.53,
+   "p50": 8.54,
+   "p75": 10.16,
+   "p90": 13.23,
+   "p95": 26.81,
+   "p99": 234.92,
+   "p999": 404.09,
+   "status": {
+    "200": 5411
+   }
+  },
+  "post_publish": {
+   "bytes": 208653,
+   "count": 1329,
+   "errors": 0,
+   "max": 447.61,
+   "mean": 24.1,
+   "p50": 17.48,
+   "p75": 20.34,
+   "p90": 26.18,
+   "p95": 41.67,
+   "p99": 243.78,
+   "p999": 443.42,
+   "status": {
+    "202": 1329
+   }
+  }
+ }
+}

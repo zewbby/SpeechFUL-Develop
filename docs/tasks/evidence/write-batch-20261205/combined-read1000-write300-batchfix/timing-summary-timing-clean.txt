@@ -1,0 +1,20 @@
+rows 45998
+total p50=7.11 p99=29.19 max=158.24 ms
+stage comments.anchor_lock_read_verify              calls= 45940 p50=    0.12 p99=    0.39 max=   31.89 ms
+stage comments.business_action                      calls= 45940 p50=    5.24 p99=   13.19 max=  151.82 ms
+stage comments.candidate_authority                  calls= 38626 p50=    0.51 p99=    1.71 max=   23.52 ms
+stage comments.candidate_group_wait                 calls=  7314 p50=    0.00 p99=    2.63 max=  117.83 ms
+stage comments.comment_projection                   calls= 45940 p50=    1.19 p99=    4.79 max=   23.62 ms
+stage comments.gate_commit_authorized               calls= 45940 p50=    5.80 p99=   14.92 max=  153.67 ms
+stage comments.gate_hold                            calls= 45940 p50=    6.01 p99=   15.19 max=  153.84 ms
+stage comments.gate_read_follower                   calls= 45940 p50=    0.00 p99=    0.00 max=    0.28 ms
+stage comments.gate_read_leader_attempt             calls=    58 p50=    0.00 p99=    0.00 max=    0.00 ms
+stage comments.gate_read_leader_failure             calls=    58 p50=    0.00 p99=    0.00 max=    0.03 ms
+stage comments.gate_row_lock                        calls= 38627 p50=    0.14 p99=    0.52 max=   10.44 ms
+stage comments.gate_session_batch                   calls= 45940 p50=    0.24 p99=    1.95 max=   43.65 ms
+stage comments.legacy_usage                         calls= 45940 p50=    0.27 p99=    1.12 max=  132.78 ms
+stage comments.list_read_admission                  calls= 45940 p50=    0.00 p99=    0.01 max=  115.67 ms
+stage comments.ordered_ids                          calls= 45940 p50=    1.44 p99=    4.08 max=  140.03 ms
+stage comments.protocol_keys                        calls= 45940 p50=    0.13 p99=    0.58 max=    7.76 ms
+stage comments.sql_commit                           calls= 45940 p50=    0.16 p99=    0.69 max=   11.66 ms
+stage comments.total                                calls= 45940 p50=    6.98 p99=   28.95 max=  158.17 ms

@@ -1,0 +1,7 @@
+tag=readonly-batchfix start=2026-12-07T00:18:32+08:00
+binary=/home/dev/hnuhole-dev/bin/community.read-batchfix
+f9dccf1d1f0cd08e0190d274b121db5584af978a94222de67f5e2ee9f38ccc74  /proc/14474/exe
+d483a9a55e11e5f2f057182e66ebff7d42416f2e92d4611112e99645cbf038c0  /home/dev/hnuhole-dev/material/c.read-opt-20261205.json
+688b96bbe2df885d25ee676354aafa5059d60546d7af6bfad20bfdc8086adf8a  ./loadtest
+f18b6115e2a702ae3271af607bf3d0aad5669d9f6ab52cf698ca1ac468772937  ./loadtest.single
+a876c830f73461853f45787df2921cb9c2c9951d148f757ef866feb49eace8f9  /mnt/e/speechful-loadtest/main.go

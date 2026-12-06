@@ -3,12 +3,12 @@
 - 模式：常规
 - 负责人／状态维护人：当前 Session
 - 执行 Session（指挥模式）：无
-- 分支／Worktree／PR：`perf/write-batch-20261205` @ `984372b`（功能基线 `d7974cc`，含 post 复测文档 `f0726fa`；基线 `470be28`，含读优化 `b1be4be`）；`E:\speechful-read800`；PR 未创建
+- 分支／Worktree／PR：`perf/write-batch-20261205` @ `eff2263`（组合载读 leader 有界等待；此前 `984372b`，功能基线 `d7974cc`，含 post 复测文档 `f0726fa`；基线 `470be28`，含读优化 `b1be4be`）；`E:\speechful-read800`；PR 未创建
 - 本轮规则版本（指挥模式）：不适用
-- 授权依据与边界：用户 2026-12-05 明确选择“按 10–20ms 窗口实施（推荐）”，授权把 C Safety Gate 内容写提交改为窗口内共享 checkpoint 的批量推进，并复测 300/400/500 rps。用户 2026-12-06 追加批准评论 live 计数的推荐修复（含该计数表的 schema 变更）并复测 2 轮，该授权覆盖上述“不含数据库 schema 变更”的限制。用户 2026-12-06 将评论单接口目标收紧为 P99 ≤50ms，并批准按计划修复 post 发布成功后的冗余 Gate Abort、复测 2 轮。用户 2026-12-06 要求读 1000 rps 与写 300 rps 同时压测、观察性能；该任务为观测性，不新增或调整验收门，不含代码/schema 变更。其余边界不变：不含 Push/PR/合并/部署；不含 V Gate、认证/凭据/恢复等账号写路径的批量改造；不含正式数据修改。
+- 授权依据与边界：用户 2026-12-05 明确选择“按 10–20ms 窗口实施（推荐）”，授权把 C Safety Gate 内容写提交改为窗口内共享 checkpoint 的批量推进，并复测 300/400/500 rps。用户 2026-12-06 追加批准评论 live 计数的推荐修复（含该计数表的 schema 变更）并复测 2 轮，该授权覆盖上述“不含数据库 schema 变更”的限制。用户 2026-12-06 将评论单接口目标收紧为 P99 ≤50ms，并批准按计划修复 post 发布成功后的冗余 Gate Abort、复测 2 轮。用户 2026-12-06 要求读 1000 rps 与写 300 rps 同时压测、观察性能；该任务为观测性，不新增或调整验收门。用户 2026-12-07 要求“给出优化方案并执行”，授权修复组合载下 elected 读 leader 在 prepared 批次中的 Gate 行排队（仅 `services/api` 代码与测试，无 schema、无协议、无认证/授权语义变更），并在恢复后的数据集上复测组合负载；该复测仍为观测性，不新增验收门。其余边界不变：不含 Push/PR/合并/部署；不含 V Gate、认证/凭据/恢复等账号写路径的批量改造；不含正式数据修改。
 - 需求确认：目标为三条内容写接口（帖子/评论/DM）合计 300 rps 时 P99 ≤100ms。已确认取舍：窗口内写共享同一 anchor 推进点，回滚检测粒度从逐写变为 ≤10–20ms；业务数据仍由 PostgreSQL WAL 持久化。窗口取值 20ms（用户批准区间上界，优先吞吐）。读路径现有 1s checkpoint 粒度可作先例。2026-12-06 用户将评论单接口 300 rps 的验收目标单独收紧为 P99 ≤50ms（其余接口与档位不变）。未决：无。
-- 更新日期：2026-12-06
-- 状态：实现 完成；验证 完成（混合 300 rps 用户目标 PASS；400/500 记录在案；800 读回归 P99/错误 PASS、Max 未达标且同环境基线同样超限，见“800 rps 读回归”；单接口 300 rps 见“单接口 300 rps × 3”：DM PASS、post 3/5 轮 PASS（第 3、5 轮 429）；comment 根因修复后 2 轮 PASS（P99 50.67–84.31ms），随后目标收紧至 P99 ≤50ms，冗余 Abort 修复后 2 轮 PASS（32.54/33.40ms），见“评论单接口 P99 ≤50ms 优化”；2026-12-06 读 1000 + 写 300 组合观测完成（稳态合计约 1,298 rps；读 P99 129–654ms，未达既有 ≤20ms），见“读 1000 rps + 写 300 rps 组合观测”；已知限制见“检查点推进速率与偏差”）；合并 未合并；发布 未发布
+- 更新日期：2026-12-07
+- 状态：实现 完成；验证 完成（混合 300 rps 用户目标 PASS；400/500 记录在案；800 读回归 P99/错误 PASS、Max 未达标且同环境基线同样超限，见“800 rps 读回归”；单接口 300 rps 见“单接口 300 rps × 3”：DM PASS、post 3/5 轮 PASS（第 3、5 轮 429）；comment 根因修复后 2 轮 PASS（P99 50.67–84.31ms），随后目标收紧至 P99 ≤50ms，冗余 Abort 修复后 2 轮 PASS（32.54/33.40ms），见“评论单接口 P99 ≤50ms 优化”；2026-12-06 读 1000 + 写 300 组合观测完成（稳态合计约 1,298 rps；读 P99 129–654ms，未达既有 ≤20ms），见“读 1000 rps + 写 300 rps 组合观测”；2026-12-07 读 leader 有界等待优化后复测，读 P99 降至 24.18–64.81ms（仍高于 ≤20ms）、写除 r7 comment 150.58ms 外均 ≤100ms，见“读 1000 + 写 300 组合优化”；已知限制见“检查点推进速率与偏差”）；合并 未合并；发布 未发布
 
 ## 目标与范围
 
@@ -66,6 +66,7 @@
 | 800 rps 读回归 | `d7974cc` / `community.batch-hints2` `aad9376b…`；`loadtest` `688b96bb…`；重建 500 帖 × 3 评论数据集 | P99/吞吐/错误 PASS：799.97 rps ×2，详情 P99 4.33 / 4.76ms、评论 11.40 / 12.15ms，0 错误；Max FAIL：详情 80.72 / 76.97ms、评论 94.51 / 128.40ms。同环境基线二进制两轮同样超限（详情 Max 60.36 / 75.49ms、评论 57.65 / 77.97ms），判定为环境尾延迟，不判定为本改动的读路径回退 |
 | 带载发布观测 | 300 rps 三轮 | 帖子发布 FAIL（每轮仅 +2..+4，维护轮次被独占 Gate 饥饿）；评论 PASS（结束积压 0）；属既有发布容量限制，非本次写接口回归 |
 | 读 1000 + 写 300 组合观测 | `984372b` / `community.post-abort` `c561cf48…`；配置 `d483a9a5…`；harness `loadtest` `688b96bb…` / `loadtest.single` `f18b6115…` | 观测（非验收门）：稳态读 998.47 / 998.13 rps、写 299.70 / 299.66 rps；读 P99 129–654ms（对照读单测 ≤20ms 未达）、约 0.3% 429；写 P99 r2 48–70ms、r3 89–109ms（post 略超 100ms）；r1 冷启动瞬态读 820.58 rps。帖子发布仍停摆（ACCEPTED +3,808..3,840/轮），评论追平。详见“读 1000 rps + 写 300 rps 组合观测” |
+| 组合优化（读 leader 有界等待） | `eff2263` / `community.read-batchfix` `f9dccf1d…`；配置 `d483a9a5…`；harness 同上；重建二进制哈希一致 | 观测（非验收门）：干净数据集三轮读 999.43 / 999.88 / 999.88 rps，评论 P99 24.18–64.81ms、详情 13.79–50.11ms、Max 123.62–174.23ms，429 119–219；写 299.63–299.98 rps、0 错误，comment P99 46.39–150.58ms（r7 超 100ms）、post 71.22–91.77ms、DM 40.22–60.20ms。只读对照 999.95 rps，评论 P99 10.10ms、详情 4.12ms。回归 13/13 PASS。详见下节 |
 
 ## 300 rps 验收结果（PASS）
 
@@ -330,8 +331,80 @@
 - 读尾延迟的机制与“检查点推进速率与偏差”一致：内容写在 gate 行上持 `FOR SHARE` 直到业务事务提交（finalize 含会话续期、DM 计数等，约 30ms），读路径同样在事务内对 gate 行取 `FOR SHARE`（`preparedGateLock.queue`），而 1s 一次的读 leader 会升级为 `FOR UPDATE`。300 写/s 时约 9 个并发 SH 持有者，leader 的排他请求长期排队，后续读 SH 请求又排在未授予的排他锁之后（PostgreSQL 锁队列公平），形成队头阻塞；sampler 中 20–21 个未授予锁、20–24 个等待者与此吻合。读单测无内容写，故 P99 仅 4–12ms。
 - 吞吐层面，目标 1000/300 在稳态可达（998.1+299.7）；但读 P99 ≤20ms 的既有目标在同时 300 写/s 下不成立，且 r3 比 r2 更差（429 略增、P95/P99 抬高），说明当前“读放大 + 写”组合已接近该开发机的门控行容量边界。
 - 若要同时满足读尾延迟与写吞吐，需要缩短写事务对 gate 行的 SH 持锁（把 finalize 移出临界区）或拆分 checkpoint 行/表（schema 变更）；两者均未获授权，本次仅记录。
+- 2026-12-07 已按用户指令实施读 leader 有界等待并复测（见下节）：多秒队头阻塞已消除，稳态读 P99 降至 24.18–64.81ms；本节数字保留为优化前基线。
 - 限制：单台 WSL2 开发机；观测性结果，不作为产品 CI 或验收门；二进制含未合并的 0060 对象与 `984372b`；数据集为合成开发数据。
 - 证据：`evidence/write-batch-20261205/combined-read1000-write300/`（三轮 read/write 报告与原始输出、sampler、counters、postcheck、version-info、seed-dm、final-state）。
+
+## 读 1000 + 写 300 组合优化：prepared 读 leader 有界等待（2026-12-07）
+
+判定：**优化后复测，不新增验收门**。组合观测暴露的读尾延迟由 elected 读 leader 的 gate `FOR UPDATE` 在 prepared 批次中排在会话行锁之后、被持续 `FOR SHARE` 饿死至 5s `lock_timeout` 驱动。修复后在恢复的数据集上复测：读 P99 降至 24.18–64.81ms（详情 13.79–50.11ms）、Max 123.62–174.23ms；写 299.63–299.98 rps、0 错误，P99 post 71.22–91.77ms、DM 40.22–60.20ms、comment 46.39–150.58ms（仅 clean-r7 超 100ms）。同二进制、同数据集的 1000 rps 只读对照为评论 P99 10.10ms、详情 4.12ms，说明组合载下读 ≤20ms 仍未达成的残余来自读写共享 Gate/提交排队，而非读路径本身；读单测 800 rps 的结论不受影响。
+
+- 授权：用户 2026-12-07 要求“给出优化方案并执行”。本次只改 `services/api` 的 Gate 读 leader 等待上界、prepared 批次的排队方式和 feed 组的条件扫描；无 schema、无协议、无认证/授权语义变更；组合复测仍为观测性，不新增或调整验收门。
+- 根因（实测）：prepared 读在 `lockPreparedPostSessionWithGate` 中把 gate 行锁作为批次最后一条 SQL：follower 为 `FOR SHARE`，elected leader 为 `FOR UPDATE`。leader 此时已持 account/restriction/session 行 `FOR UPDATE`；300 写/s 下 gate 行持续有内容写共享持有者，PostgreSQL 行锁允许新 `FOR SHARE` 与等待中的 `FOR UPDATE` 共存（公平排队），leader 可一直等到事务级 `lock_timeout=5s`，期间会话行被钉住，同账号后续请求全部排队。组合观测采样中的 20–24 个等待者与未授予锁、以及候选修复前诊断轮（`community.read-nowait`，23:19）`gate_session_batch` Max 6,006.14ms、total P99 913.15ms 与此一致。feed 组另有一处：leader 不再排队后仍无条件 `scan` 一个未排队的批次结果。
+
+### 改动
+
+- `authorization_gate.go`：新增 `authorizationReadLeaderLockTimeout=5ms` 与 `commitAuthorizedReadLeader`。leader 在 `SAVEPOINT gate_read_leader` 内 `SET LOCAL lock_timeout='5ms'` 后执行 `readGateRow`（`FOR UPDATE`）；55P03 时 `ROLLBACK TO SAVEPOINT`、恢复事务级 5s，返回 `leader=false`，调用方在同一事务改为 `readGateRowShared` + `commitAuthorizedReadFollower`。非锁定类错误仍按 `ErrAuthorizationUnavailable` fail-closed；释放后下一窗口的 leader 可正常推进 checkpoint。
+- `community_prepared_batch.go`：`preparedGateLock.queue` 只对 follower 排队 `FOR SHARE` 并返回是否实际排队；leader 不在会话批次中排队（避免在已持会话行时再等 gate 行），改在 `commit` 末尾走有界 leader 尝试；`queued` 标志保证只 scan 实际排队的行。
+- `community_feed_final_group.go`：仅当 `gate.queue` 返回 true 时才 `scan` 该批次结果。
+- 回归测试：新增 `TestGateReadLeaderBusyFallsBackToFollowerPostgres`（外部 `FOR SHARE` 持行时 leader 不写 anchor、不推进 checkpoint，1s 内返回；释放后下一 leader 正常推进）与 `TestPreparedReadLeaderBusyFallsBackWithoutPinningSessionRowsPostgres`（忙时 prepared leader 不排队、不钉住会话行、不写 anchor；时钟推进 2s 后 leader 成功）。命令：`run-gate-prepared-tests.sh`（覆盖上述两个 + Gate 读组/写组 + comment 读组），13/13 PASS，`ok … 37.762s`；证据 `gate-tests-batchfix.out`。
+
+### 构建与部署（仅开发机）
+
+- 源码 `eff2263`；`cd services/api && go build -trimpath -o community.read-batchfix ./cmd/api` 产出 sha256 `f9dccf1d1f0cd08e0190d274b121db5584af978a94222de67f5e2ee9f38ccc74`，从提交后的工作树重建哈希一致；复测期间进程 pid 22460（r7/r8）、30739（timing-clean），只读对照及最终常配 pid 1159，readiness 200；配置 `material/c.read-opt-20261205.json` sha256 `d483a9a55e11e5f2f057182e66ebff7d42416f2e92d4611112e99645cbf038c0`；goose 最大已应用版本 54。
+- 测量 harness `loadtest` `688b96bb…`、`loadtest.single` `f18b6115…`、`main.go` `a876c830…`；WSL2 Ubuntu-24.04、PostgreSQL 16.15、应用 `127.0.0.1:8443`。
+
+### 数据集恢复与有效轮次
+
+- 连续组合轮会累积读证据行与发布积压：本轮前 `c_comments.snapshots` 约 228k、`read_*_versions` 385k–1.2M、`c_posts.publication_attempts` ACCEPTED 约 16k；worker 发布事务与读路径的会话/Gate 等待叠加，出现 `locks_wait` 20+、读 admission 长时间等待，`clean-r5/r6` 因此无效并弃用。
+- 恢复协议（仅一次性压测库）：临时排空配置 `workerBatch=96`、`workerIntervalSeconds=1`（配置校验上限 100；128 会导致应用启动失败）把 ACCEPTED 从 15,282 排到 0（约 5.5 分钟，~96/s）；`seed-posts`/`seed-comments` 重建 500 帖 × 3 评论；`TRUNCATE c_dm.messages/media/controls` 后 `seed-dm` 250 会话；`TRUNCATE c_comments.snapshots`；对 attempts/tasks/owner_live_counts/publication_attempts/publication_tasks/authorization_gate 手动 `ANALYZE`；恢复常配后开测。
+- 有效轮次：`clean-r7`、`clean-r8`（常配）与 `timing-clean`（仅打开 `comments.observeReadTimings` 采集阶段，实际部署配置为 `c.read-timing.json` sha256 `84490154c1ff492e394c7bf4619e4c6f078b509dba2d33cfd81e1c29f090b0e3`；轮次脚本的 `version-info` 沿用了常配路径，特此记录）。轮间不重启应用；r7/r8 每轮前清 `snapshots`。
+
+### 读接口结果（组合载，1000 rps）
+
+| 轮次 | 实际 rps | 详情 P50 | 详情 P99 | 详情 Max | 评论 P50 | 评论 P99 | 评论 Max | 错误（码） |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| clean-r7 | 999.43 | 2.26 | 50.11 | 174.23 | 6.30 | 64.81 | 170.01 | 146（429×146） |
+| clean-r8 | 999.88 | 2.21 | 39.31 | 141.48 | 6.74 | 53.34 | 123.62 | 219（429×219） |
+| timing-clean | 999.88 | 2.29 | 13.79 | 150.76 | 7.53 | 24.18 | 158.40 | 119（429×119） |
+
+- 优化前同口径稳态（r2/r3）：详情 P99 129.22/650.18ms、评论 131.82/653.62ms、Max 3.9–6.2s，见上一节。三轮读错误率 0.20–0.36%，全部为共享限流的 429，无 5xx。
+- 只读对照（同二进制、常配、干净数据集、1000 rps，非验收门）：999.95 rps；评论 P50/P99/P999/Max 4.49/10.10/20.94/57.47ms，详情 1.39/4.12/10.27/47.03ms；429×124（0.20%），无 5xx。对照说明组合载下的读尾部放大来自 300 写/s 的 Gate/提交竞争。
+
+### 写接口结果（组合载，300 rps）
+
+| 轮次 | 实际 rps | post P50 | post P99 | post Max | comment P50 | comment P99 | comment Max | DM P50 | DM P99 | DM Max | 错误 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| clean-r7 | 299.63 | 22.31 | 84.54 | 169.17 | 19.33 | 150.58 | 218.44 | 7.35 | 49.34 | 213.27 | 0 |
+| clean-r8 | 299.98 | 24.99 | 91.77 | 161.84 | 12.08 | 65.87 | 149.04 | 7.13 | 60.20 | 172.32 | 0 |
+| timing-clean | 299.96 | 29.84 | 71.22 | 181.76 | 12.54 | 46.39 | 171.04 | 7.47 | 40.22 | 184.79 | 0 |
+
+- 写吞吐稳定在目标值，0 错误；除 clean-r7 的 comment P99 150.58ms 外均在 100ms 内。clean-r7 同轮 comment Max 218.44ms，r8/timing 回到 65.87/46.39ms，按轮次方差记录，不挑选轮次。
+
+### 阶段耗时（timing-clean，45,998 条评论读请求）
+
+| 阶段 | P50 | P99 | Max |
+| --- | ---: | ---: | ---: |
+| total | 6.98 | 28.95 | 158.17 |
+| gate_hold | 6.01 | 15.19 | 153.84 |
+| gate_commit_authorized | 5.80 | 14.92 | 153.67 |
+| business_action | 5.24 | 13.19 | 151.82 |
+| gate_session_batch | 0.24 | 1.95 | 43.65 |
+| gate_row_lock | 0.14 | 0.52 | 10.44 |
+| ordered_ids | 1.44 | 4.08 | 140.03 |
+| list_read_admission | 0.00 | 0.01 | 115.67 |
+| sql_commit | 0.16 | 0.69 | 11.66 |
+
+- 阶段分布表明读时间主要花在请求事务内的 `gate_hold`/`gate_commit_authorized`/`business_action`，而不是等待 leader 取行；`gate_read_leader_attempt` 53–58 次/轮（约 1 次/s 的选举窗口），`gate_read_leader_failure` 同次数且未出现 `gate_read_leader_success`，说明该窗口内 leader 均未推进 checkpoint：共享持有者挡住时 5ms 内退化为 follower，checkpoint 由写组刷新机会式推进，这是有界等待的取舍。
+- 对照 `timing-batchfix`（同一二进制，恢复前脏环境）：total P99 148.44ms、admission P99 102.86ms、`gate_session_batch` Max 232.46ms；恢复后 total P99 28.95ms、admission P99 0.01ms、`gate_session_batch` Max 43.65ms。对照候选修复前诊断轮（`community.read-nowait`）：total P99 913.15ms、admission P99 707.46ms、`gate_session_batch` Max 6,006.14ms。残留尾部主要随环境/队列变化，而非 leader 排队本身。
+
+### 解读与残余
+
+- 修复移除了多秒 convoy：修复前稳态读 P99 129–654ms、Max 3.9–6.2s；修复后三轮读 P99 24.18–64.81ms、Max 123.62–174.23ms。`gate_session_batch` 从候选修复前诊断轮最大 6,006.14ms 降到 232.46ms（脏环境）/43.65ms（干净环境）。
+- 读 P99 ≤20ms 在同时 300 写/s 下仍未达成：最干净的一轮仍有 P99 24.18ms；读与写提交共享 gate 行 `FOR SHARE`，读请求总 P99 28.95ms，其中 `gate_hold` P99 15.19ms、`business_action` P99 13.19ms 已占主要部分。另有约 0.2–0.4% 的 admission 429（`listReadAdmissionLimit=32`），不计入 P99 但说明容量已满。只读 1000 rps 对照的评论 P99 10.10ms、详情 4.12ms，确认读路径本身仍在 ≤20ms 内；读单测 800 rps 的目标不在此组合载范围内。
+- 写目标：post/DM 三轮均 ≤100ms；comment 仅 clean-r7 150.58ms 超线，r8/timing 为 65.87/46.39ms。组合载下写尾部仍受读事务队列影响，按观测记录。
+- 限制：单台 WSL2 开发机、合成数据、二进制含未合并的 0060 对象；组合测试为观测性，不作为产品 CI 或验收门。若要组合载下读 P99 也稳定 ≤20ms，需缩短写 finalize 对 Gate 行的共享持锁、减少读路径的 gate 行往返或拆分 checkpoint；均超出本次授权，未实施。
+- 证据：`evidence/write-batch-20261205/combined-read1000-write300-batchfix/`（clean-r7/r8/timing-clean 与 `readonly-clean` 的 read/write 报告与原始输出、sampler、counters、version-info、`timing-summary-*.txt`、`gate-tests-batchfix.out`、`final-state.txt`；45MB 原始逐请求 timing 行未入库，仅保留阶段分位汇总）。
 
 ## 检查点推进速率与偏差
 
@@ -354,6 +427,6 @@
 
 - 用户目标（300 rps、P99 ≤100ms 取三轮平均）已达成；400/500 与读回归按上表记录。
 - 评论单接口上限已由 `58eb356` 修复；目标收紧为 P99 ≤50ms 后，`984372b` 修复 post 发布成功后的冗余 Gate Abort 并两轮 PASS（299.98/299.99 rps、P99 32.54/33.40ms）。migration 0060 仅应用于一次性压测库与测试环境，未进入任何正式环境。
-- 已知偏差三处：检查点推进为机会式（≤20ms 未达成，见上节）；帖子发布在持续写载下停摆（既有容量限制）；同时 300 写/s 时读 P99 升至 129–654ms（读单测 ≤20ms 不成立，见组合观测节）。
-- 组合观测显示读尾延迟由 gate 行 SH 持有与读 leader FOR UPDATE 的队头阻塞驱动；优化需缩短 Gate 临界区或拆分 checkpoint（schema 变更），未获授权，未实施。
+- 已知偏差三处：检查点推进为机会式（≤20ms 未达成，见上节）；帖子发布在持续写载下停摆（既有容量限制）；同时 300 写/s 时读 P99 由 129–654ms 降至 24.18–64.81ms，仍高于 ≤20ms（见组合优化节）。
+- 组合观测显示读尾延迟由 gate 行 SH 持有与读 leader FOR UPDATE 的队头阻塞驱动；2026-12-07 已实施读 leader 有界等待（`eff2263`），多秒阻塞消除；进一步达标需缩短 Gate 临界区或拆分 checkpoint（schema 变更），未获授权，未实施。
 - 未执行：Push、PR、合并、部署（含正式库迁移）；其余 schema/协议变更未获授权。
