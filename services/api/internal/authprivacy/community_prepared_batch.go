@@ -22,8 +22,9 @@ func lockPreparedPostSessionWithGate(ctx context.Context, tx pgx.Tx, account uui
 	batch.Queue(`SELECT state,session_generation FROM c_auth.accounts WHERE account_id=$1 FOR UPDATE`, account)
 	batch.Queue(`SELECT ban_state,ban_ends_at,mute_state,mute_ends_at FROM c_auth.account_restrictions WHERE account_id=$1 FOR UPDATE`, account)
 	batch.Queue(lockCredentialSessionSQL, account, token[:])
+	queued := false
 	if gate != nil {
-		gate.queue(batch)
+		queued = gate.queue(batch)
 		defer readtiming.Span(ctx, "gate_session_batch")()
 	}
 	results := tx.SendBatch(ctx, batch)
@@ -44,7 +45,7 @@ func lockPreparedPostSessionWithGate(ctx context.Context, tx pgx.Tx, account uui
 	} else if err != nil {
 		err = ErrAuthorizationUnavailable
 	}
-	if gate != nil && (err == nil || errors.Is(err, ErrSessionInvalid)) {
+	if queued && (err == nil || errors.Is(err, ErrSessionInvalid)) {
 		if e := gate.scan(ctx, tx, results.QueryRow()); e != nil {
 			err = ErrAuthorizationUnavailable
 		}
@@ -54,18 +55,29 @@ func lockPreparedPostSessionWithGate(ctx context.Context, tx pgx.Tx, account uui
 
 // A prepared final read queues the Gate lock after the caller's locks, on
 // the same transaction. The normal Gate checks consume that locked row.
+//
+// An elected leader does not queue its exclusive request with the session
+// batch: it already holds the account, restriction and session rows, and
+// PostgreSQL row locks let a continuous stream of shared readers starve a
+// pending FOR UPDATE up to the transaction lock timeout. That would pin those
+// session rows for seconds and queue every request for the same account behind
+// them. The leader instead attempts the bounded exclusive commit at the end,
+// where a busy row costs at most authorizationReadLeaderLockTimeout, and falls
+// back to the shared follower in the same transaction.
 type preparedGateLock struct {
 	gate   *PostgresAuthorizationGate
 	leader bool
+	queued bool
 	row    gateRow
 }
 
-func (p *preparedGateLock) queue(batch *pgx.Batch) {
-	strength := " FOR SHARE"
+func (p *preparedGateLock) queue(batch *pgx.Batch) bool {
 	if p.leader {
-		strength = " FOR UPDATE"
+		return false
 	}
-	batch.Queue(p.gate.gateRowSQL() + strength)
+	batch.Queue(p.gate.gateRowSQL() + " FOR SHARE")
+	p.queued = true
+	return true
 }
 
 func (p *preparedGateLock) scan(ctx context.Context, tx pgx.Tx, source pgx.Row) error {
@@ -78,6 +90,21 @@ func (p *preparedGateLock) scan(ctx context.Context, tx pgx.Tx, source pgx.Row) 
 }
 
 func (p *preparedGateLock) commit(ctx context.Context, tx pgx.Tx, expected uint64, validate func(AuthorizationDecision) error) (AuthorizationDecision, error) {
+	if p.leader && !p.queued {
+		readtiming.Span(ctx, "gate_read_leader_attempt")()
+		decision, err, leader := p.gate.commitAuthorizedReadLeader(ctx, tx, expected, validate)
+		observeReadLeaderResult(ctx, err)
+		if leader {
+			return decision, err
+		}
+		readtiming.Span(ctx, "gate_read_follower")()
+		row, e := p.gate.readGateRowShared(ctx, tx)
+		if e != nil {
+			return AuthorizationDecision{}, ErrAuthorizationUnavailable
+		}
+		defer readtiming.Span(ctx, "gate_commit_authorized")()
+		return p.gate.commitAuthorizedReadFollower(ctx, tx, row, expected, validate)
+	}
 	defer readtiming.Span(ctx, "gate_commit_authorized")()
 	if p.leader {
 		readtiming.Span(ctx, "gate_read_leader_attempt")()

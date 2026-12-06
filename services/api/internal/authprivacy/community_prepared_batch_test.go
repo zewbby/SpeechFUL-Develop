@@ -314,6 +314,100 @@ func (r preparedBatchCloseResult) Close() error {
 	return errors.New("injected batch close failure")
 }
 
+// An elected prepared read must not queue FOR UPDATE in the batch that just
+// locked the account, restriction and session rows. PostgreSQL lets new shared
+// readers join the Gate row while an exclusive request waits, so that request
+// can starve until the transaction lock timeout with those session rows pinned.
+// The batch leaves the Gate row alone and the final commit keeps the same
+// bounded leader attempt and shared fallback as an unprepared read.
+func TestPreparedReadLeaderBusyFallsBackWithoutPinningSessionRowsPostgres(t *testing.T) {
+	c := newGateControl(t)
+	l := c.lab
+	ctx := context.Background()
+	reader := sessionTestAccount(t, l, "prepared_leader_busy")
+	token := sha256.Sum256(reader.SessionToken[:])
+	base, e := c.gate.Snapshot(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	hold, e := begin(ctx, l.cp)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = hold.Exec(ctx, `SELECT 1 FROM c_auth.authorization_gate WHERE singleton_id=1 FOR SHARE`); e != nil {
+		t.Fatal(e)
+	}
+	before := gateRowForTest(t, c)
+	forceLabReadGroupLeader(l)
+	locked := c.gate.preparedReadGateLock(ctx)
+	if !locked.leader {
+		t.Fatal("forced read group window did not elect a leader")
+	}
+	tx, e := begin(ctx, l.cp)
+	if e != nil {
+		t.Fatal(e)
+	}
+	start := time.Now()
+	if _, _, _, e = lockPreparedPostSessionWithGate(ctx, tx, reader.AccountID, token, locked); e != nil {
+		_ = tx.Rollback(ctx)
+		_ = hold.Rollback(ctx)
+		t.Fatal(e)
+	}
+	elapsed := time.Since(start)
+	if locked.queued {
+		t.Fatal("leader queued an exclusive Gate request in the session batch")
+	}
+	if elapsed > time.Second {
+		t.Fatalf("session batch waited on the Gate row for %s", elapsed)
+	}
+	commitCtx, trace := readtiming.Start(ctx)
+	if _, e = locked.commit(commitCtx, tx, base.Generation, func(AuthorizationDecision) error { return nil }); e != nil {
+		_ = tx.Rollback(ctx)
+		_ = hold.Rollback(ctx)
+		t.Fatal("busy prepared leader did not fall back:", e)
+	}
+	if trace.Snapshot().Stages["anchor_write"].Calls != 0 {
+		t.Fatal("busy prepared leader advanced the checkpoint")
+	}
+	if after := gateRowForTest(t, c); !after.highwater.Equal(before.highwater) || after.checkpoint != before.checkpoint {
+		t.Fatal("busy prepared leader changed the checkpoint", before, after)
+	}
+	if e = hold.Rollback(ctx); e != nil {
+		t.Fatal(e)
+	}
+	// A free row still lets the next elected prepared leader publish the
+	// checkpoint in the same transaction. Advance the controlled clock so the
+	// durable highwater moves rather than only the checkpoint identifier.
+	c.clock.set(c.clock.now().Add(2 * time.Second))
+	forceLabReadGroupLeader(l)
+	free := c.gate.preparedReadGateLock(ctx)
+	if !free.leader {
+		t.Fatal("second forced window did not elect a leader")
+	}
+	tx2, e := begin(ctx, l.cp)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, _, _, e = lockPreparedPostSessionWithGate(ctx, tx2, reader.AccountID, token, free); e != nil {
+		_ = tx2.Rollback(ctx)
+		t.Fatal(e)
+	}
+	if free.queued {
+		t.Fatal("leader queued a Gate request even with a free row")
+	}
+	freeCtx, freeTrace := readtiming.Start(ctx)
+	if _, e = free.commit(freeCtx, tx2, base.Generation, func(AuthorizationDecision) error { return nil }); e != nil {
+		_ = tx2.Rollback(ctx)
+		t.Fatal(e)
+	}
+	if freeTrace.Snapshot().Stages["anchor_write"].Calls != 1 {
+		t.Fatal("free prepared leader did not advance the checkpoint")
+	}
+	if after := gateRowForTest(t, c); !after.highwater.After(before.highwater) || after.checkpoint == before.checkpoint {
+		t.Fatal("free prepared leader did not publish a new checkpoint", before, after)
+	}
+}
+
 func TestPreparedBatchCountsAndCloseFailurePostgres(t *testing.T) {
 	l := preparedFeedLab(t)
 	ctx := context.Background()

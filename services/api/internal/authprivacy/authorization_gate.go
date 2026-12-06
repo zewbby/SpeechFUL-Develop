@@ -527,8 +527,21 @@ func (g *PostgresAuthorizationGate) readCommitDue() bool {
 	}
 }
 
+// authorizationReadLeaderLockTimeout bounds the elected read checkpoint's wait
+// for the exclusive Gate row. Under content write load the shared writers keep
+// the row busy, so an unbounded FOR UPDATE would park an exclusive request in
+// front of every newly arriving shared reader and writer. On timeout the
+// elected read validates as an ordinary follower instead; the next window may
+// retry the checkpoint.
+const authorizationReadLeaderLockTimeout = 5 * time.Millisecond
+
+var errReadLeaderBusy = errors.New("read checkpoint leader row busy")
+
 // CommitAuthorizedRead is the final authority check for protected reads. One
-// elected read per interval attempts CommitAuthorized unchanged. Successful
+// elected read per interval attempts the durable checkpoint without queueing:
+// it asks for the Gate row FOR UPDATE with a bounded lock timeout and, when the
+// row is busy, falls back to the shared follower path instead of placing an
+// exclusive request ahead of concurrent readers and writers. Successful
 // leaders advance the independent checkpoint; failed attempts are not durable
 // progress and the next window may retry. All other reads validate under
 // the Gate row and anchor shared locks and commit without writing the
@@ -536,12 +549,13 @@ func (g *PostgresAuthorizationGate) readCommitDue() bool {
 // recovery and writes take the row exclusively, so none of them can interleave
 // with a validated read before its commit.
 func (g *PostgresAuthorizationGate) CommitAuthorizedRead(ctx context.Context, tx pgx.Tx, expected uint64, validate ...func(AuthorizationDecision) error) (AuthorizationDecision, error) {
-	leader := g.readCommitDue()
-	if leader {
+	if g.readCommitDue() {
 		readtiming.Span(ctx, "gate_read_leader_attempt")()
-		decision, err := g.CommitAuthorized(ctx, tx, expected, validate...)
+		decision, err, leader := g.commitAuthorizedReadLeader(ctx, tx, expected, validate...)
 		observeReadLeaderResult(ctx, err)
-		return decision, err
+		if leader {
+			return decision, err
+		}
 	}
 	readtiming.Span(ctx, "gate_read_follower")()
 	defer readtiming.Span(ctx, "gate_commit_authorized")()
@@ -550,6 +564,39 @@ func (g *PostgresAuthorizationGate) CommitAuthorizedRead(ctx context.Context, tx
 		return AuthorizationDecision{}, ErrAuthorizationUnavailable
 	}
 	return g.commitAuthorizedReadFollower(ctx, tx, row, expected, validate...)
+}
+
+// commitAuthorizedReadLeader attempts the exclusive checkpoint only while the
+// Gate row can be taken within authorizationReadLeaderLockTimeout. A timeout
+// rolls back to a savepoint and reports leader=false so the caller continues
+// on the shared path in the same transaction; PostgreSQL aborts a transaction
+// after any failed statement, which is why the attempt needs the savepoint.
+func (g *PostgresAuthorizationGate) commitAuthorizedReadLeader(ctx context.Context, tx pgx.Tx, expected uint64, validate ...func(AuthorizationDecision) error) (AuthorizationDecision, error, bool) {
+	if _, err := tx.Exec(ctx, "SAVEPOINT gate_read_leader"); err != nil {
+		return AuthorizationDecision{}, ErrAuthorizationUnavailable, true
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '5ms'"); err != nil {
+		return AuthorizationDecision{}, ErrAuthorizationUnavailable, true
+	}
+	row, err := g.readGateRow(ctx, tx)
+	if err != nil {
+		if !isGateRowBusy(err) {
+			return AuthorizationDecision{}, ErrAuthorizationUnavailable, true
+		}
+		if _, e := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT gate_read_leader"); e != nil {
+			return AuthorizationDecision{}, ErrAuthorizationUnavailable, true
+		}
+		// Restore the transaction-local value installed by transactionLocalTimeouts.
+		if _, e := tx.Exec(ctx, "SET LOCAL lock_timeout = '5s'"); e != nil {
+			return AuthorizationDecision{}, ErrAuthorizationUnavailable, true
+		}
+		return AuthorizationDecision{}, errReadLeaderBusy, false
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '5s'"); err != nil {
+		return AuthorizationDecision{}, ErrAuthorizationUnavailable, true
+	}
+	decision, err := g.commitAuthorizedWithGateRow(ctx, tx, row, expected, validate...)
+	return decision, err, true
 }
 
 // CommitAuthorizedWrite is the final authority check for content writes. Every

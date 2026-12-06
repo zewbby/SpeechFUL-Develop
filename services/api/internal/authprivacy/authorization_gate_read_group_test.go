@@ -95,6 +95,57 @@ func TestGateReadGroupLeaderAdvancesAndFollowerDoesNotPostgres(t *testing.T) {
 	}
 }
 
+func TestGateReadLeaderBusyFallsBackToFollowerPostgres(t *testing.T) {
+	c := newGateControl(t)
+	ctx := context.Background()
+	base, e := c.gate.Snapshot(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	before := gateRowForTest(t, c)
+	hold, e := begin(ctx, c.lab.cp)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = hold.Exec(ctx, `SELECT 1 FROM c_auth.authorization_gate WHERE singleton_id=1 FOR SHARE`); e != nil {
+		t.Fatal(e)
+	}
+	// The elected leader must not queue an exclusive checkpoint behind the
+	// shared holder: it becomes a follower and commits under shared locks.
+	c.clock.set(c.clock.now().Add(2 * time.Second))
+	start := time.Now()
+	leaderCtx, leaderTrace := readtiming.Start(ctx)
+	tx := beginReadForTest(t, c)
+	if _, e = c.gate.CommitAuthorizedRead(leaderCtx, tx, base.Generation); e != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatal("busy read leader did not fall back:", e)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("busy read leader blocked the read for %s", elapsed)
+	}
+	if leaderTrace.Snapshot().Stages["anchor_write"].Calls != 0 {
+		t.Fatal("busy read leader advanced the checkpoint")
+	}
+	after := gateRowForTest(t, c)
+	if !after.highwater.Equal(before.highwater) || after.checkpoint != before.checkpoint {
+		t.Fatal("busy read leader changed the checkpoint", before, after)
+	}
+	if e = hold.Rollback(ctx); e != nil {
+		t.Fatal(e)
+	}
+	// A free row still lets the next elected leader advance the checkpoint.
+	c.clock.set(c.clock.now().Add(2 * time.Second))
+	finalCtx, finalTrace := readtiming.Start(ctx)
+	tx2 := beginReadForTest(t, c)
+	if _, e = c.gate.CommitAuthorizedRead(finalCtx, tx2, base.Generation); e != nil {
+		_ = tx2.Rollback(ctx)
+		t.Fatal(e)
+	}
+	if finalTrace.Snapshot().Stages["anchor_write"].Calls != 1 {
+		t.Fatal("free read leader did not advance the checkpoint")
+	}
+}
+
 func TestGateReadGroupSharedReadersValidateConcurrentlyPostgres(t *testing.T) {
 	c := newGateControl(t)
 	ctx := context.Background()
