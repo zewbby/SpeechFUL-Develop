@@ -946,8 +946,8 @@ func TestRecommendationFormalGooseEmptyInstallAndMainlineUpgradePostgres(t *test
 	t.Run("empty_install", func(t *testing.T) {
 		l := newLabThrough(t, 0)
 		ctx := context.Background()
-		if got := count(t, l.cp, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`); got != 59 {
-			t.Fatalf("empty install Goose version %d != 59", got)
+		if got := count(t, l.cp, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`); got != 60 {
+			t.Fatalf("empty install Goose version %d != 60", got)
 		}
 		if e := checkRecommendationSchema(ctx, l.cp, true); e != nil {
 			t.Fatal("empty install schema", e)

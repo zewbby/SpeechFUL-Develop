@@ -16,11 +16,11 @@ func checkCommentLifecycleSchema(ctx context.Context, pool *pgxpool.Pool) error 
 	if !installed {
 		return nil
 	}
-	if e := pool.QueryRow(ctx, `SELECT to_regclass('c_comments.tasks') IS NOT NULL AND to_regclass('c_comments.attempts') IS NOT NULL AND EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='c_posts.publication_stop_events'::regclass AND tgname='comment_stop_hook' AND tgenabled='O') AND EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.community_identities'::regclass AND tgname='comment_identity_hook' AND tgenabled='O')`).Scan(&ok); e != nil || !ok {
+	if e := pool.QueryRow(ctx, `SELECT to_regclass('c_comments.tasks') IS NOT NULL AND to_regclass('c_comments.attempts') IS NOT NULL AND to_regclass('c_comments.owner_live_counts') IS NOT NULL AND EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='c_comments.attempts'::regclass AND tgname='comment_live_count_attempt' AND tgenabled='O') AND EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='c_comments.tasks'::regclass AND tgname='comment_live_count_task' AND tgenabled='O') AND EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='c_posts.publication_stop_events'::regclass AND tgname='comment_stop_hook' AND tgenabled='O') AND EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.community_identities'::regclass AND tgname='comment_identity_hook' AND tgenabled='O')`).Scan(&ok); e != nil || !ok {
 		return errCommentSchema
 	}
 	if runtime {
-		if e := pool.QueryRow(ctx, `SELECT has_schema_privilege(current_user,'c_comments','USAGE') AND has_table_privilege(current_user,'c_comments.tasks','SELECT') AND has_table_privilege(current_user,'c_comments.attempts','SELECT') AND has_column_privilege(current_user,'c_comments.tasks','owner_visible','UPDATE') AND NOT EXISTS(SELECT 1 FROM unnest(ARRAY['state','terminal_at','failure_code','body']) c(name) WHERE NOT has_column_privilege(current_user,'c_comments.attempts',c.name,'UPDATE'))`).Scan(&ok); e != nil || !ok {
+		if e := pool.QueryRow(ctx, `SELECT has_schema_privilege(current_user,'c_comments','USAGE') AND has_table_privilege(current_user,'c_comments.tasks','SELECT') AND has_table_privilege(current_user,'c_comments.attempts','SELECT') AND has_table_privilege(current_user,'c_comments.owner_live_counts','SELECT') AND has_column_privilege(current_user,'c_comments.tasks','owner_visible','UPDATE') AND NOT EXISTS(SELECT 1 FROM unnest(ARRAY['state','terminal_at','failure_code','body']) c(name) WHERE NOT has_column_privilege(current_user,'c_comments.attempts',c.name,'UPDATE'))`).Scan(&ok); e != nil || !ok {
 			return errCommentSchema
 		}
 	}
@@ -44,13 +44,13 @@ func (c *Community) CheckCommentSchema(ctx context.Context) error {
 	if e := checkInboxLifecycleSchema(ctx, c.pool); e != nil {
 		return e
 	}
-	for _, table := range []string{"protocol_keys", "tasks", "attempts", "receipts", "snapshots", "images", "likes"} {
+	for _, table := range []string{"protocol_keys", "tasks", "attempts", "receipts", "snapshots", "images", "likes", "owner_live_counts"} {
 		var ok bool
 		if e := c.pool.QueryRow(ctx, `SELECT to_regclass('c_comments.'||$1) IS NOT NULL`, table).Scan(&ok); e != nil || !ok {
 			return errCommentSchema
 		}
 	}
-	for _, pair := range [][2]string{{"c_comments.tasks", "comment_task_guard"}, {"c_comments.tasks", "comment_task_acceptance"}, {"c_posts.post_identity_bindings", "comment_binding_acceptance"}, {"c_comments.attempts", "comment_attempt_guard"}, {"c_comments.receipts", "comment_receipt_immutable"}, {"c_comments.protocol_keys", "comment_keys_immutable"}, {"c_posts.publication_stop_events", "comment_stop_hook"}, {"public.community_identities", "comment_identity_hook"}, {"c_comments.tasks", "comment_delete_monotonic"}, {"c_comments.attempts", "comment_media_attempt"}, {"c_comments.images", "comment_original_guard"}, {"c_comments.attempts", "comment_failure_notice"}, {"c_comments.tasks", "comment_task_notice"}, {"c_posts.posts", "comment_post_deleted"}} {
+	for _, pair := range [][2]string{{"c_comments.tasks", "comment_task_guard"}, {"c_comments.tasks", "comment_task_acceptance"}, {"c_posts.post_identity_bindings", "comment_binding_acceptance"}, {"c_comments.attempts", "comment_attempt_guard"}, {"c_comments.attempts", "comment_live_count_attempt"}, {"c_comments.tasks", "comment_live_count_task"}, {"c_comments.receipts", "comment_receipt_immutable"}, {"c_comments.protocol_keys", "comment_keys_immutable"}, {"c_posts.publication_stop_events", "comment_stop_hook"}, {"public.community_identities", "comment_identity_hook"}, {"c_comments.tasks", "comment_delete_monotonic"}, {"c_comments.attempts", "comment_media_attempt"}, {"c_comments.images", "comment_original_guard"}, {"c_comments.attempts", "comment_failure_notice"}, {"c_comments.tasks", "comment_task_notice"}, {"c_posts.posts", "comment_post_deleted"}} {
 		var ok bool
 		if e := c.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass($1) AND tgname=$2 AND tgenabled='O')`, pair[0], pair[1]).Scan(&ok); e != nil || !ok {
 			return errCommentSchema
@@ -87,6 +87,8 @@ func (c *Community) CheckCommentSchema(ctx context.Context) error {
  AND has_column_privilege(current_user,'c_comments.images','erased_at','UPDATE')
  AND has_table_privilege(current_user,'c_comments.likes','SELECT,INSERT,DELETE')
  AND NOT has_table_privilege(current_user,'c_comments.likes','TRUNCATE,TRIGGER')
+ AND has_table_privilege(current_user,'c_comments.owner_live_counts','SELECT')
+ AND NOT has_table_privilege(current_user,'c_comments.owner_live_counts','INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
  AND has_column_privilege(current_user,'c_comments.attempts','state','UPDATE')
  AND has_column_privilege(current_user,'c_comments.attempts','terminal_at','UPDATE')
  AND has_column_privilege(current_user,'c_comments.attempts','failure_code','UPDATE')

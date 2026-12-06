@@ -172,6 +172,10 @@ DO $$ BEGIN
   GRANT SELECT ON c_comments.tasks,c_comments.attempts TO hnuhole_c_runtime;
   GRANT UPDATE(owner_visible) ON c_comments.tasks TO hnuhole_c_runtime;
   GRANT UPDATE(state,terminal_at,failure_code,body) ON c_comments.attempts TO hnuhole_c_runtime;
+  -- 0060 keeps the acceptance budget readable without a per-accept table scan.
+  IF to_regclass('c_comments.owner_live_counts') IS NOT NULL THEN
+   GRANT SELECT ON c_comments.owner_live_counts TO hnuhole_c_runtime;
+  END IF;
  END IF;
 END $$;
 
