@@ -1,0 +1,57 @@
+{
+ "tag": "single-dm-300-r2",
+ "targetRPS": 300,
+ "achievedRPS": 299.98,
+ "measuredWindowSeconds": 61.67,
+ "ops": {
+  "dm_send": {
+   "bytes": 3938206,
+   "count": 18499,
+   "errors": 0,
+   "max": 172.36,
+   "mean": 6.51,
+   "p50": 5.66,
+   "p75": 6.63,
+   "p90": 8.12,
+   "p95": 9.61,
+   "p99": 20.46,
+   "p999": 112.47,
+   "status": {
+    "200": 18499
+   }
+  }
+ },
+ "total": {
+  "errorRate": 0,
+  "errors": 0,
+  "requests": 18499
+ },
+ "posts": {
+  "states": {},
+  "publish_ms": {
+   "n": 0,
+   "p50": 0.0,
+   "p90": 0.0,
+   "p99": 0.0,
+   "max": 0.0
+  }
+ },
+ "comments": {
+  "states": {},
+  "publish_ms": {
+   "n": 0,
+   "p50": 0.0,
+   "p90": 0.0,
+   "p99": 0.0,
+   "max": 0.0
+  }
+ },
+ "backlog": {
+  "posts_accepted": 39002,
+  "posts_published": 248452,
+  "comments_accepted": 0,
+  "comments_published": 591509,
+  "max_accepted_posts_per_account": 79,
+  "dm_messages": 1081734
+ }
+}

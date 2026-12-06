@@ -1,0 +1,4 @@
+harness_sha256=f18b6115e2a702ae3271af607bf3d0aad5669d9f6ab52cf698ca1ac468772937
+server_bin_sha256=aad9376bb51f8637b801a5acef6271fd857fe263143e5c3aa9e28a826b8ee6c2
+config_sha256=d483a9a55e11e5f2f057182e66ebff7d42416f2e92d4611112e99645cbf038c0
+note=all 9 rounds used the same harness/server/config; post 09:47-09:52, comment 09:57-09:59, dm 10:54-10:59 (+08:00) on 2026-12-06

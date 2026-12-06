@@ -1,0 +1,67 @@
+load start users=500 duration=60s warmup=30s posts=500 comments=1500 conversations=250
+warmup complete
+{
+  "achievedRPS": 299.97,
+  "measured": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 18498
+    },
+    "post_publish": {
+      "bytes": 2904186,
+      "count": 18498,
+      "errors": 0,
+      "max": 208.32,
+      "mean": 9.84,
+      "p50": 8.64,
+      "p75": 9.52,
+      "p90": 10.81,
+      "p95": 12.37,
+      "p99": 31.97,
+      "p999": 168.81,
+      "status": {
+        "202": 18498
+      }
+    }
+  },
+  "measuredEnd": "2026-12-06T01:49:03.99020208Z",
+  "measuredStart": "2026-12-06T01:48:02.324695412Z",
+  "measuredWindowSeconds": 61.67,
+  "profile": {
+    "baseURL": "https://127.0.0.1:8443",
+    "comments": 1500,
+    "concurrency": 500,
+    "conversations": 250,
+    "durationSeconds": 60,
+    "mix": "post publish 100% (write-only)",
+    "ops": "post",
+    "posts": 500,
+    "target": "local isolated C/V stack (WSL2, PostgreSQL 16.15)",
+    "targetRPS": 300,
+    "warmupSeconds": 30
+  },
+  "warmup": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 9498
+    },
+    "post_publish": {
+      "bytes": 1491186,
+      "count": 9498,
+      "errors": 0,
+      "max": 83.63,
+      "mean": 10.47,
+      "p50": 8.95,
+      "p75": 10.44,
+      "p90": 14.05,
+      "p95": 19.66,
+      "p99": 35.58,
+      "p999": 60.1,
+      "status": {
+        "202": 9498
+      }
+    }
+  }
+}
