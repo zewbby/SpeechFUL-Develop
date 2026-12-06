@@ -141,6 +141,19 @@
 
 - 总体结论：现有实现在“混合 300 rps”下达标；拆成单接口 300 rps 时仅 DM 稳定达标。评论受其 PG 侧开销/等待限制，帖子受发布吞吐与每账号未发布上限限制；两者均非批量写提交路径的延迟回退（post r1/r2 与 DM 的 P99 均 ≤37.53ms）。
 
+### 评论轮次根因（2026-12-06 诊断，未改代码）
+
+结论：上限来自每次评论 accept 执行的 `owner live task` 计数查询对 `c_comments.attempts` 的全表扫描。它把 PG 推到约 16/24 核并制造读放大，使单次 accept 占用连接约 110ms；24 个池连接对应约 220/s 容量，500 个并发客户端在该上限前排队，形成 P50 约 2s、P99 约 3s。不是 429/锁拒绝，也不是 `d7974cc` 引入。
+
+- 查询：`community_comments.go:413-417`（`tasks JOIN attempts` + `x.version=(SELECT max(version)…)`），仅 `Create` 操作执行；`git blame` 指向 `24c52413`（2026-12-01），早于本任务提交。
+- `EXPLAIN (ANALYZE, BUFFERS)`：`attempts` 走 Parallel Seq Scan，603k 行、过滤 `state IN ('ACCEPTED','FAILED')`，单次 15–25ms、8.7k 磁盘页（约 70MB）；负载下原始采样 50–170ms。`attempts` 堆 78MB、总 166MB，大于 `shared_buffers=128MB`。
+- 短诊断（300 rps offered、500 VU、10s 预热 + 40s 测量、采样 58s）：实现 219.93 rps、P50 2,196.23ms、P99 2,673.09ms；`attempts` seq_scan +19,819、idx_scan +14.4M、insert +11,912（含发布）；917 条活跃查询采样中 804 条是该计数查询。
+- 容量账：24 连接 ÷ 约 110ms/请求 ≈ 218/s，与三轮 212–235 rps 吻合；500 VU ÷ 220/s ≈ 2.3s 周转，与 P50 1.34–2.10s、P99 约 3s 一致。PG CPU 1,592–1,663%（14–16 核）说明是吞吐饱和，不是核数余量。
+- 次要因素：gate 行刷新在持有 `FOR UPDATE` 时以 `synchronous_commit=on` 提交，58s 内 gate 行 UPDATE +12；等待采样 WALSync 48.4%、Lock:transactionid 52.7%（1–2 个等待者）、IO:DataFileRead 15–19%、BufferMapping 11.8%，共享 gate 查询 70/82 条采样 ≥1s。全表扫描的 IO/buffer 争用放大这些尾等待，但 gate 查询在活跃采样中约 0.9 条/次，池未被整体卡死，主约束仍是计数查询的连接占用。
+- 发布：ACCEPTED 每轮净增约 12–13k（0→38,405），发布轮询的 `ORDER BY (x.image IS NULL OR EXISTS…)` 用不上 `comment_pending` 部分索引，加重 WAL/IO；混合 300 rps 下评论仅约 87/s（约为上限的 40%），故达标。
+- 可行修复（未授权，不实施）：① 维护每账号 live 可见任务计数（schema 变更，O(1)）；② live 任务覆盖/部分索引 + 按 task 的 latest-version 探测（单独改写仍需扫每账号约 1,426 条历史 task，实测 25ms，不够）；③ 将 `shared_buffers` 提到大于 `attempts` 工作集以减少读放大（环境调参）。
+- 证据：诊断脚本与输出在 `E:\speechful-loadtest`（`diag-comment.sh`、`diag-comment/`、`explain-live*.sql`），未复制进任务证据目录。
+
 ## 400 rps 复测
 
 - 条件同 300 档（`d7974cc` / `community.batch-hints2` / `d483a9a5…`），起测前帖子积压排空到每账号平均 54.6。
