@@ -473,15 +473,16 @@
 - `04d63f0` 的代码与 `67dc7bb` 相同；其后仅追加本文档的最终 CI 记录。
 - `73ac52c`（含 CI 镜像修复）的 `feed-postgres` 因第 3 轮 `incrementalHome10` 第 22 个样本 Go 时钟区间 75µs 超过 50µs 容差被判 `clock_interval_invalid_22`（`Complete=false`，未进入 35% 比较）；按脚本协议不剔除样本、不静默重试，保留产物后整轮重跑。
 
-## Android CI 限流修复（`a512577`，2026-12-07）
+## Android CI 限流修复（`a4b88cb`，2026-12-07）
 
-- 现象：`04d63f0`/`d07eb49` 的 `flutter-and-android` 与 `e99034d` 的 `candidate` 均在 Gradle 解析依赖时被 Maven Central HTTP 429 拒绝（`kotlin-gradle-plugins-bom:2.2.20` 等，日志含 8 处相同原因）；新 runner 重跑可过，属共享 runner 出口 IP 被 Maven Central 限流，与产品代码无关。
-- 首版修复（`73ac52c`）在 `direct-messages.yml` 写入 CI 专用 Gradle init script，把 Google 托管的 Maven Central 完整镜像置于 `pluginManagement` 仓库首位，并把瞬态仓库错误重试提高到 6 次、初始退避 2000ms（Gradle 默认 3 次/1000ms）。首版在项目级 `allprojects` 添加仓库，被 Flutter 的 `RepositoriesMode.PREFER_SETTINGS` 拒绝，已移除。
-- `e99034d` 暴露第二处问题：init script 只声明镜像时，Flutter included build `flutter/packages/flutter_tools/gradle` 的插件仓库被收窄为仅镜像，`org.gradle.kotlin.kotlin-dsl:6.4.2`（仅 Plugin Portal 提供）解析失败。`a512577` 在同一 `pluginManagement` 列表中补充 `google()`、`gradlePluginPortal()`、`mavenCentral()` 作为回退，镜像仍居首。
-- `candidate`（`android-prerelease.yml`）使用独立的 `GRADLE_USER_HOME=$RUNNER_TEMP/prerelease-gradle`，看不到默认目录的 init script，仍被 429；`a512577` 在候选构建前向该目录写入同样的 init script 与重试配置。
-- 本地验证（Gradle 9.3.1）：全新 `GRADLE_USER_HOME` + included build 复现路径下，`kotlin-dsl:6.4.2` 经 Portal 回退解析成功、`BUILD SUCCESSFUL`；镜像对 `kotlin-gradle-plugins-bom:2.2.20` 返回 200、对仅 Portal 提供的 marker 返回 404（证明回退必要）；init 列表与 settings 重复声明无警告；两个 workflow YAML 解析通过。
+- 现象：`04d63f0`/`d07eb49` 的 `flutter-and-android`、`e99034d` 的 `candidate`、`57d244d` 的 `flutter-and-android` 均在 Gradle 解析依赖时被 Maven Central HTTP 429 拒绝；新 runner 重跑可过，属共享 runner 出口 IP 被 Maven Central 限流，与产品代码无关。
+- 首版（`73ac52c`）把 Google 托管的 Maven Central 镜像置于 `pluginManagement` 首位，并把瞬态仓库错误重试提高到 6 次、初始退避 2000ms（Gradle 默认 3 次/1000ms）；首版在项目级 `allprojects` 添加仓库被 Flutter 拒绝，已移除。
+- 第二处（`e99034d`）：仅声明镜像使 Flutter included build 的插件仓库收窄为镜像，`org.gradle.kotlin.kotlin-dsl:6.4.2`（仅 Plugin Portal 提供）解析失败；`a512577` 补 `google()`/`gradlePluginPortal()`/`mavenCentral()` 作为回退，镜像仍居首。
+- 第三处（`57d244d`）：included build 的 `:gradle:compileClasspath`（`kotlin-stdlib:2.2.21` 等）仍从 `repo.maven.apache.org` 被 429。`a4b88cb` 的 init script 覆盖三层仓库：`pluginManagement`（镜像 + google/portal/central 回退）、`dependencyResolutionManagement`（镜像 + google/central，供只允许 settings 级依赖仓库的 included build）、根构建的项目仓库（把镜像插到首位供 app 依赖；用 `project.gradle.parent == null` 跳过 included build，避免项目级仓库被 `FAIL_ON_PROJECT_REPOS` 拒绝）。
+- `candidate`（`android-prerelease.yml`）使用独立的 `GRADLE_USER_HOME=$RUNNER_TEMP/prerelease-gradle`；`a512577` 起在候选构建前把同一 init script 与重试配置写入该目录。
+- 本地验证（Gradle 9.3.1，全新 `GRADLE_USER_HOME`，直接使用 workflow 提取的 init script）：多项目 app `:app:compileJava` 的 `kotlin-stdlib:2.2.21` 从镜像下载；included build（`FAIL_ON_PROJECT_REPOS`）同样从镜像下载且 `BUILD SUCCESSFUL`；`kotlin-dsl:6.4.2` 经 Portal 回退解析成功；镜像对 `kotlin-gradle-plugins-bom:2.2.20` 返回 200、对仅 Portal 提供的 marker 返回 404（证明回退必要）；两个 workflow YAML 解析通过。
 - 影响范围：仅 CI 作业的仓库选择与重试；不改产品构建配置、依赖版本或运行时行为。
-- 最终 CI（`a512577`）：26 项检查 25 通过、1 跳过（`actual-process-acceptance`）、0 失败；`candidate`、`flutter-and-android`、`feed-postgres`、`frozen-comparison`、`reliable-chat-sql` 均 SUCCESS。
+- 最终 CI（`a4b88cb`）：26 项检查 25 通过、1 跳过（`actual-process-acceptance`）、0 失败；`candidate`、`flutter-and-android`、`feed-postgres`、`frozen-comparison`、`reliable-chat-sql` 等均 SUCCESS。其后仅追加本记录（文档）提交，代码与 CI 配置同 `a4b88cb`。
 
 ## 阻碍与下一步
 
@@ -489,4 +490,4 @@
 - 评论单接口上限已由 `58eb356` 修复；目标收紧为 P99 ≤50ms 后，`984372b` 修复 post 发布成功后的冗余 Gate Abort 并两轮 PASS（299.98/299.99 rps、P99 32.54/33.40ms）。migration 0060 仅应用于一次性压测库与测试环境，未进入任何正式环境。
 - 已知偏差三处：检查点推进为机会式（≤20ms 未达成，见上节）；帖子发布在持续写载下停摆（既有容量限制）；同时 300 写/s 时读 P99 由 129–654ms 降至 24.18–64.81ms，仍高于 ≤20ms（见组合优化节）。
 - 组合观测显示读尾延迟由 gate 行 SH 持有与读 leader FOR UPDATE 的队头阻塞驱动；2026-12-07 已实施读 leader 有界等待（`eff2263`），多秒阻塞消除；进一步达标需缩短 Gate 临界区或拆分 checkpoint（schema 变更），未获授权，未实施。
-- 2026-12-07 已推送 `perf/write-batch-20261205` 并创建 [PR #56](https://github.com/zewbby/SpeechFUL-Develop/pull/56)（base `main`）。DM 并发失败已由 `a0b7d18` 修复；`14c61f4` 的 `feed-postgres` 步骤 9 竞态已由 `67dc7bb` 测试修复；冻结 feed 性能门禁本地复核 21/21 PASS；`flutter-and-android` 与 `candidate` 的 Maven Central 429 已由 `a512577` 的 CI 镜像、插件源回退与重试修复。`a512577` 的 26 项检查 25 通过、1 跳过、0 失败。未执行：合并、部署（含正式库迁移）；其余 schema/协议变更未获授权。
+- 2026-12-07 已推送 `perf/write-batch-20261205` 并创建 [PR #56](https://github.com/zewbby/SpeechFUL-Develop/pull/56)（base `main`）。DM 并发失败已由 `a0b7d18` 修复；`14c61f4` 的 `feed-postgres` 步骤 9 竞态已由 `67dc7bb` 测试修复；冻结 feed 性能门禁本地复核 21/21 PASS；`flutter-and-android` 与 `candidate` 的 Maven Central 429 已由 `a4b88cb` 的 CI 镜像、插件源回退与重试修复。`a4b88cb` 的 26 项检查 25 通过、1 跳过、0 失败。未执行：合并、部署（含正式库迁移）；其余 schema/协议变更未获授权。
