@@ -70,7 +70,7 @@ func (c *Community) CleanupSharedAdmissions(ctx context.Context, limit int) (int
 		return 0, ErrAuthorizationUnavailable
 	}
 	for index, i := range items {
-		d, err := c.gate.Snapshot(ctx)
+		d, err := c.postCandidateDecision(ctx, c.pool)
 		if err != nil {
 			return index, err
 		}

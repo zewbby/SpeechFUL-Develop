@@ -171,6 +171,14 @@ func (c *Community) postReadCandidateDecision(ctx context.Context) (Authorizatio
 	return c.postReadCandidateDecisionWithPermit(ctx, nil)
 }
 
+// sweepDecision validates the current evidence without advancing the durable
+// read checkpoint. Maintenance sweeps use it to discover candidates; any
+// mutation still takes CommitAuthorized, which revalidates the Gate and
+// advances the checkpoint only when there is work to authorize.
+func (c *Community) sweepDecision(ctx context.Context) (AuthorizationDecision, error) {
+	return c.postCandidateDecision(ctx, c.pool)
+}
+
 func (c *Community) postReadCandidateDecisionWithPermit(ctx context.Context, permit *listReadPermit) (AuthorizationDecision, error) {
 	gate, ok := c.gate.(*PostgresAuthorizationGate)
 	if !ok || gate.schema != "c_auth" || gate.pool != c.pool || gate.readCandidates == nil {

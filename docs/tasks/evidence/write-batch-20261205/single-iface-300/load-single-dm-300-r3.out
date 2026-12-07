@@ -1,0 +1,67 @@
+load start users=500 duration=60s warmup=30s posts=500 comments=1500 conversations=250
+warmup complete
+{
+  "achievedRPS": 299.99,
+  "measured": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 18499
+    },
+    "dm_send": {
+      "bytes": 3938198,
+      "count": 18499,
+      "errors": 0,
+      "max": 56.51,
+      "mean": 5.51,
+      "p50": 5,
+      "p75": 5.91,
+      "p90": 7.17,
+      "p95": 8.29,
+      "p99": 11.23,
+      "p999": 43.55,
+      "status": {
+        "200": 18499
+      }
+    }
+  },
+  "measuredEnd": "2026-12-06T02:59:41.249403893Z",
+  "measuredStart": "2026-12-06T02:58:39.583212237Z",
+  "measuredWindowSeconds": 61.67,
+  "profile": {
+    "baseURL": "https://127.0.0.1:8443",
+    "comments": 1500,
+    "concurrency": 500,
+    "conversations": 250,
+    "durationSeconds": 60,
+    "mix": "dm send 100% (write-only)",
+    "ops": "dm",
+    "posts": 500,
+    "target": "local isolated C/V stack (WSL2, PostgreSQL 16.15)",
+    "targetRPS": 300,
+    "warmupSeconds": 30
+  },
+  "warmup": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 9499
+    },
+    "dm_send": {
+      "bytes": 2022244,
+      "count": 9499,
+      "errors": 0,
+      "max": 284.87,
+      "mean": 7.58,
+      "p50": 5.35,
+      "p75": 6.53,
+      "p90": 8.37,
+      "p95": 10.66,
+      "p99": 68.67,
+      "p999": 192.99,
+      "status": {
+        "200": 9499
+      }
+    }
+  }
+}

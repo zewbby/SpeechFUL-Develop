@@ -1,0 +1,1146 @@
+{
+ "tiers": {
+  "300": {
+   "targetRPS": 300,
+   "rounds": [
+    {
+     "round": 1,
+     "achievedRPS": 94.06,
+     "windowSeconds": 65.92,
+     "requests": 6201,
+     "errors": 0,
+     "ops": {
+      "post_publish": {
+       "count": 867,
+       "errors": 0,
+       "mean": 4937.98,
+       "p50": 5166.47,
+       "p75": 5710.71,
+       "p90": 5827.6,
+       "p95": 5899.69,
+       "p99": 6034.13,
+       "p999": 6361.13,
+       "max": 6432.07
+      },
+      "comment_publish": {
+       "count": 1796,
+       "errors": 0,
+       "mean": 4949.88,
+       "p50": 5176.05,
+       "p75": 5718.42,
+       "p90": 5845.65,
+       "p95": 5912.21,
+       "p99": 6105.63,
+       "p999": 6396.52,
+       "max": 6473.13
+      },
+      "dm_send": {
+       "count": 3538,
+       "errors": 0,
+       "mean": 4999.12,
+       "p50": 5215.81,
+       "p75": 5771.94,
+       "p90": 5895.38,
+       "p95": 5967.59,
+       "p99": 6114.37,
+       "p999": 6349.37,
+       "max": 6568.73
+      }
+     },
+     "status": {
+      "post_publish": {
+       "202": 867
+      },
+      "comment_publish": {
+       "202": 1796
+      },
+      "dm_send": {
+       "200": 3538
+      }
+     },
+     "async": {
+      "posts": {
+       "states": {
+        "ACCEPTED": 867
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      },
+      "comments": {
+       "states": {
+        "ACCEPTED": 1272,
+        "PUBLISHED": 524
+       },
+       "publish_ms": {
+        "n": 540,
+        "p50": 60022.32,
+        "p90": 66280.73,
+        "p99": 67865.21,
+        "max": 68042.31
+       }
+      }
+     },
+     "backlog": {
+      "posts_accepted": 1293,
+      "posts_published": 17685,
+      "comments_accepted": 1208,
+      "comments_published": 42942,
+      "max_accepted_posts_per_account": 5,
+      "dm_messages": 250757
+     },
+     "sampler": {
+      "app_cpu_peak": 57.4,
+      "pg_cpu_peak": 77.0,
+      "load_cpu_peak": 6.0,
+      "db_active_peak": 26,
+      "conns_peak": 27,
+      "locks_wait_peak": 24,
+      "gate_upd_delta": 9624,
+      "samples": 20
+     },
+     "counterDiff": {
+      "acc_post": 1293,
+      "pub_posts": 44,
+      "acc_comment": 1384,
+      "pub_comment": 1405,
+      "dm": 5462
+     }
+    },
+    {
+     "round": 2,
+     "achievedRPS": 109.6,
+     "windowSeconds": 65.26,
+     "requests": 7153,
+     "errors": 0,
+     "ops": {
+      "post_publish": {
+       "count": 1002,
+       "errors": 0,
+       "mean": 4266.76,
+       "p50": 4345.41,
+       "p75": 4714.05,
+       "p90": 5054.49,
+       "p95": 5186.89,
+       "p99": 5298.9,
+       "p999": 5355.34,
+       "max": 5415.07
+      },
+      "comment_publish": {
+       "count": 2075,
+       "errors": 0,
+       "mean": 4270.04,
+       "p50": 4343.57,
+       "p75": 4711.18,
+       "p90": 5062.11,
+       "p95": 5184.29,
+       "p99": 5296.28,
+       "p999": 5469.91,
+       "max": 6099.39
+      },
+      "dm_send": {
+       "count": 4076,
+       "errors": 0,
+       "mean": 4301.57,
+       "p50": 4367.38,
+       "p75": 4741.56,
+       "p90": 5089.58,
+       "p95": 5223.64,
+       "p99": 5323.35,
+       "p999": 5452.53,
+       "max": 6157.12
+      }
+     },
+     "status": {
+      "post_publish": {
+       "202": 1002
+      },
+      "comment_publish": {
+       "202": 2075
+      },
+      "dm_send": {
+       "200": 4076
+      }
+     },
+     "async": {
+      "posts": {
+       "states": {
+        "ACCEPTED": 1002
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      },
+      "comments": {
+       "states": {
+        "ACCEPTED": 2075
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      }
+     },
+     "backlog": {
+      "posts_accepted": 2774,
+      "posts_published": 17705,
+      "comments_accepted": 3941,
+      "comments_published": 43294,
+      "max_accepted_posts_per_account": 10,
+      "dm_messages": 256857
+     },
+     "sampler": {
+      "app_cpu_peak": 63.4,
+      "pg_cpu_peak": 73.0,
+      "load_cpu_peak": 4.0,
+      "db_active_peak": 26,
+      "conns_peak": 27,
+      "locks_wait_peak": 24,
+      "gate_upd_delta": 10516,
+      "samples": 19
+     },
+     "counterDiff": {
+      "acc_post": 1481,
+      "pub_posts": 20,
+      "acc_comment": 2877,
+      "pub_comment": 208,
+      "dm": 6100
+     }
+    },
+    {
+     "round": 3,
+     "achievedRPS": 112.27,
+     "windowSeconds": 64.59,
+     "requests": 7252,
+     "errors": 0,
+     "ops": {
+      "post_publish": {
+       "count": 1013,
+       "errors": 0,
+       "mean": 4182.93,
+       "p50": 4362.4,
+       "p75": 4428.81,
+       "p90": 4566.13,
+       "p95": 4781.07,
+       "p99": 4951.7,
+       "p999": 5048.94,
+       "max": 5057.06
+      },
+      "comment_publish": {
+       "count": 2105,
+       "errors": 0,
+       "mean": 4183.73,
+       "p50": 4361.52,
+       "p75": 4427.48,
+       "p90": 4576.94,
+       "p95": 4789.46,
+       "p99": 4940.85,
+       "p999": 5033.23,
+       "max": 5075.87
+      },
+      "dm_send": {
+       "count": 4134,
+       "errors": 0,
+       "mean": 4216.44,
+       "p50": 4391.92,
+       "p75": 4459.02,
+       "p90": 4604.45,
+       "p95": 4815.45,
+       "p99": 4974.78,
+       "p999": 5042.29,
+       "max": 5159.13
+      }
+     },
+     "status": {
+      "post_publish": {
+       "202": 1013
+      },
+      "comment_publish": {
+       "202": 2105
+      },
+      "dm_send": {
+       "200": 4134
+      }
+     },
+     "async": {
+      "posts": {
+       "states": {
+        "ACCEPTED": 1013
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      },
+      "comments": {
+       "states": {
+        "ACCEPTED": 2105
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      }
+     },
+     "backlog": {
+      "posts_accepted": 4326,
+      "posts_published": 17720,
+      "comments_accepted": 7161,
+      "comments_published": 43326,
+      "max_accepted_posts_per_account": 15,
+      "dm_messages": 263251
+     },
+     "sampler": {
+      "app_cpu_peak": 66.3,
+      "pg_cpu_peak": 74.0,
+      "load_cpu_peak": 7.0,
+      "db_active_peak": 25,
+      "conns_peak": 27,
+      "locks_wait_peak": 24,
+      "gate_upd_delta": 11102,
+      "samples": 19
+     },
+     "counterDiff": {
+      "acc_post": 1552,
+      "pub_posts": 15,
+      "acc_comment": 3220,
+      "pub_comment": 32,
+      "dm": 6394
+     }
+    }
+   ],
+   "avgAchievedRPS": 105.31,
+   "totalRequests": 20606,
+   "totalErrors": 0,
+   "ops": {
+    "post_publish": {
+     "avgP50": 4624.76,
+     "avgP95": 5289.22,
+     "avgP99": 5428.24,
+     "avgMax": 5634.73,
+     "worstMax": 6432.07,
+     "count": 2882,
+     "errors": 0
+    },
+    "comment_publish": {
+     "avgP50": 4627.05,
+     "avgP95": 5295.32,
+     "avgP99": 5447.59,
+     "avgMax": 5882.8,
+     "worstMax": 6473.13,
+     "count": 5976,
+     "errors": 0
+    },
+    "dm_send": {
+     "avgP50": 4658.37,
+     "avgP95": 5335.56,
+     "avgP99": 5470.83,
+     "avgMax": 5961.66,
+     "worstMax": 6568.73,
+     "count": 11748,
+     "errors": 0
+    }
+   },
+   "async": {
+    "posts": {
+     "accepted": 2882,
+     "publishedAtStats": 0,
+     "acceptedAtStats": 2882,
+     "failedAtStats": 0,
+     "publishP50": 0,
+     "publishP90": 0,
+     "publishP99": 0,
+     "publishMax": 0
+    },
+    "comments": {
+     "accepted": 5976,
+     "publishedAtStats": 524,
+     "acceptedAtStats": 5452,
+     "failedAtStats": 0,
+     "publishP50": 60022.32,
+     "publishP90": 66280.73,
+     "publishP99": 67865.21,
+     "publishMax": 68042.31
+    }
+   }
+  },
+  "400": {
+   "targetRPS": 400,
+   "rounds": [
+    {
+     "round": 1,
+     "achievedRPS": 112.04,
+     "windowSeconds": 64.41,
+     "requests": 7217,
+     "errors": 0,
+     "ops": {
+      "post_publish": {
+       "count": 1009,
+       "errors": 0,
+       "mean": 4230.4,
+       "p50": 4391.53,
+       "p75": 4456.54,
+       "p90": 4526.72,
+       "p95": 4574.16,
+       "p99": 4656.5,
+       "p999": 4769.75,
+       "max": 4794.9
+      },
+      "comment_publish": {
+       "count": 2090,
+       "errors": 0,
+       "mean": 4228.16,
+       "p50": 4389.15,
+       "p75": 4457.95,
+       "p90": 4522.29,
+       "p95": 4561.32,
+       "p99": 4679.17,
+       "p999": 5090.69,
+       "max": 5263.47
+      },
+      "dm_send": {
+       "count": 4118,
+       "errors": 0,
+       "mean": 4268.65,
+       "p50": 4422.63,
+       "p75": 4491.23,
+       "p90": 4565.01,
+       "p95": 4603.11,
+       "p99": 4713.23,
+       "p999": 4963.66,
+       "max": 5389.44
+      }
+     },
+     "status": {
+      "post_publish": {
+       "202": 1009
+      },
+      "comment_publish": {
+       "202": 2090
+      },
+      "dm_send": {
+       "200": 4118
+      }
+     },
+     "async": {
+      "posts": {
+       "states": {
+        "ACCEPTED": 1009
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      },
+      "comments": {
+       "states": {
+        "ACCEPTED": 2090
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      }
+     },
+     "backlog": {
+      "posts_accepted": 5838,
+      "posts_published": 17762,
+      "comments_accepted": 8861,
+      "comments_published": 44862,
+      "max_accepted_posts_per_account": 19,
+      "dm_messages": 269591
+     },
+     "sampler": {
+      "app_cpu_peak": 63.0,
+      "pg_cpu_peak": 73.0,
+      "load_cpu_peak": 7.0,
+      "db_active_peak": 26,
+      "conns_peak": 27,
+      "locks_wait_peak": 24,
+      "gate_upd_delta": 11013,
+      "samples": 19
+     },
+     "counterDiff": {
+      "acc_post": 1512,
+      "pub_posts": 42,
+      "acc_comment": 1876,
+      "pub_comment": 1360,
+      "dm": 6340
+     }
+    },
+    {
+     "round": 2,
+     "achievedRPS": 110.74,
+     "windowSeconds": 64.52,
+     "requests": 7145,
+     "errors": 0,
+     "ops": {
+      "post_publish": {
+       "count": 998,
+       "errors": 0,
+       "mean": 4273.01,
+       "p50": 4476.44,
+       "p75": 4538.32,
+       "p90": 4677.29,
+       "p95": 4775.5,
+       "p99": 4867.87,
+       "p999": 5036.21,
+       "max": 5120.25
+      },
+      "comment_publish": {
+       "count": 2072,
+       "errors": 0,
+       "mean": 4279.4,
+       "p50": 4482.08,
+       "p75": 4547.89,
+       "p90": 4672.37,
+       "p95": 4778.76,
+       "p99": 4871.6,
+       "p999": 5017.22,
+       "max": 5048.87
+      },
+      "dm_send": {
+       "count": 4075,
+       "errors": 0,
+       "mean": 4313.38,
+       "p50": 4517.84,
+       "p75": 4578.51,
+       "p90": 4705.1,
+       "p95": 4814.11,
+       "p99": 4929.14,
+       "p999": 5092.1,
+       "max": 5343.13
+      }
+     },
+     "status": {
+      "post_publish": {
+       "202": 998
+      },
+      "comment_publish": {
+       "202": 2072
+      },
+      "dm_send": {
+       "200": 4075
+      }
+     },
+     "async": {
+      "posts": {
+       "states": {
+        "ACCEPTED": 998
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      },
+      "comments": {
+       "states": {
+        "ACCEPTED": 2072
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      }
+     },
+     "backlog": {
+      "posts_accepted": 7346,
+      "posts_published": 17784,
+      "comments_accepted": 11637,
+      "comments_published": 45246,
+      "max_accepted_posts_per_account": 24,
+      "dm_messages": 275837
+     },
+     "sampler": {
+      "app_cpu_peak": 60.4,
+      "pg_cpu_peak": 71.0,
+      "load_cpu_peak": 6.0,
+      "db_active_peak": 26,
+      "conns_peak": 27,
+      "locks_wait_peak": 24,
+      "gate_upd_delta": 10850,
+      "samples": 19
+     },
+     "counterDiff": {
+      "acc_post": 1508,
+      "pub_posts": 22,
+      "acc_comment": 2936,
+      "pub_comment": 224,
+      "dm": 6246
+     }
+    },
+    {
+     "round": 3,
+     "achievedRPS": 111.73,
+     "windowSeconds": 63.69,
+     "requests": 7116,
+     "errors": 0,
+     "ops": {
+      "post_publish": {
+       "count": 996,
+       "errors": 0,
+       "mean": 4274.81,
+       "p50": 4485.49,
+       "p75": 4536.27,
+       "p90": 4592.64,
+       "p95": 4637.13,
+       "p99": 4758.59,
+       "p999": 4903.12,
+       "max": 5023.4
+      },
+      "comment_publish": {
+       "count": 2062,
+       "errors": 0,
+       "mean": 4276.14,
+       "p50": 4485.18,
+       "p75": 4541.61,
+       "p90": 4593.6,
+       "p95": 4632.83,
+       "p99": 4744.79,
+       "p999": 4920.42,
+       "max": 5143.07
+      },
+      "dm_send": {
+       "count": 4058,
+       "errors": 0,
+       "mean": 4311.17,
+       "p50": 4522.59,
+       "p75": 4572.54,
+       "p90": 4624.41,
+       "p95": 4661.03,
+       "p99": 4782.88,
+       "p999": 4981.53,
+       "max": 5042.54
+      }
+     },
+     "status": {
+      "post_publish": {
+       "202": 996
+      },
+      "comment_publish": {
+       "202": 2062
+      },
+      "dm_send": {
+       "200": 4058
+      }
+     },
+     "async": {
+      "posts": {
+       "states": {
+        "ACCEPTED": 996
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      },
+      "comments": {
+       "states": {
+        "ACCEPTED": 2062
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      }
+     },
+     "backlog": {
+      "posts_accepted": 8862,
+      "posts_published": 17796,
+      "comments_accepted": 14765,
+      "comments_published": 45278,
+      "max_accepted_posts_per_account": 29,
+      "dm_messages": 282066
+     },
+     "sampler": {
+      "app_cpu_peak": 66.3,
+      "pg_cpu_peak": 78.0,
+      "load_cpu_peak": 4.0,
+      "db_active_peak": 26,
+      "conns_peak": 27,
+      "locks_wait_peak": 24,
+      "gate_upd_delta": 10866,
+      "samples": 19
+     },
+     "counterDiff": {
+      "acc_post": 1516,
+      "pub_posts": 12,
+      "acc_comment": 3128,
+      "pub_comment": 32,
+      "dm": 6229
+     }
+    }
+   ],
+   "avgAchievedRPS": 111.5,
+   "totalRequests": 21478,
+   "totalErrors": 0,
+   "ops": {
+    "post_publish": {
+     "avgP50": 4451.15,
+     "avgP95": 4662.26,
+     "avgP99": 4760.99,
+     "avgMax": 4979.52,
+     "worstMax": 5120.25,
+     "count": 3003,
+     "errors": 0
+    },
+    "comment_publish": {
+     "avgP50": 4452.14,
+     "avgP95": 4657.64,
+     "avgP99": 4765.19,
+     "avgMax": 5151.8,
+     "worstMax": 5263.47,
+     "count": 6224,
+     "errors": 0
+    },
+    "dm_send": {
+     "avgP50": 4487.69,
+     "avgP95": 4692.75,
+     "avgP99": 4808.42,
+     "avgMax": 5258.37,
+     "worstMax": 5389.44,
+     "count": 12251,
+     "errors": 0
+    }
+   },
+   "async": {
+    "posts": {
+     "accepted": 3003,
+     "publishedAtStats": 0,
+     "acceptedAtStats": 3003,
+     "failedAtStats": 0,
+     "publishP50": 0,
+     "publishP90": 0,
+     "publishP99": 0,
+     "publishMax": 0
+    },
+    "comments": {
+     "accepted": 6224,
+     "publishedAtStats": 0,
+     "acceptedAtStats": 6224,
+     "failedAtStats": 0,
+     "publishP50": 0,
+     "publishP90": 0,
+     "publishP99": 0,
+     "publishMax": 0
+    }
+   }
+  },
+  "500": {
+   "targetRPS": 500,
+   "rounds": [
+    {
+     "round": 1,
+     "achievedRPS": 111.92,
+     "windowSeconds": 64.37,
+     "requests": 7204,
+     "errors": 0,
+     "ops": {
+      "post_publish": {
+       "count": 1008,
+       "errors": 0,
+       "mean": 4258.85,
+       "p50": 4481.46,
+       "p75": 4605.49,
+       "p90": 4712.17,
+       "p95": 4769.22,
+       "p99": 4867.65,
+       "p999": 4914.59,
+       "max": 4939.63
+      },
+      "comment_publish": {
+       "count": 2091,
+       "errors": 0,
+       "mean": 4255.65,
+       "p50": 4478.39,
+       "p75": 4595.51,
+       "p90": 4694.39,
+       "p95": 4767.82,
+       "p99": 4868.07,
+       "p999": 5041.09,
+       "max": 5310.55
+      },
+      "dm_send": {
+       "count": 4105,
+       "errors": 0,
+       "mean": 4302.09,
+       "p50": 4526.29,
+       "p75": 4647.01,
+       "p90": 4734.49,
+       "p95": 4809.15,
+       "p99": 4902.19,
+       "p999": 5102.38,
+       "max": 5573.37
+      }
+     },
+     "status": {
+      "post_publish": {
+       "202": 1008
+      },
+      "comment_publish": {
+       "202": 2091
+      },
+      "dm_send": {
+       "200": 4105
+      }
+     },
+     "async": {
+      "posts": {
+       "states": {
+        "ACCEPTED": 1008
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      },
+      "comments": {
+       "states": {
+        "ACCEPTED": 2091
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      }
+     },
+     "backlog": {
+      "posts_accepted": 10365,
+      "posts_published": 17837,
+      "comments_accepted": 15795,
+      "comments_published": 47470,
+      "max_accepted_posts_per_account": 34,
+      "dm_messages": 288364
+     },
+     "sampler": {
+      "app_cpu_peak": 73.0,
+      "pg_cpu_peak": 81.0,
+      "load_cpu_peak": 5.0,
+      "db_active_peak": 26,
+      "conns_peak": 27,
+      "locks_wait_peak": 24,
+      "gate_upd_delta": 10960,
+      "samples": 19
+     },
+     "counterDiff": {
+      "acc_post": 1503,
+      "pub_posts": 41,
+      "acc_comment": 1206,
+      "pub_comment": 2016,
+      "dm": 6298
+     }
+    },
+    {
+     "round": 2,
+     "achievedRPS": 114.65,
+     "windowSeconds": 64.58,
+     "requests": 7404,
+     "errors": 0,
+     "ops": {
+      "post_publish": {
+       "count": 1041,
+       "errors": 0,
+       "mean": 4144.15,
+       "p50": 4317.46,
+       "p75": 4505.27,
+       "p90": 4683.51,
+       "p95": 4807.75,
+       "p99": 4916.14,
+       "p999": 5080.84,
+       "max": 5167.96
+      },
+      "comment_publish": {
+       "count": 2145,
+       "errors": 0,
+       "mean": 4138.47,
+       "p50": 4315.75,
+       "p75": 4499.86,
+       "p90": 4681.01,
+       "p95": 4816.81,
+       "p99": 4911.34,
+       "p999": 5070.28,
+       "max": 5122.48
+      },
+      "dm_send": {
+       "count": 4218,
+       "errors": 0,
+       "mean": 4178.51,
+       "p50": 4351.4,
+       "p75": 4543.94,
+       "p90": 4734.28,
+       "p95": 4855.31,
+       "p99": 4996.49,
+       "p999": 5131.01,
+       "max": 5262.52
+      }
+     },
+     "status": {
+      "post_publish": {
+       "202": 1041
+      },
+      "comment_publish": {
+       "202": 2145
+      },
+      "dm_send": {
+       "200": 4218
+      }
+     },
+     "async": {
+      "posts": {
+       "states": {
+        "ACCEPTED": 1041
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      },
+      "comments": {
+       "states": {
+        "ACCEPTED": 2145
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      }
+     },
+     "backlog": {
+      "posts_accepted": 11904,
+      "posts_published": 17860,
+      "comments_accepted": 18678,
+      "comments_published": 47790,
+      "max_accepted_posts_per_account": 39,
+      "dm_messages": 294698
+     },
+     "sampler": {
+      "app_cpu_peak": 59.0,
+      "pg_cpu_peak": 75.0,
+      "load_cpu_peak": 5.0,
+      "db_active_peak": 26,
+      "conns_peak": 27,
+      "locks_wait_peak": 24,
+      "gate_upd_delta": 10945,
+      "samples": 19
+     },
+     "counterDiff": {
+      "acc_post": 1539,
+      "pub_posts": 23,
+      "acc_comment": 3027,
+      "pub_comment": 176,
+      "dm": 6334
+     }
+    },
+    {
+     "round": 3,
+     "achievedRPS": 116.12,
+     "windowSeconds": 64.46,
+     "requests": 7485,
+     "errors": 0,
+     "ops": {
+      "post_publish": {
+       "count": 1049,
+       "errors": 0,
+       "mean": 4082.47,
+       "p50": 4276.31,
+       "p75": 4483.5,
+       "p90": 4652.06,
+       "p95": 4718.67,
+       "p99": 4787.66,
+       "p999": 4868.48,
+       "max": 4940.59
+      },
+      "comment_publish": {
+       "count": 2169,
+       "errors": 0,
+       "mean": 4085.24,
+       "p50": 4269.8,
+       "p75": 4498.36,
+       "p90": 4650.01,
+       "p95": 4721.04,
+       "p99": 4811.82,
+       "p999": 4935.86,
+       "max": 5287.29
+      },
+      "dm_send": {
+       "count": 4267,
+       "errors": 0,
+       "mean": 4135.88,
+       "p50": 4324.49,
+       "p75": 4539.99,
+       "p90": 4702.48,
+       "p95": 4755.18,
+       "p99": 4825.75,
+       "p999": 4964.08,
+       "max": 5235.06
+      }
+     },
+     "status": {
+      "post_publish": {
+       "202": 1049
+      },
+      "comment_publish": {
+       "202": 2169
+      },
+      "dm_send": {
+       "200": 4267
+      }
+     },
+     "async": {
+      "posts": {
+       "states": {
+        "ACCEPTED": 1049
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      },
+      "comments": {
+       "states": {
+        "ACCEPTED": 2169
+       },
+       "publish_ms": {
+        "n": 0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+       }
+      }
+     },
+     "backlog": {
+      "posts_accepted": 13493,
+      "posts_published": 17872,
+      "comments_accepted": 21951,
+      "comments_published": 47822,
+      "max_accepted_posts_per_account": 44,
+      "dm_messages": 301205
+     },
+     "sampler": {
+      "app_cpu_peak": 62.0,
+      "pg_cpu_peak": 77.0,
+      "load_cpu_peak": 5.9,
+      "db_active_peak": 25,
+      "conns_peak": 27,
+      "locks_wait_peak": 24,
+      "gate_upd_delta": 11215,
+      "samples": 19
+     },
+     "counterDiff": {
+      "acc_post": 1589,
+      "pub_posts": 12,
+      "acc_comment": 3273,
+      "pub_comment": 32,
+      "dm": 6507
+     }
+    }
+   ],
+   "avgAchievedRPS": 114.23,
+   "totalRequests": 22093,
+   "totalErrors": 0,
+   "ops": {
+    "post_publish": {
+     "avgP50": 4358.41,
+     "avgP95": 4765.21,
+     "avgP99": 4857.15,
+     "avgMax": 5016.06,
+     "worstMax": 5167.96,
+     "count": 3098,
+     "errors": 0
+    },
+    "comment_publish": {
+     "avgP50": 4354.65,
+     "avgP95": 4768.56,
+     "avgP99": 4863.74,
+     "avgMax": 5240.11,
+     "worstMax": 5310.55,
+     "count": 6405,
+     "errors": 0
+    },
+    "dm_send": {
+     "avgP50": 4400.73,
+     "avgP95": 4806.55,
+     "avgP99": 4908.14,
+     "avgMax": 5356.98,
+     "worstMax": 5573.37,
+     "count": 12590,
+     "errors": 0
+    }
+   },
+   "async": {
+    "posts": {
+     "accepted": 3098,
+     "publishedAtStats": 0,
+     "acceptedAtStats": 3098,
+     "failedAtStats": 0,
+     "publishP50": 0,
+     "publishP90": 0,
+     "publishP99": 0,
+     "publishMax": 0
+    },
+    "comments": {
+     "accepted": 6405,
+     "publishedAtStats": 0,
+     "acceptedAtStats": 6405,
+     "failedAtStats": 0,
+     "publishP50": 0,
+     "publishP90": 0,
+     "publishP99": 0,
+     "publishMax": 0
+    }
+   }
+  }
+ },
+ "markdown": "## 300 rps\n\n| 轮次 | 实际 rps | 测量窗口 s | 请求数 | 错误 |\n|---|---:|---:|---:|---:|\n| 1 | 94.06 | 65.92 | 6201 | 0 |\n| 2 | 109.60 | 65.26 | 7153 | 0 |\n| 3 | 112.27 | 64.59 | 7252 | 0 |\n| 平均 | 105.31 | — | — | 0 |\n\n| 接口 | 平均 P50 | 平均 P95 | 平均 P99 | 平均 Max | 最差单轮 Max | 请求合计 | 错误 |\n|---|---:|---:|---:|---:|---:|---:|---:|\n| post_publish | 4624.76 | 5289.22 | 5428.24 | 5634.73 | 6432.07 | 2882 | 0 |\n| comment_publish | 4627.05 | 5295.32 | 5447.59 | 5882.80 | 6473.13 | 5976 | 0 |\n| dm_send | 4658.37 | 5335.56 | 5470.83 | 5961.66 | 6568.73 | 11748 | 0 |\n\n| 轮次 | app CPU峰值 % | PG CPU峰值 % | DB active峰值 | 连接峰值 | 锁等待峰值 | gate 更新增量 |\n|---|---:|---:|---:|---:|---:|---:|\n| 1 | 57.4 | 77.0 | 26 | 27 | 24 | 9624 |\n| 2 | 63.4 | 73.0 | 26 | 27 | 24 | 10516 |\n| 3 | 66.3 | 74.0 | 25 | 27 | 24 | 11102 |\n\n| 轮次 | 受理帖子 | 发布帖子 | 受理评论 | 发布评论 | DM 消息 |\n|---|---:|---:|---:|---:|---:|\n| 1 | 1293 | 44 | 1384 | 1405 | 5462 |\n| 2 | 1481 | 20 | 2877 | 208 | 6100 |\n| 3 | 1552 | 15 | 3220 | 32 | 6394 |\n\n异步发布（窗口内受理，统计时状态）：帖子受理 2882 / 已发布 0 / 待发布 2882 / 失败 0；评论受理 5976 / 已发布 524 / 待发布 5452 / 失败 0。\n\n| 类型 | 发布延迟平均 P50 | 平均 P90 | 平均 P99 | 平均 Max |\n|---|---:|---:|---:|---:|\n| 帖子 | 0 | 0 | 0 | 0 |\n| 评论 | 60022 | 66281 | 67865 | 68042 |\n\n说明：发布延迟仅统计该轮窗口内有 PUBLISHED 样本的轮次；全为 0 表示窗口内无完成样本（全部积压）。\n\n| 轮次 | 帖子待发布积压 | 评论待发布积压 | 单账号最大待发布帖子 |\n|---|---:|---:|---:|\n| 1 | 1293 | 1208 | 5 |\n| 2 | 2774 | 3941 | 10 |\n| 3 | 4326 | 7161 | 15 |\n\n## 400 rps\n\n| 轮次 | 实际 rps | 测量窗口 s | 请求数 | 错误 |\n|---|---:|---:|---:|---:|\n| 1 | 112.04 | 64.41 | 7217 | 0 |\n| 2 | 110.74 | 64.52 | 7145 | 0 |\n| 3 | 111.73 | 63.69 | 7116 | 0 |\n| 平均 | 111.50 | — | — | 0 |\n\n| 接口 | 平均 P50 | 平均 P95 | 平均 P99 | 平均 Max | 最差单轮 Max | 请求合计 | 错误 |\n|---|---:|---:|---:|---:|---:|---:|---:|\n| post_publish | 4451.15 | 4662.26 | 4760.99 | 4979.52 | 5120.25 | 3003 | 0 |\n| comment_publish | 4452.14 | 4657.64 | 4765.19 | 5151.80 | 5263.47 | 6224 | 0 |\n| dm_send | 4487.69 | 4692.75 | 4808.42 | 5258.37 | 5389.44 | 12251 | 0 |\n\n| 轮次 | app CPU峰值 % | PG CPU峰值 % | DB active峰值 | 连接峰值 | 锁等待峰值 | gate 更新增量 |\n|---|---:|---:|---:|---:|---:|---:|\n| 1 | 63.0 | 73.0 | 26 | 27 | 24 | 11013 |\n| 2 | 60.4 | 71.0 | 26 | 27 | 24 | 10850 |\n| 3 | 66.3 | 78.0 | 26 | 27 | 24 | 10866 |\n\n| 轮次 | 受理帖子 | 发布帖子 | 受理评论 | 发布评论 | DM 消息 |\n|---|---:|---:|---:|---:|---:|\n| 1 | 1512 | 42 | 1876 | 1360 | 6340 |\n| 2 | 1508 | 22 | 2936 | 224 | 6246 |\n| 3 | 1516 | 12 | 3128 | 32 | 6229 |\n\n异步发布（窗口内受理，统计时状态）：帖子受理 3003 / 已发布 0 / 待发布 3003 / 失败 0；评论受理 6224 / 已发布 0 / 待发布 6224 / 失败 0。\n\n| 类型 | 发布延迟平均 P50 | 平均 P90 | 平均 P99 | 平均 Max |\n|---|---:|---:|---:|---:|\n| 帖子 | 0 | 0 | 0 | 0 |\n| 评论 | 0 | 0 | 0 | 0 |\n\n说明：发布延迟仅统计该轮窗口内有 PUBLISHED 样本的轮次；全为 0 表示窗口内无完成样本（全部积压）。\n\n| 轮次 | 帖子待发布积压 | 评论待发布积压 | 单账号最大待发布帖子 |\n|---|---:|---:|---:|\n| 1 | 5838 | 8861 | 19 |\n| 2 | 7346 | 11637 | 24 |\n| 3 | 8862 | 14765 | 29 |\n\n## 500 rps\n\n| 轮次 | 实际 rps | 测量窗口 s | 请求数 | 错误 |\n|---|---:|---:|---:|---:|\n| 1 | 111.92 | 64.37 | 7204 | 0 |\n| 2 | 114.65 | 64.58 | 7404 | 0 |\n| 3 | 116.12 | 64.46 | 7485 | 0 |\n| 平均 | 114.23 | — | — | 0 |\n\n| 接口 | 平均 P50 | 平均 P95 | 平均 P99 | 平均 Max | 最差单轮 Max | 请求合计 | 错误 |\n|---|---:|---:|---:|---:|---:|---:|---:|\n| post_publish | 4358.41 | 4765.21 | 4857.15 | 5016.06 | 5167.96 | 3098 | 0 |\n| comment_publish | 4354.65 | 4768.56 | 4863.74 | 5240.11 | 5310.55 | 6405 | 0 |\n| dm_send | 4400.73 | 4806.55 | 4908.14 | 5356.98 | 5573.37 | 12590 | 0 |\n\n| 轮次 | app CPU峰值 % | PG CPU峰值 % | DB active峰值 | 连接峰值 | 锁等待峰值 | gate 更新增量 |\n|---|---:|---:|---:|---:|---:|---:|\n| 1 | 73.0 | 81.0 | 26 | 27 | 24 | 10960 |\n| 2 | 59.0 | 75.0 | 26 | 27 | 24 | 10945 |\n| 3 | 62.0 | 77.0 | 25 | 27 | 24 | 11215 |\n\n| 轮次 | 受理帖子 | 发布帖子 | 受理评论 | 发布评论 | DM 消息 |\n|---|---:|---:|---:|---:|---:|\n| 1 | 1503 | 41 | 1206 | 2016 | 6298 |\n| 2 | 1539 | 23 | 3027 | 176 | 6334 |\n| 3 | 1589 | 12 | 3273 | 32 | 6507 |\n\n异步发布（窗口内受理，统计时状态）：帖子受理 3098 / 已发布 0 / 待发布 3098 / 失败 0；评论受理 6405 / 已发布 0 / 待发布 6405 / 失败 0。\n\n| 类型 | 发布延迟平均 P50 | 平均 P90 | 平均 P99 | 平均 Max |\n|---|---:|---:|---:|---:|\n| 帖子 | 0 | 0 | 0 | 0 |\n| 评论 | 0 | 0 | 0 | 0 |\n\n说明：发布延迟仅统计该轮窗口内有 PUBLISHED 样本的轮次；全为 0 表示窗口内无完成样本（全部积压）。\n\n| 轮次 | 帖子待发布积压 | 评论待发布积压 | 单账号最大待发布帖子 |\n|---|---:|---:|---:|\n| 1 | 10365 | 15795 | 34 |\n| 2 | 11904 | 18678 | 39 |\n| 3 | 13493 | 21951 | 44 |\n"
+}

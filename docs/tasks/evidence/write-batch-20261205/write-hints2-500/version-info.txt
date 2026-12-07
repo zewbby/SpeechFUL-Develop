@@ -1,0 +1,7 @@
+start=2026-12-06T01:30:54+08:00
+branch=perf/write-batch-20261205
+commit=d7974cc
+base=1771155ff338a301c04c02755c4c6d1c2dda0d36
+binary=community.batch-hints2 sha256=aad9376bb51f8637b801a5acef6271fd857fe263143e5c3aa9e28a826b8ee6c2
+aad9376bb51f8637b801a5acef6271fd857fe263143e5c3aa9e28a826b8ee6c2  /home/dev/hnuhole-dev/bin/community.batch-hints2
+d483a9a55e11e5f2f057182e66ebff7d42416f2e92d4611112e99645cbf038c0  /home/dev/hnuhole-dev/material/c.read-opt-20261205.json

@@ -45,6 +45,10 @@ func TestFeedPostSessionPreparationSingleCheckpointPostgres(t *testing.T) {
 	post := postTestCommand(t, l, owner.SessionToken, postTestKey(t), postTestIntent(t, l, identity)).PostID
 	postTestPublish(t, l)
 	advanceClosureClock(t, control, control.clock.now().Add(time.Minute))
+	// The publication commits through the write group and may leave a detached
+	// checkpoint refresh holding the Gate row; settle it before pinning the one
+	// expected checkpoint to the read leader.
+	waitLabGateRefreshNow(t, l.gate)
 	forceLabReadGroupLeader(l)
 	ctx, trace := readtiming.Start(context.Background())
 	response, err := l.c.ReadPosts(ctx, reader.SessionToken, PostQuery{Kind: PostDetail, ID: post})
@@ -66,9 +70,14 @@ func TestFeedPostSessionPreparationSingleCheckpointPostgres(t *testing.T) {
 		t.Fatal("interaction did not commit its fenced write", err)
 	}
 	stages = trace.Snapshot().Stages
-	if stages["anchor_write"].Calls != 1 || stages["sql_commit"].Calls != 1 {
+	// Content writes join the shared write group: the request commits its
+	// business WAL without an exclusive checkpoint, and at most the elected
+	// writer's detached refresh publishes one afterwards.
+	if stages["gate_write_follower"].Calls != 1 || stages["gate_commit_authorized"].Calls != 1 ||
+		stages["sql_commit"].Calls != 1 || stages["anchor_write"].Calls > 1 {
 		t.Fatalf("successful interaction wrote more than its final checkpoint: %+v", stages)
 	}
+	waitLabGateRefreshNow(t, l.gate)
 	assertGateCheckpointOpen(t, control)
 	// Custom authorities retain their original Snapshot contract.
 	gate := &postSessionCommitGate{AuthorizationGate: l.gate}

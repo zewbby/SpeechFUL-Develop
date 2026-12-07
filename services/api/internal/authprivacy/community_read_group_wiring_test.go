@@ -31,6 +31,21 @@ func forceLabReadGroupLeader(l *lab) {
 	l.gate.readCommit.Store(labGateNow(l).Add(-2 * authorizationReadCommitInterval).UnixNano())
 }
 
+// waitLabWriteRefresh waits for the detached checkpoint refresh that an elected
+// content write starts after its business commit. The single-flight flag is set
+// before the write returns, so once all writes are done, waiting for it to clear
+// means the independent anchor is no longer moving behind the test.
+func waitLabWriteRefresh(t *testing.T, l *lab) {
+	t.Helper()
+	deadline := time.Now().Add(authorizationWriteRefreshWindow + 5*time.Second)
+	for l.gate.writeRefresh.Load() {
+		if time.Now().After(deadline) {
+			t.Fatal("detached write checkpoint refresh did not settle")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 // The comment list is a protected read: a group follower validates under the
 // shared Gate row and anchor locks, commits its session/snapshot writes, and
 // leaves the independent checkpoint to the elected leader.

@@ -226,8 +226,9 @@ func lockFeedGroup(ctx context.Context, tx pgx.Tx, calls []*feedFinalCall, gate 
 		}
 		return rows.Err()
 	})
-	gate.queue(b)
-	b.QueuedQueries[len(b.QueuedQueries)-1].QueryRow(func(row pgx.Row) error { return gate.scan(ctx, tx, row) })
+	if gate.queue(b) {
+		b.QueuedQueries[len(b.QueuedQueries)-1].QueryRow(func(row pgx.Row) error { return gate.scan(ctx, tx, row) })
+	}
 	defer readtiming.Span(ctx, "gate_session_batch")()
 	if err := tx.SendBatch(ctx, b).Close(); err != nil {
 		return nil, err

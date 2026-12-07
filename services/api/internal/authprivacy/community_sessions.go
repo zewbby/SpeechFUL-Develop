@@ -481,7 +481,7 @@ func (c *Community) CleanupSessionResults(ctx context.Context, limit int) (int64
 	if empty {
 		return 0, nil
 	}
-	decision, err := c.gate.Snapshot(ctx)
+	decision, err := c.sweepDecision(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -496,6 +496,9 @@ func (c *Community) CleanupSessionResults(ctx context.Context, limit int) (int64
 	if err != nil {
 		return 0, ErrAuthorizationUnavailable
 	}
+	// The read-only hint only short-circuits when no LIVE row exists at all.
+	// Once it reports LIVE state, the final Gate must still decide trusted
+	// expiry even if this snapshot's cutoff matched nothing yet.
 	var cleaned int64
 	_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {
 		command, e := tx.Exec(ctx, `UPDATE c_auth.request_results SET state='EXPIRED',request_hmac=NULL,
@@ -517,7 +520,7 @@ func (c *Community) CleanupOldSessions(ctx context.Context, limit int) (int64, e
 	if limit < 1 || limit > 1000 {
 		return 0, ErrIntentInvalid
 	}
-	decision, err := c.gate.Snapshot(ctx)
+	decision, err := c.sweepDecision(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -530,6 +533,9 @@ func (c *Community) CleanupOldSessions(ctx context.Context, limit int) (int64, e
 		WHERE expires_at+interval '7 days'<=$1 ORDER BY token_digest LIMIT $2 FOR UPDATE SKIP LOCKED`, decision.TrustedAt, limit)
 	if err != nil {
 		return 0, ErrAuthorizationUnavailable
+	}
+	if len(tokens) == 0 {
+		return 0, nil
 	}
 	var cleaned int64
 	_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {
@@ -547,7 +553,7 @@ func (c *Community) CleanupRecentDevices(ctx context.Context, limit int) (int64,
 	if limit < 1 || limit > 1000 {
 		return 0, ErrIntentInvalid
 	}
-	decision, err := c.gate.Snapshot(ctx)
+	decision, err := c.sweepDecision(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -574,6 +580,9 @@ func (c *Community) CleanupRecentDevices(ctx context.Context, limit int) (int64,
 	rows.Close()
 	if err != nil {
 		return 0, ErrAuthorizationUnavailable
+	}
+	if len(accounts) == 0 {
+		return 0, nil
 	}
 	var cleaned int64
 	_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, func(final AuthorizationDecision) error {

@@ -412,9 +412,7 @@ func (c *Community) applyCommentIntent(ctx context.Context, tx pgx.Tx, a uuid.UU
 	var live int
 	e = tx.QueryRow(ctx, `SELECT
  (SELECT identity_id::text FROM c_posts.post_identity_bindings WHERE account_id=$1 AND post_id=$2),
- CASE WHEN $3 THEN (SELECT count(*) FROM c_comments.tasks t JOIN c_comments.attempts x USING(task_id)
- WHERE t.owner_account_id=$1 AND t.owner_visible AND x.version=(SELECT max(version) FROM c_comments.attempts WHERE task_id=t.task_id)
- AND x.state IN ('ACCEPTED','FAILED')) ELSE 0 END`, a, v.Binding.PostID, in.Operation == comments.Create).Scan(&bound, &live)
+ CASE WHEN $3 THEN COALESCE((SELECT live_count FROM c_comments.owner_live_counts WHERE owner_account_id=$1),0) ELSE 0 END`, a, v.Binding.PostID, in.Operation == comments.Create).Scan(&bound, &live)
 	if e != nil {
 		return CommentReceipt{}, e
 	}

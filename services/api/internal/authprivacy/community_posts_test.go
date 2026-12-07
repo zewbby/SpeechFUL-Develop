@@ -154,6 +154,24 @@ func TestPostAtomicAcceptanceOriginalReceiptAndWorkerPostgres(t *testing.T) {
 	}
 }
 
+func TestPostPublicationSuccessDoesNotAbortGatePostgres(t *testing.T) {
+	l := newPostLab(t)
+	ctx := context.Background()
+	owner := sessionTestAccount(t, l, "post_abort_success_owner")
+	identity := identityChange(t, l.c, owner.SessionToken, "CREATE", uuid.Nil, "发布作者")
+	postTestCommand(t, l, owner.SessionToken, postTestKey(t), postTestIntent(t, l, identity.IdentityID))
+	gate := &postSessionCommitGate{AuthorizationGate: l.gate}
+	l.c.gate = gate
+	defer func() { l.c.gate = l.gate }()
+	published, err := l.c.PublishAcceptedPosts(ctx, 100)
+	if err != nil || published != 1 {
+		t.Fatalf("publication = %d, %v", published, err)
+	}
+	if gate.aborts != 0 {
+		t.Fatalf("successful publication opened %d gate aborts", gate.aborts)
+	}
+}
+
 func TestPostUnknownSealAndDelayedCommandPostgres(t *testing.T) {
 	l, ctx := newPostLab(t), context.Background()
 	owner := sessionTestAccount(t, l, "post_seal_owner")

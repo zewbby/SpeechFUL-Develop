@@ -1,0 +1,2 @@
+before 2026-12-07T00:31:15+08:00 gate_upd=3405883 acc_post=3867 pub_posts=396147 acc_comment=0 pub_comment=881291 dm=16446 unacked=16446
+after 2026-12-07T00:32:51+08:00 gate_upd=3405885 acc_post=7739 pub_posts=396195 acc_comment=0 pub_comment=889408 dm=32401 unacked=32401

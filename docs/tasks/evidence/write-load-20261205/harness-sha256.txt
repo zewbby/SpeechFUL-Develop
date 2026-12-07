@@ -1,0 +1,8 @@
+main.go (writes 模式源码，E:\speechful-loadtest\main.go)
+  sha256 0765de468c580a6b68bdc06250d21a54d86b9b3697bde8122e0947f41b4eff4f
+
+loadtest.write500 (WSL 构建产物，/home/dev/hnuhole-loadtest/loadtest.write500)
+  sha256 19bdd51bc876f9b9e15d633c4098962cb3782a2a264711af356389ef4cc49224
+
+构建：cd /home/dev/hnuhole-loadtest && go build -o loadtest.write500 .
+（500 源 IP 版本；main.go 的 localIP 覆盖 127.0.1.2–255、127.0.2.2–247）

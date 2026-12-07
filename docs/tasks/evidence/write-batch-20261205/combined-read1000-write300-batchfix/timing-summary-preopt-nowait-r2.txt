@@ -1,0 +1,22 @@
+rows 45760
+total p50=9.77 p99=913.15 max=6016.45 ms
+stage comments.anchor_lock_read_verify              calls= 45720 p50=    0.10 p99=    0.40 max=    4.45 ms
+stage comments.anchor_write                         calls=    46 p50=    0.00 p99=    0.00 max=    2.93 ms
+stage comments.business_action                      calls= 45718 p50=    6.50 p99=   14.92 max=  178.71 ms
+stage comments.candidate_authority                  calls= 27586 p50=    0.39 p99=    8.15 max=  114.01 ms
+stage comments.candidate_group_wait                 calls= 18134 p50=    0.00 p99=   19.43 max=  172.61 ms
+stage comments.comment_projection                   calls= 45540 p50=    1.10 p99=    3.84 max=   15.64 ms
+stage comments.gate_abort                           calls=   180 p50=    0.00 p99=    0.00 max= 3030.95 ms
+stage comments.gate_commit_authorized               calls= 45718 p50=    7.06 p99=   16.36 max=  181.75 ms
+stage comments.gate_hold                            calls= 45720 p50=    7.22 p99=   16.50 max=  181.76 ms
+stage comments.gate_read_follower                   calls= 45672 p50=    0.00 p99=    0.00 max=    0.50 ms
+stage comments.gate_read_leader_attempt             calls=    46 p50=    0.00 p99=    0.00 max=    0.00 ms
+stage comments.gate_read_leader_success             calls=    46 p50=    0.00 p99=    0.00 max=    0.00 ms
+stage comments.gate_row_lock                        calls= 27586 p50=    0.10 p99=    0.42 max=   61.79 ms
+stage comments.gate_session_batch                   calls= 45720 p50=    0.24 p99=    8.24 max= 6006.14 ms
+stage comments.legacy_usage                         calls= 45718 p50=    0.37 p99=    1.51 max=    6.47 ms
+stage comments.list_read_admission                  calls= 45720 p50=    0.00 p99=  707.46 max= 1103.75 ms
+stage comments.ordered_ids                          calls= 45718 p50=    2.18 p99=    6.18 max=   39.90 ms
+stage comments.protocol_keys                        calls= 45718 p50=    0.13 p99=    0.73 max=    4.58 ms
+stage comments.sql_commit                           calls= 45540 p50=    0.16 p99=    0.87 max=    6.82 ms
+stage comments.total                                calls= 45720 p50=    9.64 p99=  913.07 max= 6016.31 ms

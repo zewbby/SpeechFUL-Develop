@@ -233,7 +233,7 @@ func (c *Community) withPostSessionMode(ctx context.Context, bearer [32]byte, pr
 	if sharedRead {
 		return c.withPostSessionAtPreparedShared(ctx, token, account, decision, nil, prepare, action)
 	}
-	return c.withPostSessionAtPrepared(ctx, token, account, decision, nil, prepare, action)
+	return c.withPostSessionAtPreparedBatched(ctx, token, account, decision, nil, prepare, action)
 }
 
 // Lock the caller before the Gate. Only the final transaction may release
@@ -243,20 +243,46 @@ func (c *Community) withPostSessionAt(ctx context.Context, token [32]byte, accou
 }
 
 func (c *Community) withPostSessionAtPrepared(ctx context.Context, token [32]byte, account uuid.UUID, decision AuthorizationDecision, expectedSessionGeneration *int64, prepare postSessionPrepare, action postSessionAction) (PostResponse, error) {
-	return c.withPostSessionAtPreparedMode(ctx, token, account, decision, expectedSessionGeneration, prepare, action, false)
+	return c.withPostSessionAtPreparedMode(ctx, token, account, decision, expectedSessionGeneration, prepare, action, false, false)
+}
+
+// withPostSessionAtPreparedBatched is the content-write variant. Its final Gate
+// check joins the write group: one writer per interval advances the durable
+// checkpoint, the rest validate under shared locks and group-commit their WAL.
+func (c *Community) withPostSessionAtPreparedBatched(ctx context.Context, token [32]byte, account uuid.UUID, decision AuthorizationDecision, expectedSessionGeneration *int64, prepare postSessionPrepare, action postSessionAction) (PostResponse, error) {
+	return c.withPostSessionAtPreparedMode(ctx, token, account, decision, expectedSessionGeneration, prepare, action, false, true)
+}
+
+// commitContentWrite is the final authority commit for content writes,
+// including asynchronous post and comment publication. Authors join the write
+// group when the Gate supports it; security-sensitive account, credential and
+// recovery paths keep the exclusive commit.
+func (c *Community) commitContentWrite(ctx context.Context, tx pgx.Tx, expected uint64, validate ...func(AuthorizationDecision) error) error {
+	if gate, ok := c.gate.(*PostgresAuthorizationGate); ok && gate.schema == "c_auth" {
+		_, err := gate.CommitAuthorizedWrite(ctx, tx, expected, validate...)
+		return err
+	}
+	_, err := c.gate.CommitAuthorized(ctx, tx, expected, validate...)
+	return err
 }
 
 // withPostSessionAtPreparedShared is the prepared-read variant. Its final Gate
 // check takes shared locks and leaves the checkpoint to writers and the
 // periodic refresh, so protected reads no longer serialize on one durable
-// commit. Writes keep withPostSessionAtPrepared and its exclusive commit.
+// commit. Content writes use withPostSessionAtPreparedBatched and its write
+// group; security-sensitive callers keep withPostSessionAtPrepared's exclusive
+// commit.
 func (c *Community) withPostSessionAtPreparedShared(ctx context.Context, token [32]byte, account uuid.UUID, decision AuthorizationDecision, expectedSessionGeneration *int64, prepare postSessionPrepare, action postSessionAction) (PostResponse, error) {
-	return c.withPostSessionAtPreparedMode(ctx, token, account, decision, expectedSessionGeneration, prepare, action, true)
+	return c.withPostSessionAtPreparedMode(ctx, token, account, decision, expectedSessionGeneration, prepare, action, true, false)
 }
 
-func (c *Community) withPostSessionAtPreparedMode(ctx context.Context, token [32]byte, account uuid.UUID, decision AuthorizationDecision, expectedSessionGeneration *int64, prepare postSessionPrepare, action postSessionAction, sharedRead bool) (PostResponse, error) {
+func (c *Community) withPostSessionAtPreparedMode(ctx context.Context, token [32]byte, account uuid.UUID, decision AuthorizationDecision, expectedSessionGeneration *int64, prepare postSessionPrepare, action postSessionAction, sharedRead, batchedWrite bool) (PostResponse, error) {
 	var result PostResponse
-	tx, err := begin(ctx, c.pool)
+	start := begin
+	if sharedRead {
+		start = beginRead
+	}
+	tx, err := start(ctx, c.pool)
 	if err != nil {
 		return result, ErrAuthorizationUnavailable
 	}
@@ -280,20 +306,20 @@ func (c *Community) withPostSessionAtPreparedMode(ctx context.Context, token [32
 			a, session, mute, err = lockPreparedPostSession(ctx, tx, account, token)
 		}
 		if err != nil && !errors.Is(err, ErrSessionInvalid) {
-			return result, ErrAuthorizationUnavailable
+			return result, markUnavailable(err)
 		}
 	} else if account != uuid.Nil {
 		if err = tx.QueryRow(ctx, `SELECT state,session_generation FROM c_auth.accounts WHERE account_id=$1 FOR UPDATE`, account).Scan(&a.state, &a.generation); err != nil {
-			return result, ErrAuthorizationUnavailable
+			return result, markUnavailable(err)
 		}
 		// Ban and mute are fields of the same locked restriction row. Read
 		// them together while preserving account -> restrictions -> session.
 		if err = tx.QueryRow(ctx, `SELECT ban_state,ban_ends_at,mute_state,mute_ends_at FROM c_auth.account_restrictions WHERE account_id=$1 FOR UPDATE`, account).Scan(&a.ban.state, &a.ban.ends, &mute.state, &mute.ends); err != nil {
-			return result, ErrAuthorizationUnavailable
+			return result, markUnavailable(err)
 		}
 		session, err = lockCredentialSession(ctx, tx, a, token)
 		if err != nil && !errors.Is(err, ErrSessionInvalid) {
-			return result, ErrAuthorizationUnavailable
+			return result, markUnavailable(err)
 		}
 	}
 	if prepare != nil {
@@ -316,6 +342,8 @@ func (c *Community) withPostSessionAtPreparedMode(ctx context.Context, token [32
 			// Custom authorities retain their original final-commit contract.
 			_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, finalize)
 		}
+	} else if batchedWrite {
+		err = c.commitContentWrite(ctx, tx, decision.Generation, finalize)
 	} else {
 		_, err = c.gate.CommitAuthorized(ctx, tx, decision.Generation, finalize)
 	}

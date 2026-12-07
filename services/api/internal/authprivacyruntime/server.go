@@ -330,6 +330,9 @@ func Run(ctx context.Context, c Config, service authprivacyhttp.Service) error {
 		workerConfig.MaxBackoff = 2 * workerConfig.Interval
 	}
 	workerConfig.ReceiptLease = workerConfig.TaskTimeout + 5*time.Second
+	if c.WorkerConcurrency > 0 {
+		workerConfig.Concurrency = c.WorkerConcurrency
+	}
 	observer := func(event authprivacy.WorkerObservation) {
 		slog.Info("bounded worker pass", "task", event.Name, "processed", event.Processed, "failed", event.Failed, "batch_limit", event.BatchLimit, "duration_ms", event.Duration.Milliseconds())
 	}
@@ -539,7 +542,23 @@ func Run(ctx context.Context, c Config, service authprivacyhttp.Service) error {
 		if err != nil {
 			return err
 		}
-		worker, err = authprivacy.NewCommunityWorker(community, workerConfig, signer, peer.ReceiveReceipt, observer)
+		workerCommunity := community
+		if c.DatabaseWorkerPoolMaxConns > 0 {
+			workerPoolConfig, configErr := c.WorkerPoolConfig()
+			if configErr != nil {
+				return configErr
+			}
+			workerPool, poolErr := pgxpool.NewWithConfig(ctx, workerPoolConfig)
+			if poolErr != nil {
+				return errors.New("create worker database pool failed")
+			}
+			defer workerPool.Close()
+			workerCommunity, err = community.WithDatabasePool(workerPool)
+			if err != nil {
+				return err
+			}
+		}
+		worker, err = authprivacy.NewCommunityWorker(workerCommunity, workerConfig, signer, peer.ReceiveReceipt, observer)
 		if err != nil {
 			return err
 		}

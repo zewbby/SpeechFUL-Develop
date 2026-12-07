@@ -182,7 +182,7 @@ BEGIN
           END IF;
           IF party='c' AND relation.nspname='c_comments' THEN
             allowed := (privilege IN ('SELECT','INSERT') AND relation.relname IN ('protocol_keys','tasks','attempts','receipts','snapshots','images','likes'))
-              OR (privilege='SELECT' AND relation.relname IN ('read_scope_versions','read_post_versions','read_comment_versions'))
+              OR (privilege='SELECT' AND relation.relname IN ('read_scope_versions','read_post_versions','read_comment_versions','owner_live_counts'))
               OR (privilege='DELETE' AND relation.relname IN ('snapshots','likes'));
             IF privilege='UPDATE' AND relation.relname IN ('tasks','attempts','images') THEN
               allowed := NOT has_table_privilege(audit_role,relation.oid,'UPDATE')

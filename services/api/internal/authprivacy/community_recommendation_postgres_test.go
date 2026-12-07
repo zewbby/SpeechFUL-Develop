@@ -108,9 +108,7 @@ func newRecommendationPG(t *testing.T, postCount int) *recommendationPG {
 	}
 	copy := *l.c
 	copy.pool = runtime
-	gate := *l.gate
-	gate.pool = runtime
-	copy.gate = &gate
+	copy.gate = cloneLabGateForPool(t, l.gate, runtime)
 	port := &recommendationTestPort{}
 	now := control.clock.now().UTC().Truncate(time.Microsecond)
 	profile := rm.Digest(sha256.Sum256([]byte("B3B/SYNTHETIC/FUNCTIONAL/NOT-A-MEASUREMENT")))
@@ -946,8 +944,8 @@ func TestRecommendationFormalGooseEmptyInstallAndMainlineUpgradePostgres(t *test
 	t.Run("empty_install", func(t *testing.T) {
 		l := newLabThrough(t, 0)
 		ctx := context.Background()
-		if got := count(t, l.cp, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`); got != 59 {
-			t.Fatalf("empty install Goose version %d != 59", got)
+		if got := count(t, l.cp, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`); got != 60 {
+			t.Fatalf("empty install Goose version %d != 60", got)
 		}
 		if e := checkRecommendationSchema(ctx, l.cp, true); e != nil {
 			t.Fatal("empty install schema", e)

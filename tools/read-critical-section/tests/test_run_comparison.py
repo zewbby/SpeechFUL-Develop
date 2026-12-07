@@ -203,12 +203,21 @@ class ComparisonTests(unittest.TestCase):
         report=comparison.evaluate_cohort(changed,spec,0)
         self.assertEqual("FAIL",report["result"])
         self.assertIn("invalid_transaction_boundary_feed",report["reasons"])
-        # The write path keeps its exclusive, exactly-one checkpoint.
+        # A write without a checkpoint must prove it joined the write group.
         changed=copy.deepcopy(data)
         next(sample for sample in changed["samples"] if sample["kind"]=="like")["observation"]["stages"]["like.anchor_write"]["calls"]=0
         report=comparison.evaluate_cohort(changed,spec,0)
         self.assertEqual("FAIL",report["result"])
         self.assertIn("invalid_transaction_boundary_like",report["reasons"])
+        # A group-commit follower validates under shared locks, commits
+        # without a checkpoint, and leaves it to the elected refresher.
+        changed=copy.deepcopy(data)
+        like=next(sample for sample in changed["samples"] if sample["kind"]=="like")
+        like["observation"]["stages"]["like.anchor_write"]["calls"]=0
+        like["observation"]["stages"]["like.gate_write_follower"]=dict(nanoseconds=10,calls=1)
+        like["observation"]["stages"]["like.gate_commit_authorized"]=dict(nanoseconds=10,calls=1)
+        report=comparison.evaluate_cohort(changed,spec,0)
+        self.assertEqual("PASS",report["result"],report["reasons"])
         # Election is process-wide and interval-based: a short cohort may see
         # only followers. The run-wide check uses the long prepared main pairs.
         changed=copy.deepcopy(data)

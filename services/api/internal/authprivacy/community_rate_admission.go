@@ -498,7 +498,13 @@ func (c *Community) SendDMText(ctx context.Context, b [32]byte, id string, in DM
 			return PostResponse{}, err
 		}
 	}
-	result, err := c.sendDMTextOnce(ctx, b, id, in)
+	// A racing opposite-account block can make this transaction a deadlock
+	// victim while it waits for the sender account row. The command id,
+	// fingerprint and permanent receipt make a whole-transaction retry
+	// idempotent, so retry only PostgreSQL's 40P01 like the block paths do.
+	result, err := retryPostDeadlock(ctx, func() (PostResponse, error) {
+		return c.sendDMTextOnce(ctx, b, id, in)
+	})
 	if err == nil {
 		c.confirmRateAdmission(ctx)
 	}
@@ -523,7 +529,9 @@ func (c *Community) SendDMImage(ctx context.Context, b [32]byte, id string, in D
 			return PostResponse{}, err
 		}
 	}
-	result, err := c.sendDMImageOnce(ctx, b, id, in)
+	result, err := retryPostDeadlock(ctx, func() (PostResponse, error) {
+		return c.sendDMImageOnce(ctx, b, id, in)
+	})
 	if err == nil {
 		c.confirmRateAdmission(ctx)
 	}

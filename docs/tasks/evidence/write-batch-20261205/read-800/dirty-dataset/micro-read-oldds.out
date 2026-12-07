@@ -1,0 +1,67 @@
+load start users=20 duration=10s warmup=0s posts=500 comments=1500 conversations=250
+warmup complete
+{
+  "achievedRPS": 20.02,
+  "measured": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 220
+    },
+    "comments_list": {
+      "bytes": 927028,
+      "count": 110,
+      "errors": 0,
+      "max": 50.84,
+      "mean": 40.06,
+      "p50": 40.47,
+      "p75": 43.74,
+      "p90": 46.21,
+      "p95": 47.69,
+      "p99": 49.6,
+      "p999": 50.71,
+      "status": {
+        "200": 110
+      }
+    },
+    "post_detail": {
+      "bytes": 41103,
+      "count": 110,
+      "errors": 0,
+      "max": 9.2,
+      "mean": 3.52,
+      "p50": 3.26,
+      "p75": 3.56,
+      "p90": 3.91,
+      "p95": 5.07,
+      "p99": 8.32,
+      "p999": 9.11,
+      "status": {
+        "200": 110
+      }
+    }
+  },
+  "measuredEnd": "2026-12-05T18:49:41.224404646Z",
+  "measuredStart": "2026-12-05T18:49:30.235946753Z",
+  "measuredWindowSeconds": 10.99,
+  "profile": {
+    "baseURL": "https://127.0.0.1:8443",
+    "comments": 1500,
+    "concurrency": 20,
+    "conversations": 250,
+    "durationSeconds": 10,
+    "mix": "post detail 50%, comment list 50% (read-only)",
+    "ops": "reads",
+    "posts": 500,
+    "target": "local isolated C/V stack (WSL2, PostgreSQL 16.15)",
+    "targetRPS": 20,
+    "warmupSeconds": 0
+  },
+  "warmup": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 0
+    }
+  }
+}

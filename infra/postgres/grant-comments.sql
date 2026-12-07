@@ -11,6 +11,14 @@ GRANT SELECT,INSERT,DELETE ON c_comments.likes TO hnuhole_c_runtime;
 GRANT SELECT,INSERT ON c_comments.images TO hnuhole_c_runtime;
 GRANT UPDATE(payload,metadata,erased_at) ON c_comments.images TO hnuhole_c_runtime;
 
+-- Optional forward migration 0060. The live-task counter is written only by
+-- trigger-only SECURITY DEFINER functions; runtime reads it for the budget.
+DO $$ BEGIN
+ IF to_regclass('c_comments.owner_live_counts') IS NOT NULL THEN
+  GRANT SELECT ON c_comments.owner_live_counts TO hnuhole_c_runtime;
+ END IF;
+END $$;
+
 -- Optional forward migration 0028. Event-writing functions are trigger-only
 -- SECURITY DEFINER functions with a fixed search_path; runtime cannot forge them.
 DO $$ BEGIN

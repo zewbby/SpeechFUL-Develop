@@ -1,0 +1,65 @@
+{
+  "achievedRPS": 299.98,
+  "measured": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 18499
+    },
+    "comment_publish": {
+      "bytes": 2016391,
+      "count": 18499,
+      "errors": 0,
+      "max": 237.45,
+      "mean": 7.48,
+      "p50": 6.26,
+      "p75": 7.1,
+      "p90": 8.24,
+      "p95": 9.29,
+      "p99": 32.54,
+      "p999": 176.73,
+      "status": {
+        "202": 18499
+      }
+    }
+  },
+  "measuredEnd": "2026-12-06T12:16:07.922095843Z",
+  "measuredStart": "2026-12-06T12:15:06.255260679Z",
+  "measuredWindowSeconds": 61.67,
+  "profile": {
+    "baseURL": "https://127.0.0.1:8443",
+    "comments": 1500,
+    "concurrency": 500,
+    "conversations": 250,
+    "durationSeconds": 60,
+    "mix": "comment publish 100% (write-only)",
+    "ops": "comment",
+    "posts": 500,
+    "target": "local isolated C/V stack (WSL2, PostgreSQL 16.15)",
+    "targetRPS": 300,
+    "warmupSeconds": 30
+  },
+  "warmup": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 9497
+    },
+    "comment_publish": {
+      "bytes": 1035173,
+      "count": 9497,
+      "errors": 0,
+      "max": 218.45,
+      "mean": 10.7,
+      "p50": 7.81,
+      "p75": 10.02,
+      "p90": 14.36,
+      "p95": 19.86,
+      "p99": 67.73,
+      "p999": 194.73,
+      "status": {
+        "202": 9497
+      }
+    }
+  }
+}

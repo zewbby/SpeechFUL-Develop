@@ -69,6 +69,19 @@ func NewCommunityWithReceiptSigner(pool *pgxpool.Pool, verifier *protocol.Verifi
 	return c, nil
 }
 
+// WithDatabasePool returns a shallow copy that runs its own work on pool.
+// Service configuration, keys and publication hints stay shared with the
+// original; only the connection pool changes. The durable worker uses this to
+// keep publication off the HTTP pool without reinitialising the community.
+func (c *Community) WithDatabasePool(pool *pgxpool.Pool) (*Community, error) {
+	if c == nil || pool == nil {
+		return nil, errors.New("community database pool is required")
+	}
+	clone := *c
+	clone.pool = pool
+	return &clone, nil
+}
+
 // PasswordMaterial is prepared by the trusted authentication boundary before
 // taking SQL locks. The session slice verifies this material through the same
 // bounded Argon2id worker and never stores the submitted password.

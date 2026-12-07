@@ -107,3 +107,19 @@ func begin(ctx context.Context, pool interface {
 	}
 	return observeAuthorizationTransaction(ctx, tx), nil
 }
+
+// beginRead is begin for protected read transactions. Their writes are
+// disposable read state (bounded comment snapshots and throttled session
+// renewal), so a crash may lose the last commits without affecting
+// authorization, security or business facts. The final Gate still commits a
+// read-checkpoint leader durably: commitAuthorizedWithGateRow restores
+// synchronous_commit before its UPDATE. Mutation paths must keep using begin.
+func beginRead(ctx context.Context, pool interface {
+	BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
+}) (pgx.Tx, error) {
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, BeginQuery: "begin isolation level read committed; " + transactionLocalTimeouts + "; SET LOCAL synchronous_commit = off"})
+	if err != nil {
+		return nil, err
+	}
+	return observeAuthorizationTransaction(ctx, tx), nil
+}

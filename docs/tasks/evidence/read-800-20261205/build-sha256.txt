@@ -1,0 +1,3 @@
+add68e34605ec53e01023d998607aab8fddf12c48f0835130a0360d5051324a2  bin/community.read-opt-20261205 (deployed as bin/community.new)
+a59cbba4b867970efd991ab197f91c64625cd7ac512318ca798ca66636a42228  bin/verifier.read-opt-20261205 (deployed as bin/verifier.new)
+d483a9a55e11e5f2f057182e66ebff7d42416f2e92d4611112e99645cbf038c0  material/c.read-opt-20261205.json

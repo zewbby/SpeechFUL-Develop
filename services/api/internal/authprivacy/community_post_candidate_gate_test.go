@@ -35,6 +35,7 @@ func TestFeedPostSearchPreparationPreservesCheckpointAndFinalCommitPostgres(t *t
 	l, ctx := control.lab, context.Background()
 	enablePostLab(t, l)
 	reader := sessionTestAccount(t, l, "candidate_time_reader")
+	waitLabWriteRefresh(t, l)
 	var oldTime time.Time
 	var oldVersion int64
 	if err := l.cp.QueryRow(ctx, `SELECT trusted_high_watermark,evidence_version FROM c_auth.authorization_gate WHERE singleton_id=1`).Scan(&oldTime, &oldVersion); err != nil {

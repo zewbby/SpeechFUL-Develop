@@ -9,21 +9,17 @@ import (
 	"time"
 )
 
-func TestCommentTextPublicationWakeOnlyRunsTheCommentBatch(t *testing.T) {
+func TestCommentTextPublicationWakeRunsOutsideTheRound(t *testing.T) {
 	config := DefaultWorkerConfig()
 	config.Interval, config.MaxBackoff = time.Minute, time.Minute
 	hints := commentPublicationHints{wake: make(chan struct{}, 1)}
 	maintenance := make(chan struct{}, 2)
-	start := make(chan struct{})
 	woken := make(chan int, 2)
 	w := &DurableWorker{
 		config: config, commentWake: hints.wake,
 		tasks: []durableTask{{"maintenance", func(ctx context.Context, _ int) (int, error) {
 			maintenance <- struct{}{}
-			select {
-			case <-start:
-			case <-ctx.Done():
-			}
+			<-ctx.Done()
 			return 0, nil
 		}}},
 		commentTask: durableTask{"comments", func(ctx context.Context, limit int) (int, error) {
@@ -50,19 +46,22 @@ func TestCommentTextPublicationWakeOnlyRunsTheCommentBatch(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("initial round did not start")
 	}
+	// Hold the hinted pass while both signals arrive so coalescing is observable.
+	w.commentRun.Lock()
 	hints.signal()
 	hints.signal()
 	if len(hints.wake) != 1 {
+		w.commentRun.Unlock()
 		t.Fatal("concurrent publication hints must coalesce")
 	}
-	close(start)
+	w.commentRun.Unlock()
 	select {
 	case limit := <-woken:
 		if limit != config.BatchSize {
 			t.Fatalf("publication batch limit = %d", limit)
 		}
 	case <-time.After(3 * time.Second):
-		t.Fatal("committed comment waited for the periodic sweep")
+		t.Fatal("committed comment waited for the maintenance round")
 	}
 	select {
 	case <-maintenance:

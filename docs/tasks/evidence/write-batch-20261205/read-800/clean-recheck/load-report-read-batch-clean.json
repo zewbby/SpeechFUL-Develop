@@ -1,0 +1,97 @@
+{
+  "achievedRPS": 799.97,
+  "measured": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 96998
+    },
+    "comments_list": {
+      "bytes": 72072762,
+      "count": 48499,
+      "errors": 0,
+      "max": 65.39,
+      "mean": 5.1,
+      "p50": 4.76,
+      "p75": 5.17,
+      "p90": 6,
+      "p95": 7.02,
+      "p99": 11,
+      "p999": 19.85,
+      "status": {
+        "200": 48499
+      }
+    },
+    "post_detail": {
+      "bytes": 18122148,
+      "count": 48499,
+      "errors": 0,
+      "max": 73.21,
+      "mean": 1.54,
+      "p50": 1.35,
+      "p75": 1.57,
+      "p90": 1.95,
+      "p95": 2.42,
+      "p99": 4.26,
+      "p999": 13.96,
+      "status": {
+        "200": 48499
+      }
+    }
+  },
+  "measuredEnd": "2026-12-05T18:46:38.802854411Z",
+  "measuredStart": "2026-12-05T18:44:37.551445399Z",
+  "measuredWindowSeconds": 121.25,
+  "profile": {
+    "baseURL": "https://127.0.0.1:8443",
+    "comments": 1500,
+    "concurrency": 1000,
+    "conversations": 0,
+    "durationSeconds": 120,
+    "mix": "post detail 50%, comment list 50% (read-only)",
+    "ops": "reads",
+    "posts": 500,
+    "target": "local isolated C/V stack (WSL2, PostgreSQL 16.15)",
+    "targetRPS": 800,
+    "warmupSeconds": 30
+  },
+  "warmup": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 24997
+    },
+    "comments_list": {
+      "bytes": 18577331,
+      "count": 12501,
+      "errors": 0,
+      "max": 97.17,
+      "mean": 5.48,
+      "p50": 4.79,
+      "p75": 5.21,
+      "p90": 6.19,
+      "p95": 7.49,
+      "p99": 16.15,
+      "p999": 69.93,
+      "status": {
+        "200": 12501
+      }
+    },
+    "post_detail": {
+      "bytes": 4669232,
+      "count": 12496,
+      "errors": 0,
+      "max": 62.99,
+      "mean": 1.78,
+      "p50": 1.35,
+      "p75": 1.61,
+      "p90": 2.16,
+      "p95": 2.78,
+      "p99": 8.72,
+      "p999": 47.15,
+      "status": {
+        "200": 12496
+      }
+    }
+  }
+}

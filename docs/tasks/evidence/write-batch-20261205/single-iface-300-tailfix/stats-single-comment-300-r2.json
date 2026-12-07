@@ -1,0 +1,59 @@
+{
+ "tag": "single-comment-300-r2",
+ "targetRPS": 300,
+ "achievedRPS": 299.99,
+ "measuredWindowSeconds": 61.66,
+ "ops": {
+  "comment_publish": {
+   "bytes": 2016173,
+   "count": 18497,
+   "errors": 0,
+   "max": 203.59,
+   "mean": 7.62,
+   "p50": 6.37,
+   "p75": 7.24,
+   "p90": 8.47,
+   "p95": 9.62,
+   "p99": 33.4,
+   "p999": 169.2,
+   "status": {
+    "202": 18497
+   }
+  }
+ },
+ "total": {
+  "errorRate": 0,
+  "errors": 0,
+  "requests": 18497
+ },
+ "posts": {
+  "states": {},
+  "publish_ms": {
+   "n": 0,
+   "p50": 0.0,
+   "p90": 0.0,
+   "p99": 0.0,
+   "max": 0.0
+  }
+ },
+ "comments": {
+  "states": {
+   "PUBLISHED": 18497
+  },
+  "publish_ms": {
+   "n": 18497,
+   "p50": 12.3,
+   "p90": 17.59,
+   "p99": 82.71,
+   "max": 229.65
+  }
+ },
+ "backlog": {
+  "posts_accepted": 0,
+  "posts_published": 334480,
+  "comments_accepted": 0,
+  "comments_published": 743674,
+  "max_accepted_posts_per_account": 0,
+  "dm_messages": 1109732
+ }
+}

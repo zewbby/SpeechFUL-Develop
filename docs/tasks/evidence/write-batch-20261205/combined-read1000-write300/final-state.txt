@@ -1,0 +1,7 @@
+ts=2026-12-06T22:11:50+08:00
+post=ACCEPTED=7344,PUBLISHED=342768
+comment=PUBLISHED=777460
+dm=48241 total, 48241 unacked
+admissions=0
+gate_upd=3387927
+loadtest_procs=1

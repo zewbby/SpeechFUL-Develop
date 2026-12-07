@@ -1,0 +1,36 @@
+== process
+31623 /home/dev/hnuhole-dev/bin/community.post-abort -config /home/dev/hnuhole-dev/material/c.read-opt-20261205.json
+== readiness
+200
+== goose ledger
+54|54
+== comment states
+PUBLISHED|743674
+== post states
+PUBLISHED|334480
+== live counters
+500|0|0
+== drift
+0|0
+== analyze timestamps (after)
+c_auth.authorization_gate|2026-12-06 20:14:33.608439+08|2026-12-06 20:03:53.825468+08|44
+c_comments.attempts|2026-12-06 20:14:33.026723+08|2026-12-06 20:16:56.214977+08|29561
+c_comments.owner_live_counts|2026-12-06 20:14:33.300667+08|2026-12-06 20:17:58.181607+08|0
+c_comments.tasks|2026-12-06 20:14:33.297533+08|2026-12-06 19:10:55.931343+08|55992
+c_posts.publication_attempts|2026-12-06 20:14:33.343409+08|2026-12-06 13:39:32.655284+08|0
+c_posts.publication_tasks|2026-12-06 20:14:33.396771+08|2026-12-06 11:54:27.993389+08|0
+== sampler peaks
+/mnt/e/speechful-loadtest/single-iface-300-tailfix/sampler-single-comment-300-r1.csv app_cpu=78.0 pg_cpu=343.0 load_cpu=12.0 db_active=13 active_waiters=9 locks_wait=1
+/mnt/e/speechful-loadtest/single-iface-300-tailfix/sampler-single-comment-300-r2.csv app_cpu=70.0 pg_cpu=149.0 load_cpu=12.0 db_active=5 active_waiters=3 locks_wait=1
+== app log errors 20:14-20:18
+== app log task lines 20:14-20:18 (sample)
+2026/12/06 20:18:29 INFO bounded worker pass task=post_payload_cleanup processed=0 failed=false batch_limit=16 duration_ms=0
+2026/12/06 20:18:29 INFO bounded worker pass task=post_edit_image_cleanup processed=0 failed=false batch_limit=16 duration_ms=3
+2026/12/06 20:18:29 INFO bounded worker pass task=receipts processed=0 failed=false batch_limit=16 duration_ms=2
+2026/12/06 20:18:29 INFO bounded worker pass task=ack_cleanup processed=0 failed=false batch_limit=16 duration_ms=3
+2026/12/06 20:18:29 INFO bounded worker pass task=closure_cleanup processed=0 failed=false batch_limit=16 duration_ms=3
+2026/12/06 20:18:29 INFO bounded worker pass task=session_results_cleanup processed=0 failed=false batch_limit=16 duration_ms=0
+2026/12/06 20:18:29 INFO bounded worker pass task=sessions_cleanup processed=0 failed=false batch_limit=16 duration_ms=3
+2026/12/06 20:18:29 INFO bounded worker pass task=devices_cleanup processed=0 failed=false batch_limit=16 duration_ms=4
+2026/12/06 20:18:29 INFO bounded worker pass task=recovery_cleanup processed=0 failed=false batch_limit=16 duration_ms=2
+2026/12/06 20:18:29 INFO bounded worker pass task=credentials_cleanup processed=0 failed=false batch_limit=16 duration_ms=5

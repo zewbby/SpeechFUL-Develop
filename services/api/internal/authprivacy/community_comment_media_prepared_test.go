@@ -59,19 +59,24 @@ func TestPreparedCommentMediaOriginalAndFallbackPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 		// The shared prepared read is a group follower unless it is elected;
-		// pin the one expected checkpoint to this read.
+		// settle any detached write checkpoint before pinning the read leader.
+		waitLabGateRefreshNow(t, f.l.gate)
 		forceLabReadGroupLeader(f.l)
 		ctx, trace := readtiming.Start(context.Background())
 		r, err := f.l.c.ReadCommentImage(ctx, f.viewer.SessionToken, f.post, f.comment, f.image)
 		if err != nil || !bytes.Equal(r.Value.(ImageBytes).Bytes, f.data) || r.Value.(ImageBytes).MIME != "image/png" {
 			t.Fatal("protected comment original changed or was cleared", err)
 		}
-		wantPrepare := int64(0)
+		wantPrepare, wantAnchor := int64(0), int64(0)
 		if enabled {
-			wantPrepare = 1
+			wantPrepare, wantAnchor = 1, 1
 		}
-		if preparedMediaCalls(trace.Snapshot(), "prepare_read") != wantPrepare || preparedMediaCalls(trace.Snapshot(), "anchor_write") != 1 {
-			t.Fatal("comment original used the wrong route/checkpoint count")
+		stages := trace.Snapshot()
+		// The legacy route uses the shared write group: only its elected writer
+		// publishes a checkpoint, so the follower has no anchor_write of its own.
+		if preparedMediaCalls(stages, "prepare_read") != wantPrepare || preparedMediaCalls(stages, "anchor_write") != wantAnchor ||
+			(!enabled && preparedMediaCalls(stages, "gate_write_follower") != 1) {
+			t.Fatal("comment original used the wrong route/checkpoint count", enabled, stages.Stages)
 		}
 	}
 }

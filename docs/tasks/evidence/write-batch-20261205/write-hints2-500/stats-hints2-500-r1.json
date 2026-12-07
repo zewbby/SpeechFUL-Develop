@@ -1,0 +1,93 @@
+{
+ "tag": "hints2-500-r1",
+ "targetRPS": 500,
+ "achievedRPS": 499.63,
+ "measuredWindowSeconds": 61.02,
+ "ops": {
+  "comment_publish": {
+   "bytes": 964432,
+   "count": 8848,
+   "errors": 0,
+   "max": 285.72,
+   "mean": 46.41,
+   "p50": 35.03,
+   "p75": 48.56,
+   "p90": 69.47,
+   "p95": 107.59,
+   "p99": 205.28,
+   "p999": 255.3,
+   "status": {
+    "202": 8848
+   }
+  },
+  "dm_send": {
+   "bytes": 1355172,
+   "count": 17374,
+   "errors": 0,
+   "max": 261.24,
+   "mean": 25.63,
+   "p50": 18.45,
+   "p75": 21.92,
+   "p90": 32.93,
+   "p95": 68.07,
+   "p99": 166.39,
+   "p999": 225.48,
+   "status": {
+    "200": 17374
+   }
+  },
+  "post_publish": {
+   "bytes": 670076,
+   "count": 4268,
+   "errors": 0,
+   "max": 231.35,
+   "mean": 23.74,
+   "p50": 16.81,
+   "p75": 19.7,
+   "p90": 29.33,
+   "p95": 65.37,
+   "p99": 164.71,
+   "p999": 213.81,
+   "status": {
+    "202": 4268
+   }
+  }
+ },
+ "total": {
+  "errorRate": 0,
+  "errors": 0,
+  "requests": 30490
+ },
+ "posts": {
+  "states": {
+   "ACCEPTED": 4268
+  },
+  "publish_ms": {
+   "n": 0,
+   "p50": 0.0,
+   "p90": 0.0,
+   "p99": 0.0,
+   "max": 0.0
+  }
+ },
+ "comments": {
+  "states": {
+   "PUBLISHED": 8848
+  },
+  "publish_ms": {
+   "n": 8848,
+   "p50": 51.46,
+   "p90": 105.81,
+   "p99": 258.59,
+   "max": 341.57
+  }
+ },
+ "backlog": {
+  "posts_accepted": 33399,
+  "posts_published": 176134,
+  "comments_accepted": 0,
+  "comments_published": 497413,
+  "max_accepted_posts_per_account": 88,
+  "dm_messages": 1024000
+ }
+}

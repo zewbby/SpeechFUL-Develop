@@ -122,10 +122,14 @@ type Config struct {
 	SMTPMode                string                      `json:"smtpMode,omitempty"`
 	SMTPUsername            string                      `json:"smtpUsername,omitempty"`
 	SMTPPasswordFile        string                      `json:"smtpPasswordFile,omitempty"`
-	RequestTimeoutSeconds   int                         `json:"requestTimeoutSeconds"`
-	SQLTimeoutSeconds       int                         `json:"sqlTimeoutSeconds"`
-	ShutdownTimeoutSeconds  int                         `json:"shutdownTimeoutSeconds"`
-	WorkerBatch             int                         `json:"workerBatch"`
+	RequestTimeoutSeconds      int                         `json:"requestTimeoutSeconds"`
+	SQLTimeoutSeconds          int                         `json:"sqlTimeoutSeconds"`
+	ShutdownTimeoutSeconds     int                         `json:"shutdownTimeoutSeconds"`
+	DatabasePoolMaxConns       int                         `json:"databasePoolMaxConns,omitempty"`
+	DatabasePoolMinConns       int                         `json:"databasePoolMinConns,omitempty"`
+	DatabaseWorkerPoolMaxConns int                         `json:"databaseWorkerPoolMaxConns,omitempty"`
+	WorkerConcurrency          int                         `json:"workerConcurrency,omitempty"`
+	WorkerBatch                int                         `json:"workerBatch"`
 	WorkerTimeoutSeconds    int                         `json:"workerTimeoutSeconds"`
 	WorkerIntervalSeconds   int                         `json:"workerIntervalSeconds"`
 	PasswordWorkers         int                         `json:"passwordWorkers"`
@@ -289,7 +293,10 @@ func (c Config) Validate(service authprivacyhttp.Service) error {
 	if err != nil || db.ConnConfig.Password != "" || db.ConnConfig.User != "hnuhole_"+party+"_runtime" || db.ConnConfig.Database != "hnuhole_"+party || c.DatabasePasswordFile == "" {
 		return errors.New("database URL must name database/runtime role and keep password in a private file")
 	}
-	if c.RequestTimeoutSeconds < 1 || c.RequestTimeoutSeconds > 60 || c.SQLTimeoutSeconds != 10 || c.SQLTimeoutSeconds > c.RequestTimeoutSeconds || c.ShutdownTimeoutSeconds < 1 || c.ShutdownTimeoutSeconds > 60 || c.PasswordWorkers < 1 || c.PasswordWorkers > 16 || c.WorkerBatch < 1 || c.WorkerBatch > 100 || c.WorkerTimeoutSeconds < 1 || c.WorkerTimeoutSeconds > 30 || c.WorkerIntervalSeconds < 1 || c.WorkerIntervalSeconds > 60 {
+	if err := c.validateDatabasePools(); err != nil {
+		return err
+	}
+	if c.RequestTimeoutSeconds < 1 || c.RequestTimeoutSeconds > 60 || c.SQLTimeoutSeconds != 10 || c.SQLTimeoutSeconds > c.RequestTimeoutSeconds || c.ShutdownTimeoutSeconds < 1 || c.ShutdownTimeoutSeconds > 60 || c.PasswordWorkers < 1 || c.PasswordWorkers > 16 || c.WorkerBatch < 1 || c.WorkerBatch > 100 || c.WorkerTimeoutSeconds < 1 || c.WorkerTimeoutSeconds > 30 || c.WorkerIntervalSeconds < 1 || c.WorkerIntervalSeconds > 60 || c.WorkerConcurrency < 0 || c.WorkerConcurrency > 8 {
 		return errors.New("invalid bounded timeout/worker configuration")
 	}
 	roots, err := c.Roots()
@@ -608,9 +615,41 @@ func (c Config) PoolConfig() (*pgxpool.Config, error) {
 	}
 	p.ConnConfig.Password = strings.TrimSpace(string(password))
 	p.ConnConfig.ConnectTimeout = 5 * time.Second
-	p.MaxConns = 12
-	p.MinConns = 0
+	p.MaxConns = int32(c.DatabasePoolMaxConns)
+	p.MinConns = int32(c.DatabasePoolMinConns)
+	if p.MaxConns == 0 {
+		p.MaxConns = 12
+	}
 	p.ConnConfig.RuntimeParams["statement_timeout"] = fmt.Sprint(c.SQLTimeoutSeconds * 1000)
 	p.ConnConfig.RuntimeParams["lock_timeout"] = fmt.Sprint(c.SQLTimeoutSeconds * 1000)
+	return p, nil
+}
+
+// The main pool default stays at the historical 12 connections. A zero worker
+// pool keeps the durable worker on the main pool; an explicit value isolates
+// publication and cleanup so HTTP request bursts cannot starve it.
+func (c Config) validateDatabasePools() error {
+	maxConns := c.DatabasePoolMaxConns
+	if maxConns == 0 {
+		maxConns = 12
+	}
+	if maxConns < 1 || maxConns > 256 || c.DatabasePoolMinConns < 0 || c.DatabasePoolMinConns > maxConns || c.DatabaseWorkerPoolMaxConns < 0 || c.DatabaseWorkerPoolMaxConns > 64 {
+		return errors.New("invalid database pool bounds")
+	}
+	return nil
+}
+
+// WorkerPoolConfig derives the same connection settings on a smaller pool. A
+// caller only uses it when databaseWorkerPoolMaxConns is positive.
+func (c Config) WorkerPoolConfig() (*pgxpool.Config, error) {
+	if c.DatabaseWorkerPoolMaxConns < 1 {
+		return nil, errors.New("worker database pool is not configured")
+	}
+	p, err := c.PoolConfig()
+	if err != nil {
+		return nil, err
+	}
+	p.MaxConns = int32(c.DatabaseWorkerPoolMaxConns)
+	p.MinConns = 0
 	return p, nil
 }

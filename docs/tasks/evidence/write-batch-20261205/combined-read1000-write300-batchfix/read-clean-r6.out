@@ -1,0 +1,102 @@
+load start users=1000 duration=60s warmup=30s posts=500 comments=1500 conversations=250
+warmup complete
+{
+  "achievedRPS": 156.69,
+  "measured": {
+    "_total": {
+      "errorRate": 45.25,
+      "errors": 4355,
+      "requests": 9624
+    },
+    "comments_list": {
+      "bytes": 4568245,
+      "count": 4826,
+      "errors": 4355,
+      "max": 12965.14,
+      "mean": 6268.28,
+      "p50": 5997.5,
+      "p75": 8129.37,
+      "p90": 11160.81,
+      "p95": 11327.34,
+      "p99": 12509.39,
+      "p999": 12941.48,
+      "status": {
+        "200": 471,
+        "429": 4354,
+        "503": 1
+      }
+    },
+    "post_detail": {
+      "bytes": 1792805,
+      "count": 4798,
+      "errors": 0,
+      "max": 12842.69,
+      "mean": 6191.99,
+      "p50": 5837.38,
+      "p75": 7976.89,
+      "p90": 11053.13,
+      "p95": 11251.73,
+      "p99": 12460.02,
+      "p999": 12824.36,
+      "status": {
+        "200": 4798
+      }
+    }
+  },
+  "measuredEnd": "2026-12-06T16:12:12.291674304Z",
+  "measuredStart": "2026-12-06T16:11:10.870179729Z",
+  "measuredWindowSeconds": 61.42,
+  "profile": {
+    "baseURL": "https://127.0.0.1:8443",
+    "comments": 1500,
+    "concurrency": 1000,
+    "conversations": 250,
+    "durationSeconds": 60,
+    "mix": "post detail 50%, comment list 50% (read-only)",
+    "ops": "reads",
+    "posts": 500,
+    "target": "local isolated C/V stack (WSL2, PostgreSQL 16.15)",
+    "targetRPS": 1000,
+    "warmupSeconds": 30
+  },
+  "warmup": {
+    "_total": {
+      "errorRate": 37.52,
+      "errors": 2138,
+      "requests": 5698
+    },
+    "comments_list": {
+      "bytes": 6266980,
+      "count": 2847,
+      "errors": 2138,
+      "max": 12062.89,
+      "mean": 5554.57,
+      "p50": 5598.75,
+      "p75": 7743.32,
+      "p90": 9463.45,
+      "p95": 10308.54,
+      "p99": 10593.11,
+      "p999": 12022.43,
+      "status": {
+        "200": 709,
+        "429": 2138
+      }
+    },
+    "post_detail": {
+      "bytes": 1065263,
+      "count": 2851,
+      "errors": 0,
+      "max": 12000.28,
+      "mean": 5473.02,
+      "p50": 5518.18,
+      "p75": 7616.75,
+      "p90": 9366.17,
+      "p95": 10204.53,
+      "p99": 10540.28,
+      "p999": 11973.53,
+      "status": {
+        "200": 2851
+      }
+    }
+  }
+}

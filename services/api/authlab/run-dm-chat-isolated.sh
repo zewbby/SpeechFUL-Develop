@@ -53,5 +53,13 @@ PY
 cd "$root"
 race=""
 if [ "${DM_CHAT_RACE:-1}" = "1" ]; then race=-race; fi
-go test -timeout=35m $race -count=1 -p 1 ./internal/authprivacy ./internal/authprivacyhttp -run "${DM_CHAT_TEST_PATTERN:-^(TestDMPostCard|TestDMChat|TestDMFirstContact|TestDMReliableText|TestDMGoose)}" -v >"$work/tests.log" 2>&1 || { cat "$work/tests.log"; exit 1; }
+if ! go test -timeout=35m $race -count=1 -p 1 ./internal/authprivacy ./internal/authprivacyhttp -run "${DM_CHAT_TEST_PATTERN:-^(TestDMPostCard|TestDMChat|TestDMFirstContact|TestDMReliableText|TestDMGoose)}" -v >"$work/tests.log" 2>&1; then
+    # Forked pull requests cannot download step logs without repository admin
+    # rights, so surface the failing test names in public check annotations.
+    grep -E '^(--- FAIL|WARNING: DATA RACE|panic:)' "$work/tests.log" | head -10 | while IFS= read -r failure; do
+        printf '::error title=dm-chat-sql::%s\n' "$failure"
+    done
+    cat "$work/tests.log"
+    exit 1
+fi
 cat "$work/tests.log"

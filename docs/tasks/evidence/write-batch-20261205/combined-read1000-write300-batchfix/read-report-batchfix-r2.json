@@ -1,0 +1,99 @@
+{
+ "achievedRPS": 999.93,
+ "measured": {
+  "_total": {
+   "errorRate": 0.21,
+   "errors": 129,
+   "requests": 60991
+  },
+  "comments_list": {
+   "bytes": 256331533,
+   "count": 30497,
+   "errors": 66,
+   "max": 246.83,
+   "mean": 12.49,
+   "p50": 10.29,
+   "p75": 12.31,
+   "p90": 14.66,
+   "p95": 17.62,
+   "p99": 73.77,
+   "p999": 222.66,
+   "status": {
+    "200": 30431,
+    "429": 66
+   }
+  },
+  "post_detail": {
+   "bytes": 11379525,
+   "count": 30494,
+   "errors": 63,
+   "max": 234.49,
+   "mean": 4.17,
+   "p50": 2.2,
+   "p75": 2.62,
+   "p90": 3.46,
+   "p95": 4.96,
+   "p99": 62.61,
+   "p999": 213.32,
+   "status": {
+    "200": 30431,
+    "429": 63
+   }
+  }
+ },
+ "measuredEnd": "2026-12-06T15:46:10.485398014Z",
+ "measuredStart": "2026-12-06T15:45:09.490264198Z",
+ "measuredWindowSeconds": 61,
+ "profile": {
+  "baseURL": "https://127.0.0.1:8443",
+  "comments": 1500,
+  "concurrency": 1000,
+  "conversations": 250,
+  "durationSeconds": 60,
+  "mix": "post detail 50%, comment list 50% (read-only)",
+  "ops": "reads",
+  "posts": 500,
+  "target": "local isolated C/V stack (WSL2, PostgreSQL 16.15)",
+  "targetRPS": 1000,
+  "warmupSeconds": 30
+ },
+ "warmup": {
+  "_total": {
+   "errorRate": 0,
+   "errors": 0,
+   "requests": 30995
+  },
+  "comments_list": {
+   "bytes": 130527378,
+   "count": 15497,
+   "errors": 0,
+   "max": 104.2,
+   "mean": 10.43,
+   "p50": 9.15,
+   "p75": 10.91,
+   "p90": 13.54,
+   "p95": 16.51,
+   "p99": 38.42,
+   "p999": 59.26,
+   "status": {
+    "200": 15497
+   }
+  },
+  "post_detail": {
+   "bytes": 5790967,
+   "count": 15498,
+   "errors": 0,
+   "max": 65.87,
+   "mean": 2.93,
+   "p50": 2.23,
+   "p75": 2.66,
+   "p90": 3.54,
+   "p95": 5.11,
+   "p99": 21.52,
+   "p999": 42.48,
+   "status": {
+    "200": 15498
+   }
+  }
+ }
+}

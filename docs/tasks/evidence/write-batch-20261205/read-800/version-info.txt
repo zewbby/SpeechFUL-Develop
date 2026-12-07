@@ -1,0 +1,9 @@
+read-800 regression environment (2026-12-06)
+commit d7974cc (E:\speechful-read800)
+community.batch-hints2 sha256 aad9376bb51f8637b801a5acef6271fd857fe263143e5c3aa9e28a826b8ee6c2
+config material/c.read-opt-20261205.json sha256 d483a9a5 (pool 24 / worker pool 4 / workerConcurrency 1)
+harness /home/dev/hnuhole-loadtest/loadtest sha256 688b96bbe2df885d25ee676354aafa5059d60546d7af6bfad20bfdc8086adf8a
+dataset reseeded 2026-12-06 02:30: 500 posts x 3 comments (seed-posts per-author=1, seed-comments per-post=3)
+baseline A/B binary community.read-opt-20261205 (b1be4be)
+primary command: ./loadtest -mode=load -ops=reads -target-rps=800 -concurrency=1000 -warmup=30 -duration=120
+old-dataset micro command: ./loadtest -mode=load -ops=reads -target-rps=20 -concurrency=20 -warmup=0 -duration=10

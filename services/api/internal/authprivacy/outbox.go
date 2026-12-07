@@ -242,7 +242,7 @@ func (c *Community) CleanupAcknowledgedBatch(ctx context.Context,retention time.
 
 func (c *Community) cleanupAcknowledged(ctx context.Context,before time.Time,retention time.Duration,limit int) (int64,error) {
  if limit<1 || limit>500 { return 0,ErrIntentInvalid }
- decision,err:=c.gate.Snapshot(ctx)
+ decision,err:=c.sweepDecision(ctx)
  if err != nil { return 0,err }
  cutoff:=decision.TrustedAt.Add(-retention)
  if !before.IsZero() && before.Before(cutoff) { cutoff=before }
@@ -292,6 +292,7 @@ func (c *Community) receiptSlots(ctx context.Context,d AuthorizationDecision,lim
  }
  err=rows.Err(); rows.Close()
  if err!=nil { return nil,err }
+ if len(slots)==0 { return slots,nil }
  if _,err=c.gate.CommitAuthorized(ctx,tx,d.Generation); err!=nil { return nil,err }
  return slots,nil
 }
@@ -301,7 +302,7 @@ func (c *Community) receiptSlots(ctx context.Context,d AuthorizationDecision,lim
 // after its trusted expiry or an explicit Gate generation change.
 func (c *Community) ClaimReceiptJobs(ctx context.Context,limit int,lease time.Duration) ([]ReceiptJob,error) {
  if limit<1 || limit>500 || lease<time.Second || lease>5*time.Minute { return nil,ErrIntentInvalid }
- decision,err:=c.gate.Snapshot(ctx)
+ decision,err:=c.sweepDecision(ctx)
  if err!=nil { return nil,err }
  slots,err:=c.receiptSlots(ctx,decision,limit,false,decision.TrustedAt)
  if err!=nil { return nil,err }

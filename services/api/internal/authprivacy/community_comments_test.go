@@ -457,7 +457,7 @@ func TestCommentTextRuntimeAndSQLGuardsPostgres(t *testing.T) {
 	if _, e = l.c.ReadComments(ctx, owner.SessionToken, CommentQuery{ID: post}); e != nil {
 		t.Fatal(e)
 	}
-	for _, sql := range []string{`DELETE FROM c_comments.receipts`, `UPDATE c_comments.tasks SET identity_id=gen_random_uuid()`, `UPDATE c_comments.attempts SET accepted_stop_generation=999`, `TRUNCATE c_comments.attempts`, `CREATE TABLE c_comments.forbidden(id int)`} {
+	for _, sql := range []string{`DELETE FROM c_comments.receipts`, `UPDATE c_comments.tasks SET identity_id=gen_random_uuid()`, `UPDATE c_comments.attempts SET accepted_stop_generation=999`, `INSERT INTO c_comments.owner_live_counts(owner_account_id,live_count) VALUES(gen_random_uuid(),1)`, `TRUNCATE c_comments.attempts`, `CREATE TABLE c_comments.forbidden(id int)`} {
 		_, e = pool.Exec(ctx, sql)
 		var pg *pgconn.PgError
 		if !errors.As(e, &pg) || pg.Code != "42501" {

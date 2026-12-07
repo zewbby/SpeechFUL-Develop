@@ -1,0 +1,131 @@
+load start users=500 duration=60s warmup=30s posts=500 comments=1500 conversations=250
+warmup complete
+{
+  "achievedRPS": 112.04,
+  "measured": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 7217
+    },
+    "comment_publish": {
+      "bytes": 227810,
+      "count": 2090,
+      "errors": 0,
+      "max": 5263.47,
+      "mean": 4228.16,
+      "p50": 4389.15,
+      "p75": 4457.95,
+      "p90": 4522.29,
+      "p95": 4561.32,
+      "p99": 4679.17,
+      "p999": 5090.69,
+      "status": {
+        "202": 2090
+      }
+    },
+    "dm_send": {
+      "bytes": 878378,
+      "count": 4118,
+      "errors": 0,
+      "max": 5389.44,
+      "mean": 4268.65,
+      "p50": 4422.63,
+      "p75": 4491.23,
+      "p90": 4565.01,
+      "p95": 4603.11,
+      "p99": 4713.23,
+      "p999": 4963.66,
+      "status": {
+        "200": 4118
+      }
+    },
+    "post_publish": {
+      "bytes": 158413,
+      "count": 1009,
+      "errors": 0,
+      "max": 4794.9,
+      "mean": 4230.4,
+      "p50": 4391.53,
+      "p75": 4456.54,
+      "p90": 4526.72,
+      "p95": 4574.16,
+      "p99": 4656.5,
+      "p999": 4769.75,
+      "status": {
+        "202": 1009
+      }
+    }
+  },
+  "measuredEnd": "2026-12-05T11:48:14.168633671Z",
+  "measuredStart": "2026-12-05T11:47:09.754164347Z",
+  "measuredWindowSeconds": 64.41,
+  "profile": {
+    "baseURL": "https://127.0.0.1:8443",
+    "comments": 1500,
+    "concurrency": 500,
+    "conversations": 250,
+    "durationSeconds": 60,
+    "mix": "post publish 14%, comment publish 29%, dm send 57% (write-only)",
+    "ops": "writes",
+    "posts": 500,
+    "target": "local isolated C/V stack (WSL2, PostgreSQL 16.15)",
+    "targetRPS": 400,
+    "warmupSeconds": 30
+  },
+  "warmup": {
+    "_total": {
+      "errorRate": 0,
+      "errors": 0,
+      "requests": 3897
+    },
+    "comment_publish": {
+      "bytes": 123170,
+      "count": 1130,
+      "errors": 0,
+      "max": 4726.74,
+      "mean": 4005.94,
+      "p50": 4361.87,
+      "p75": 4417.91,
+      "p90": 4461.44,
+      "p95": 4493.61,
+      "p99": 4561.61,
+      "p999": 4682.19,
+      "status": {
+        "202": 1130
+      }
+    },
+    "dm_send": {
+      "bytes": 473950,
+      "count": 2222,
+      "errors": 0,
+      "max": 4751.4,
+      "mean": 4036.71,
+      "p50": 4395.43,
+      "p75": 4443.51,
+      "p90": 4495.46,
+      "p95": 4524.16,
+      "p99": 4595.89,
+      "p999": 4680.63,
+      "status": {
+        "200": 2222
+      }
+    },
+    "post_publish": {
+      "bytes": 85565,
+      "count": 545,
+      "errors": 0,
+      "max": 4645.05,
+      "mean": 4008.29,
+      "p50": 4365.09,
+      "p75": 4416.93,
+      "p90": 4455.31,
+      "p95": 4484.64,
+      "p99": 4566.47,
+      "p999": 4627.76,
+      "status": {
+        "202": 545
+      }
+    }
+  }
+}

@@ -301,7 +301,65 @@ func newLabGateForSchema(t *testing.T, pool *pgxpool.Pool, schema string) *Postg
 	if err = gate.Recover(context.Background(), request); err != nil {
 		t.Fatal(err)
 	}
+	waitLabGateRefresh(t, gate)
 	return gate
+}
+
+// waitLabGateRefresh keeps the lab's TempDir alive until a detached content
+// write checkpoint refresh has finished writing the anchor beneath it. The
+// refresh is bounded by authorizationWriteRefreshWindow and production keeps
+// the store for the gate's lifetime, so only disposable labs must wait.
+func waitLabGateRefresh(t *testing.T, gate *PostgresAuthorizationGate) {
+	t.Helper()
+	t.Cleanup(func() {
+		waitLabGateRefreshTimeout(t, gate)
+	})
+}
+
+// waitLabGateRefreshNow blocks until a detached content write checkpoint
+// refresh has finished, so a following checkpoint consistency check cannot
+// race the asynchronous anchor publication.
+func waitLabGateRefreshNow(t *testing.T, gate *PostgresAuthorizationGate) {
+	t.Helper()
+	if !waitLabGateRefreshTimeout(t, gate) {
+		t.Fatal("detached checkpoint refresh did not finish")
+	}
+}
+
+func waitLabGateRefreshTimeout(t *testing.T, gate *PostgresAuthorizationGate) bool {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for gate.writeRefresh.Load() {
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return true
+}
+
+// cloneLabGateForPool returns a gate identical to g except for its pool. The
+// gate embeds atomics, so copy it field by field instead of by value.
+func cloneLabGateForPool(t *testing.T, g *PostgresAuthorizationGate, pool *pgxpool.Pool) *PostgresAuthorizationGate {
+	t.Helper()
+	clone := &PostgresAuthorizationGate{
+		pool:                pool,
+		schema:              g.schema,
+		domain:              g.domain,
+		evidence:            g.evidence,
+		evidencePublicKey:   g.evidencePublicKey,
+		recoveryPublicKey:   g.recoveryPublicKey,
+		breakGlassPublicKey: g.breakGlassPublicKey,
+		anchor:              g.anchor,
+		clock:               g.clock,
+		signatures:          g.signatures,
+		readCommit:          g.readCommit,
+		writeCommit:         g.writeCommit,
+		feedCheckpoint:      g.feedCheckpoint,
+		readCandidates:      g.readCandidates,
+	}
+	waitLabGateRefresh(t, clone)
+	return clone
 }
 
 func (l *lab) ticket(t *testing.T) (protocol.SignedTicket, ed25519.PrivateKey) {
