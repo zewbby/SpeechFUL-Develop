@@ -451,7 +451,7 @@
 - 失败用例：`TestFeedRankingsRedisPostgres`，断言 `private ranking build changed the authorization checkpoint`。`build()` 带 `t.Helper()`，CI 注解将行号归到调用处（合并引用文件第 155 行），实际断言在其内部。
 - 根因：elected 内容写在业务事务提交后由 `scheduleWriteRefresh` 启动脱离的 checkpoint 刷新（single-flight `writeRefresh`），该 goroutine 可能在测试读取 anchor 的 `before` 与 `after` 之间落盘，改写 `CheckpointID`。ranking build 自身只走共享读授权，不写 anchor；失败来自此前发布的写组刷新与 build 窗口重叠。本地同提交通过（`TestFeedRankingsRedisPostgres` 5.46s），CI 该 build 窗口约 1241ms，使重叠概率上升。
 - 修复（`67dc7bb`，仅测试）：新增 `waitLabWriteRefresh`，轮询 single-flight 标志至清零（上限 `authorizationWriteRefreshWindow + 5s`），再比较 anchor；`TestFeedRankingsRedisPostgres` 的 `build()` 与 `TestFeedPostSearchPreparationPreservesCheckpointAndFinalCommitPostgres`（同样假设 anchor 字节不变）在读取 `before` 前调用。
-- 验证（WSL Ubuntu-24.04，隔离 fixture）：`gofmt -l` 空、`go vet ./internal/authprivacy` OK、包编译 OK；三个测试 5/5 轮 PASS（每轮 `TestFeedRankingsRedisPostgres` 5.18–5.29s、`TestFeedRankingWindowAndPendingPublicationPostgres` 3.19–3.36s、`TestFeedPostSearchPreparationPreservesCheckpointAndFinalCommitPostgres` 2.17–2.56s）。最终 CI 结果见下节。
+- 验证（WSL Ubuntu-24.04，隔离 fixture）：`gofmt -l` 空、`go vet ./internal/authprivacy` OK、包编译 OK；三个测试 5/5 轮 PASS（每轮 `TestFeedRankingsRedisPostgres` 5.18–5.29s、`TestFeedRankingWindowAndPendingPublicationPostgres` 3.19–3.36s、`TestFeedPostSearchPreparationPreservesCheckpointAndFinalCommitPostgres` 2.17–2.56s）。最终 CI 结果见“最终 CI（`04d63f0`）”节。
 
 ## 冻结基线 feed 性能门禁（本地复核，2026-12-07）
 
@@ -465,10 +465,17 @@
 - 首轮诊断（未计入通过）：全部样本与 cohort 数据完整，但第 3 轮 batch `home10` 第 27 个样本的 Go 时钟区间因调度抖动扩大到 155µs（容差 50µs），被门禁判为无效 cohort 并整体中止；协议不允许剔除样本，保留原始数据为 `/tmp/feed-perf-a0b7d18-attempt1`（未提交），整洁重跑后全部 PASS。
 - 证据：`docs/tasks/evidence/write-batch-20261205/feed-perf-a0b7d18/`（`comparison.json` 含全部样本与时钟校验、`run.log`、6 个 per-run 日志）。
 
+## 最终 CI（`04d63f0`，2026-12-07）
+
+- 26 项检查：25 通过、1 跳过、0 失败。`feed-postgres` 通过，确认 `67dc7bb` 的 anchor 等待修复消除了步骤 9 竞态；`frozen-comparison`、`reliable-chat-sql`、`go-postgres` 等均通过。
+- 首轮 `flutter-and-android` 失败为基础设施网络错误：Gradle 下载 `kotlin-gradle-plugins-bom:2.2.20` 等依赖时 Maven Central 返回 HTTP 429（日志含 8 处相同原因），与本次代码无关；重跑失败作业后通过。
+- `actual-process-acceptance` 跳过（既有条件）。
+- `04d63f0` 的代码与 `67dc7bb` 相同；其后仅追加本文档的最终 CI 记录。
+
 ## 阻碍与下一步
 
 - 用户目标（300 rps、P99 ≤100ms 取三轮平均）已达成；400/500 与读回归按上表记录。
 - 评论单接口上限已由 `58eb356` 修复；目标收紧为 P99 ≤50ms 后，`984372b` 修复 post 发布成功后的冗余 Gate Abort 并两轮 PASS（299.98/299.99 rps、P99 32.54/33.40ms）。migration 0060 仅应用于一次性压测库与测试环境，未进入任何正式环境。
 - 已知偏差三处：检查点推进为机会式（≤20ms 未达成，见上节）；帖子发布在持续写载下停摆（既有容量限制）；同时 300 写/s 时读 P99 由 129–654ms 降至 24.18–64.81ms，仍高于 ≤20ms（见组合优化节）。
 - 组合观测显示读尾延迟由 gate 行 SH 持有与读 leader FOR UPDATE 的队头阻塞驱动；2026-12-07 已实施读 leader 有界等待（`eff2263`），多秒阻塞消除；进一步达标需缩短 Gate 临界区或拆分 checkpoint（schema 变更），未获授权，未实施。
-- 2026-12-07 已推送 `perf/write-batch-20261205` 并创建 [PR #56](https://github.com/zewbby/SpeechFUL-Develop/pull/56)（base `main`）。`aac23b1` 的 26 项检查 24 通过、2 失败；DM 并发失败已由 `a0b7d18` 修复（`reliable-chat-sql` 在 `14c61f4` 通过），冻结 feed 性能门禁本地复核 21/21 PASS。`14c61f4` 的 `feed-postgres` 步骤 9 因写组异步 checkpoint 刷新与测试 anchor 窗口重叠失败，已由 `67dc7bb` 测试修复。现推送 `67dc7bb` 与本文档更新并等待最终 CI。未执行：合并、部署（含正式库迁移）；其余 schema/协议变更未获授权。
+- 2026-12-07 已推送 `perf/write-batch-20261205` 并创建 [PR #56](https://github.com/zewbby/SpeechFUL-Develop/pull/56)（base `main`）。DM 并发失败已由 `a0b7d18` 修复；`14c61f4` 的 `feed-postgres` 步骤 9 竞态已由 `67dc7bb` 测试修复；`04d63f0` 的 26 项检查 25 通过、1 跳过、0 失败，冻结 feed 性能门禁本地复核 21/21 PASS。未执行：合并、部署（含正式库迁移）；其余 schema/协议变更未获授权。
