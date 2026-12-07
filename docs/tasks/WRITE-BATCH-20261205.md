@@ -445,6 +445,14 @@
   - `reliable-chat-sql`：`TestDMGovernanceBlocksCrossMaskAndPendingPostgres`（op2）失败；根因与修复见上节。
   - `feed-postgres`：隔离 feed SQL 套件与 `^(TestAuthorization|TestGate|TestVerifier)` 步骤均通过；仅 “Frozen feed batch HTTPS performance (35 percent hard gate)” 失败。作业日志与 `feed-batch-performance` 产物需 GitHub 认证，改为本地对冻结基线复跑复核。
 
+## `14c61f4` CI 与 feed 测试竞态修复（`67dc7bb`，2026-12-07）
+
+- `14c61f4`（含 `a0b7d18` DM 修复与文档）的 26 项检查：24 通过、1 跳过、1 失败。`reliable-chat-sql` 通过，确认 40P01 重试修复在 CI 生效；`feed-postgres` 在步骤 9（隔离 feed SQL 套件）失败，其后的性能门禁步骤未运行。与 `aac23b1` 的性能门禁失败不是同一原因。
+- 失败用例：`TestFeedRankingsRedisPostgres`，断言 `private ranking build changed the authorization checkpoint`。`build()` 带 `t.Helper()`，CI 注解将行号归到调用处（合并引用文件第 155 行），实际断言在其内部。
+- 根因：elected 内容写在业务事务提交后由 `scheduleWriteRefresh` 启动脱离的 checkpoint 刷新（single-flight `writeRefresh`），该 goroutine 可能在测试读取 anchor 的 `before` 与 `after` 之间落盘，改写 `CheckpointID`。ranking build 自身只走共享读授权，不写 anchor；失败来自此前发布的写组刷新与 build 窗口重叠。本地同提交通过（`TestFeedRankingsRedisPostgres` 5.46s），CI 该 build 窗口约 1241ms，使重叠概率上升。
+- 修复（`67dc7bb`，仅测试）：新增 `waitLabWriteRefresh`，轮询 single-flight 标志至清零（上限 `authorizationWriteRefreshWindow + 5s`），再比较 anchor；`TestFeedRankingsRedisPostgres` 的 `build()` 与 `TestFeedPostSearchPreparationPreservesCheckpointAndFinalCommitPostgres`（同样假设 anchor 字节不变）在读取 `before` 前调用。
+- 验证（WSL Ubuntu-24.04，隔离 fixture）：`gofmt -l` 空、`go vet ./internal/authprivacy` OK、包编译 OK；三个测试 5/5 轮 PASS（每轮 `TestFeedRankingsRedisPostgres` 5.18–5.29s、`TestFeedRankingWindowAndPendingPublicationPostgres` 3.19–3.36s、`TestFeedPostSearchPreparationPreservesCheckpointAndFinalCommitPostgres` 2.17–2.56s）。最终 CI 结果见下节。
+
 ## 冻结基线 feed 性能门禁（本地复核，2026-12-07）
 
 - 背景：CI `feed-postgres` 仅 “Frozen feed batch HTTPS performance (35 percent hard gate)” 失败，日志与 `feed-batch-performance` 产物需认证无法下载，故在本地按脚本原协议对冻结基线复跑。
@@ -463,4 +471,4 @@
 - 评论单接口上限已由 `58eb356` 修复；目标收紧为 P99 ≤50ms 后，`984372b` 修复 post 发布成功后的冗余 Gate Abort 并两轮 PASS（299.98/299.99 rps、P99 32.54/33.40ms）。migration 0060 仅应用于一次性压测库与测试环境，未进入任何正式环境。
 - 已知偏差三处：检查点推进为机会式（≤20ms 未达成，见上节）；帖子发布在持续写载下停摆（既有容量限制）；同时 300 写/s 时读 P99 由 129–654ms 降至 24.18–64.81ms，仍高于 ≤20ms（见组合优化节）。
 - 组合观测显示读尾延迟由 gate 行 SH 持有与读 leader FOR UPDATE 的队头阻塞驱动；2026-12-07 已实施读 leader 有界等待（`eff2263`），多秒阻塞消除；进一步达标需缩短 Gate 临界区或拆分 checkpoint（schema 变更），未获授权，未实施。
-- 2026-12-07 已推送 `perf/write-batch-20261205` 并创建 [PR #56](https://github.com/zewbby/SpeechFUL-Develop/pull/56)（base `main`）。`aac23b1` 的 26 项检查 24 通过、2 失败（见“PR #56 与 CI”），其中 DM 并发失败已由 `a0b7d18` 修复，冻结 feed 性能门禁本地复核 21/21 PASS；现推送 `a0b7d18` 与本文档更新并等待最终 CI。未执行：合并、部署（含正式库迁移）；其余 schema/协议变更未获授权。
+- 2026-12-07 已推送 `perf/write-batch-20261205` 并创建 [PR #56](https://github.com/zewbby/SpeechFUL-Develop/pull/56)（base `main`）。`aac23b1` 的 26 项检查 24 通过、2 失败；DM 并发失败已由 `a0b7d18` 修复（`reliable-chat-sql` 在 `14c61f4` 通过），冻结 feed 性能门禁本地复核 21/21 PASS。`14c61f4` 的 `feed-postgres` 步骤 9 因写组异步 checkpoint 刷新与测试 anchor 窗口重叠失败，已由 `67dc7bb` 测试修复。现推送 `67dc7bb` 与本文档更新并等待最终 CI。未执行：合并、部署（含正式库迁移）；其余 schema/协议变更未获授权。
