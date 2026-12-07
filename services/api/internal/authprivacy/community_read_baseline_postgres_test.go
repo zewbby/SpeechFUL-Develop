@@ -412,8 +412,10 @@ func TestReadCriticalSectionBaselinePostgres(t *testing.T) {
 		requestFailures := 0
 		// Read-only operations may join another request's read-commit window:
 		// the elected leader writes the durable checkpoint and followers
-		// validate under shared locks and commit without one. Writes still own
-		// exactly one final checkpoint.
+		// validate under shared locks and commit without one. A content write
+		// either owns exactly one final checkpoint (exclusive commit or
+		// fallback) or joins the write group: it validates under shared locks
+		// and the elected refresher publishes the checkpoint separately.
 		readOnly := operation.kind != "like"
 		for _, sample := range measurements {
 			if sample.Kind != operation.kind {
@@ -432,6 +434,7 @@ func TestReadCriticalSectionBaselinePostgres(t *testing.T) {
 			elapsed = append(elapsed, sample.ElapsedNS)
 			holdNS, waitNS, anchorNS, acquireNS := int64(0), int64(0), int64(0), int64(0)
 			requestHoldCalls, requestAnchorCalls := int64(0), int64(0)
+			requestWriteFollowerCalls, requestCommitAuthorizedCalls := int64(0), int64(0)
 			for name, stage := range sample.Observation.Stages {
 				switch {
 				case strings.HasSuffix(name, "gate_hold"):
@@ -443,6 +446,10 @@ func TestReadCriticalSectionBaselinePostgres(t *testing.T) {
 				case strings.HasSuffix(name, "anchor_write"):
 					anchorNS += stage.Nanoseconds
 					requestAnchorCalls += stage.Calls
+				case strings.HasSuffix(name, "gate_write_follower"):
+					requestWriteFollowerCalls += stage.Calls
+				case strings.HasSuffix(name, "gate_commit_authorized"):
+					requestCommitAuthorizedCalls += stage.Calls
 				case strings.HasSuffix(name, "pool_wait"):
 					acquireNS += stage.Nanoseconds
 				case strings.HasSuffix(name, "gate_hold_boundary_uncertain"):
@@ -453,7 +460,8 @@ func TestReadCriticalSectionBaselinePostgres(t *testing.T) {
 					rebuilds += stage.Calls
 				}
 			}
-			if requestHoldCalls == 0 || requestAnchorCalls > 1 || !readOnly && requestAnchorCalls != 1 {
+			writeGroupFollower := requestAnchorCalls == 0 && requestWriteFollowerCalls > 0 && requestCommitAuthorizedCalls > 0
+			if requestHoldCalls == 0 || requestAnchorCalls > 1 || !readOnly && requestAnchorCalls != 1 && !writeGroupFollower {
 				failures++
 			}
 			anchorCalls += requestAnchorCalls

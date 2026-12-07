@@ -329,10 +329,18 @@ def evaluate_cohort(data, spec, returncode, expected_source=None):
             hold = sum(stage.get("nanoseconds", 0) for name, stage in stages.items() if name.endswith("gate_hold"))
             hold_calls = sum(stage.get("calls", 0) for name, stage in stages.items() if name.endswith("gate_hold"))
             anchors = sum(stage.get("calls", 0) for name, stage in stages.items() if name.endswith("anchor_write"))
+            followers = sum(stage.get("calls", 0) for name, stage in stages.items() if name.endswith("gate_write_follower"))
+            authorizations = sum(stage.get("calls", 0) for name, stage in stages.items() if name.endswith("gate_commit_authorized"))
             # A protected read either leads its read-commit window and writes
             # the one durable checkpoint, or follows and validates without one.
-            # A write still owns exactly one final checkpoint.
-            anchor_valid = anchors == 1 if kind == "like" else anchors <= 1
+            # A content write either owns exactly one final checkpoint
+            # (exclusive commit or fallback), or joins the write group: it
+            # validates under shared locks and commits without one while the
+            # elected refresher publishes the checkpoint separately.
+            if kind == "like":
+                anchor_valid = anchors == 1 or (anchors == 0 and followers > 0 and authorizations > 0)
+            else:
+                anchor_valid = anchors <= 1
             if not hold_calls or hold <= 0 or not anchor_valid or any(name.endswith("gate_hold_boundary_uncertain") for name in stages):
                 reasons.append("invalid_transaction_boundary_" + kind)
             if kind != "like":
