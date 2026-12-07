@@ -108,9 +108,7 @@ func newRecommendationPG(t *testing.T, postCount int) *recommendationPG {
 	}
 	copy := *l.c
 	copy.pool = runtime
-	gate := *l.gate
-	gate.pool = runtime
-	copy.gate = &gate
+	copy.gate = cloneLabGateForPool(l.gate, runtime)
 	port := &recommendationTestPort{}
 	now := control.clock.now().UTC().Truncate(time.Microsecond)
 	profile := rm.Digest(sha256.Sum256([]byte("B3B/SYNTHETIC/FUNCTIONAL/NOT-A-MEASUREMENT")))

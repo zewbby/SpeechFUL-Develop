@@ -304,6 +304,27 @@ func newLabGateForSchema(t *testing.T, pool *pgxpool.Pool, schema string) *Postg
 	return gate
 }
 
+// cloneLabGateForPool returns a gate identical to g except for its pool. The
+// gate embeds atomics, so copy it field by field instead of by value.
+func cloneLabGateForPool(g *PostgresAuthorizationGate, pool *pgxpool.Pool) *PostgresAuthorizationGate {
+	return &PostgresAuthorizationGate{
+		pool:                pool,
+		schema:              g.schema,
+		domain:              g.domain,
+		evidence:            g.evidence,
+		evidencePublicKey:   g.evidencePublicKey,
+		recoveryPublicKey:   g.recoveryPublicKey,
+		breakGlassPublicKey: g.breakGlassPublicKey,
+		anchor:              g.anchor,
+		clock:               g.clock,
+		signatures:          g.signatures,
+		readCommit:          g.readCommit,
+		writeCommit:         g.writeCommit,
+		feedCheckpoint:      g.feedCheckpoint,
+		readCandidates:      g.readCandidates,
+	}
+}
+
 func (l *lab) ticket(t *testing.T) (protocol.SignedTicket, ed25519.PrivateKey) {
 	t.Helper()
 	public, private, err := ed25519.GenerateKey(rand.Reader)

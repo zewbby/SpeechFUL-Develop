@@ -52,10 +52,9 @@ func legacyRestrictionRuntime(t *testing.T, l *lab) *Community {
 	if !hadTracker {
 		t.Cleanup(func() { mustExec(t, l.cp, `DROP TABLE IF EXISTS public.goose_db_version`) })
 	}
-	gate := *l.gate
-	gate.pool = pool
+	gate := cloneLabGateForPool(l.gate, pool)
 	c := *l.c
-	c.pool, c.gate, c.moderationEnabled = pool, &gate, false
+	c.pool, c.gate, c.moderationEnabled = pool, gate, false
 	if err := CheckModerationLegacyRestrictionSchema(context.Background(), pool); err != nil {
 		t.Fatal("minimal disabled-feature legacy grants rejected", err)
 	}
