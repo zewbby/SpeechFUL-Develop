@@ -103,12 +103,12 @@ jobs:
           flutter pub get --enforce-lockfile
       - name: Prefer Maven Central mirror in CI
         # Shared GitHub runner egress is rate-limited by Maven Central (HTTP 429
-        # on kotlin-gradle-plugins-bom). Google's mirror is a complete copy of
-        # Maven Central without that per-IP limit; keep the normal repositories
-        # as fallbacks and give transient repository failures more retries.
-        # Only pluginManagement is extended: Flutter's settings use
-        # RepositoriesMode.PREFER_SETTINGS, so project-level repositories are
-        # rejected before the build starts. This candidate has its own
+        # on Kotlin artifacts). Google's mirror is a complete copy of Maven
+        # Central without that per-IP limit; keep the normal repositories as
+        # fallbacks and give transient repository failures more retries.
+        # Flutter's included tool build rejects project-level repositories, so
+        # cover its settings-level dependencies and mirror the app build's
+        # project repositories as well. This candidate has its own
         # GRADLE_USER_HOME allocated above.
         run: |
           mkdir -p "$GRADLE_USER_HOME/init.d"
@@ -125,6 +125,30 @@ jobs:
                   google()
                   gradlePluginPortal()
                   mavenCentral()
+              }
+              // The included tool build allows repositories only at settings
+              // level (FAIL_ON_PROJECT_REPOS); this covers its compile classpath.
+              settings.dependencyResolutionManagement.repositories {
+                  maven {
+                      name = 'CiMavenCentralMirrorDeps'
+                      url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                  }
+                  google()
+                  mavenCentral()
+              }
+          }
+
+          gradle.beforeProject { project ->
+              // The app build keeps its project repositories. Put the mirror
+              // first there too, but skip included builds, which reject any
+              // repository declared at project level.
+              if (project.gradle.parent == null) {
+                  def repo = project.repositories.maven {
+                      name = 'CiMavenCentralMirrorProject'
+                      url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                  }
+                  project.repositories.remove(repo)
+                  project.repositories.add(0, repo)
               }
           }
           EOF
