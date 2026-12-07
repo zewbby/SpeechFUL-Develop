@@ -97,6 +97,41 @@ jobs:
           flutter test --no-pub test/messaging_localization_test.dart test/messaging_language_state_test.dart
           flutter test --no-pub test/dm_lifecycle_test.dart test/dm_governance_test.dart test/dm_notification_navigation_test.dart test/governance_test.dart test/governance_material_store_test.dart test/dm_chat_races_test.dart test/dm_chat_draft_ui_test.dart test/dm_chat_test.dart test/dm_reliability_test.dart test/dm_route_test.dart test/dm_visible_read_test.dart test/direct_message_screen_test.dart test/direct_message_navigation_test.dart test/direct_message_preview_test.dart test/app_navigation_test.dart test/login_home_navigation_test.dart test/personal_route_account_test.dart test/comment_views_test.dart test/feed_ui_test.dart
           flutter build bundle --debug --no-pub
+      - name: Prefer Maven Central mirror in CI
+        # Shared GitHub runner egress is rate-limited by Maven Central (HTTP 429
+        # on kotlin-gradle-plugins-bom). Google's mirror is a complete copy of
+        # Maven Central without that per-IP limit; keep the normal repositories
+        # as fallbacks and give transient repository failures more retries.
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/ci-maven-central-mirror.gradle" <<'EOF'
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  maven {
+                      name = 'CiMavenCentralMirror'
+                      url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                  }
+              }
+          }
+          allprojects {
+              buildscript.repositories {
+                  maven {
+                      name = 'CiMavenCentralMirror'
+                      url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                  }
+              }
+              repositories {
+                  maven {
+                      name = 'CiMavenCentralMirror'
+                      url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                  }
+              }
+          }
+          EOF
+          cat >> "$HOME/.gradle/gradle.properties" <<'EOF'
+          systemProp.org.gradle.internal.network.retry.max.attempts=6
+          systemProp.org.gradle.internal.network.retry.initial.backOff=2000
+          EOF
       - name: Build isolated Android chat integration
         working-directory: apps/mobile
         env:

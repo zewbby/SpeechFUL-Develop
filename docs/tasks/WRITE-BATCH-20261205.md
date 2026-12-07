@@ -472,10 +472,17 @@
 - `actual-process-acceptance` 跳过（既有条件）。
 - `04d63f0` 的代码与 `67dc7bb` 相同；其后仅追加本文档的最终 CI 记录。
 
+## `flutter-and-android` 限流修复（2026-12-07）
+
+- 现象：`04d63f0` 与 `d07eb49` 的该作业均在建 APK 时失败：Gradle 解析 `kotlin-gradle-plugins-bom:2.2.20` 经 `plugins.gradle.org` → `repo.maven.apache.org` 返回 HTTP 429（日志含 8 处相同原因）；重跑新 runner 即通过，属共享 runner 出口 IP 被 Maven Central 限流，与代码无关。
+- 修复：`.github/workflows/direct-messages.yml` 在 Android 构建前写入 CI 专用 Gradle init script，把 Google 托管的 Maven Central 完整镜像置于 pluginManagement、buildscript 与项目仓库首位，保留 `google()`/`mavenCentral()`/`gradlePluginPortal()` 作为回退；并在 `~/.gradle/gradle.properties` 将瞬态仓库错误重试提高到 6 次、初始退避 2000ms（Gradle 默认 3 次/1000ms）。
+- 本地验证（Gradle 9.3.1）：同一 init script 下最小工程解析该 BOM 的 URL 为 `maven-central.storage-download.googleapis.com`，`BUILD SUCCESSFUL`；镜像对该 POM 返回 200。
+- 影响范围：仅 CI 作业；不改产品构建配置、依赖版本或运行时行为。
+
 ## 阻碍与下一步
 
 - 用户目标（300 rps、P99 ≤100ms 取三轮平均）已达成；400/500 与读回归按上表记录。
 - 评论单接口上限已由 `58eb356` 修复；目标收紧为 P99 ≤50ms 后，`984372b` 修复 post 发布成功后的冗余 Gate Abort 并两轮 PASS（299.98/299.99 rps、P99 32.54/33.40ms）。migration 0060 仅应用于一次性压测库与测试环境，未进入任何正式环境。
 - 已知偏差三处：检查点推进为机会式（≤20ms 未达成，见上节）；帖子发布在持续写载下停摆（既有容量限制）；同时 300 写/s 时读 P99 由 129–654ms 降至 24.18–64.81ms，仍高于 ≤20ms（见组合优化节）。
 - 组合观测显示读尾延迟由 gate 行 SH 持有与读 leader FOR UPDATE 的队头阻塞驱动；2026-12-07 已实施读 leader 有界等待（`eff2263`），多秒阻塞消除；进一步达标需缩短 Gate 临界区或拆分 checkpoint（schema 变更），未获授权，未实施。
-- 2026-12-07 已推送 `perf/write-batch-20261205` 并创建 [PR #56](https://github.com/zewbby/SpeechFUL-Develop/pull/56)（base `main`）。DM 并发失败已由 `a0b7d18` 修复；`14c61f4` 的 `feed-postgres` 步骤 9 竞态已由 `67dc7bb` 测试修复；`04d63f0` 的 26 项检查 25 通过、1 跳过、0 失败，冻结 feed 性能门禁本地复核 21/21 PASS。未执行：合并、部署（含正式库迁移）；其余 schema/协议变更未获授权。
+- 2026-12-07 已推送 `perf/write-batch-20261205` 并创建 [PR #56](https://github.com/zewbby/SpeechFUL-Develop/pull/56)（base `main`）。DM 并发失败已由 `a0b7d18` 修复；`14c61f4` 的 `feed-postgres` 步骤 9 竞态已由 `67dc7bb` 测试修复；`04d63f0` 的 26 项检查 25 通过、1 跳过、0 失败，冻结 feed 性能门禁本地复核 21/21 PASS。`flutter-and-android` 的 Maven Central 429 已按上节加入 CI 专用镜像与重试。未执行：合并、部署（含正式库迁移）；其余 schema/协议变更未获授权。
