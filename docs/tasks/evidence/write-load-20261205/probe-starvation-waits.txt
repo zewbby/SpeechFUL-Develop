@@ -13,7 +13,7 @@ Lock|transactionid|1|SELECT gate_state,authorization_generation,trusted_high_wat
 --- 19:58:57
 Lock|tuple|22|SELECT gate_state,authorization_generation,trusted_high_wate
 Lock|transactionid|2|SELECT gate_state,authorization_generation,trusted_high_wate
-CPU|-|1|SELECT count(*) FROM c_dm.messages WHERE conversation_id=$1 
+CPU|-|1|SELECT count(*) FROM c_dm.messages WHERE conversation_id=$1
 --- 19:59:02
 Lock|tuple|22|SELECT gate_state,authorization_generation,trusted_high_wate
 CPU|-|1|INSERT INTO c_posts.publication_attempts(task_id,version,acc
@@ -24,5 +24,5 @@ Client|ClientRead|1|SELECT (SELECT identity_id::text FROM c_posts.post_identity_
 Lock|transactionid|1|SELECT gate_state,authorization_generation,trusted_high_wate
 --- 19:59:13
 Lock|tuple|22|SELECT gate_state,authorization_generation,trusted_high_wate
-CPU|-|1|SELECT count(*) FROM c_dm.messages WHERE conversation_id=$1 
+CPU|-|1|SELECT count(*) FROM c_dm.messages WHERE conversation_id=$1
 Lock|transactionid|1|SELECT gate_state,authorization_generation,trusted_high_wate

@@ -1,23 +1,23 @@
 Usage of /home/dev/hnuhole-loadtest/loadtest.single:
   -concurrency int
-    	concurrent users (default 200)
+        concurrent users (default 200)
   -detail-share int
-    	post detail share percent in reads mode (default 50)
+        post detail share percent in reads mode (default 50)
   -dm-shift int
-    	seed-dm pairs user i with i+shift instead of consecutive pairs
+        seed-dm pairs user i with i+shift instead of consecutive pairs
   -duration int
-    	load duration seconds (default 240)
+        load duration seconds (default 240)
   -http2
-    	attempt HTTP/2 (default true)
+        attempt HTTP/2 (default true)
   -mode string
-    	seed-posts|seed-comments|seed-dm|load
+        seed-posts|seed-comments|seed-dm|load
   -ops string
-    	load mix: mixed|reads|writes|post|comment|dm (default "mixed")
+        load mix: mixed|reads|writes|post|comment|dm (default "mixed")
   -per-author int
-    	posts per user while seeding (default 1)
+        posts per user while seeding (default 1)
   -per-post int
-    	comments per post while seeding (default 3)
+        comments per post while seeding (default 3)
   -target-rps float
-    	fixed global request rate per second (0 = closed loop with think time)
+        fixed global request rate per second (0 = closed loop with think time)
   -warmup int
-    	warmup seconds (default 20)
+        warmup seconds (default 20)
