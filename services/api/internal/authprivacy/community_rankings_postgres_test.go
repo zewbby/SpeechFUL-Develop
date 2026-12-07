@@ -80,6 +80,10 @@ func TestFeedRankingsRedisPostgres(t *testing.T) {
 	build := func() {
 		t.Helper()
 		advance(5 * time.Minute)
+		// Earlier content writes may still be publishing their detached
+		// checkpoint. Let that single-flight refresh finish so the anchor
+		// comparison below measures this build alone.
+		waitLabWriteRefresh(t, control.lab)
 		before, e := os.ReadFile(control.lab.gate.anchor.Path)
 		if e != nil {
 			t.Fatal(e)
