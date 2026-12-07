@@ -43,6 +43,23 @@ const authorizationWriteRefreshRetry = 2 * time.Millisecond
 
 var ErrAuthorizationUnavailable = errors.New("authorization safety gate unavailable")
 
+// unavailableCause keeps the caller-visible text and errors.Is contract of
+// ErrAuthorizationUnavailable while preserving the database cause. A lock
+// contention failure such as 40P01 must still read as an unavailable Gate at the
+// API boundary, but write paths that retry deadlock victims need the original
+// SQLSTATE to classify it.
+type unavailableCause struct{ cause error }
+
+func (e unavailableCause) Error() string   { return ErrAuthorizationUnavailable.Error() }
+func (e unavailableCause) Unwrap() []error { return []error{ErrAuthorizationUnavailable, e.cause} }
+
+func markUnavailable(err error) error {
+	if err == nil {
+		return ErrAuthorizationUnavailable
+	}
+	return unavailableCause{cause: err}
+}
+
 // errSharedAuthorizationUnavailable means a read could not validate under the
 // shared locks, for example because the independent checkpoint is ahead of SQL.
 // The caller must abort; the abort path replays or fences that divergence.
@@ -613,7 +630,7 @@ func (g *PostgresAuthorizationGate) CommitAuthorizedWrite(ctx context.Context, t
 	defer readtiming.Span(ctx, "gate_commit_authorized")()
 	row, err := g.readGateRowShared(ctx, tx)
 	if err != nil {
-		return AuthorizationDecision{}, ErrAuthorizationUnavailable
+		return AuthorizationDecision{}, markUnavailable(err)
 	}
 	decision, err := g.commitAuthorizedSharedFollower(ctx, tx, row, expected, "UNCERTAIN_SHARED_WRITE_COMMIT", validate...)
 	if errors.Is(err, errSharedAuthorizationUnavailable) {
@@ -622,7 +639,7 @@ func (g *PostgresAuthorizationGate) CommitAuthorizedWrite(ctx context.Context, t
 		readtiming.Span(ctx, "gate_write_fallback_exclusive")()
 		row, e := g.readGateRow(ctx, tx)
 		if e != nil {
-			return AuthorizationDecision{}, ErrAuthorizationUnavailable
+			return AuthorizationDecision{}, markUnavailable(e)
 		}
 		return g.commitAuthorizedWithGateRow(ctx, tx, row, expected, validate...)
 	}

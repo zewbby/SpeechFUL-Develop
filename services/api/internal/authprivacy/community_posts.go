@@ -306,20 +306,20 @@ func (c *Community) withPostSessionAtPreparedMode(ctx context.Context, token [32
 			a, session, mute, err = lockPreparedPostSession(ctx, tx, account, token)
 		}
 		if err != nil && !errors.Is(err, ErrSessionInvalid) {
-			return result, ErrAuthorizationUnavailable
+			return result, markUnavailable(err)
 		}
 	} else if account != uuid.Nil {
 		if err = tx.QueryRow(ctx, `SELECT state,session_generation FROM c_auth.accounts WHERE account_id=$1 FOR UPDATE`, account).Scan(&a.state, &a.generation); err != nil {
-			return result, ErrAuthorizationUnavailable
+			return result, markUnavailable(err)
 		}
 		// Ban and mute are fields of the same locked restriction row. Read
 		// them together while preserving account -> restrictions -> session.
 		if err = tx.QueryRow(ctx, `SELECT ban_state,ban_ends_at,mute_state,mute_ends_at FROM c_auth.account_restrictions WHERE account_id=$1 FOR UPDATE`, account).Scan(&a.ban.state, &a.ban.ends, &mute.state, &mute.ends); err != nil {
-			return result, ErrAuthorizationUnavailable
+			return result, markUnavailable(err)
 		}
 		session, err = lockCredentialSession(ctx, tx, a, token)
 		if err != nil && !errors.Is(err, ErrSessionInvalid) {
-			return result, ErrAuthorizationUnavailable
+			return result, markUnavailable(err)
 		}
 	}
 	if prepare != nil {
