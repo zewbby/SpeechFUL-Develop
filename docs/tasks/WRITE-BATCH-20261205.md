@@ -67,6 +67,8 @@
 | 带载发布观测 | 300 rps 三轮 | 帖子发布 FAIL（每轮仅 +2..+4，维护轮次被独占 Gate 饥饿）；评论 PASS（结束积压 0）；属既有发布容量限制，非本次写接口回归 |
 | 读 1000 + 写 300 组合观测 | `984372b` / `community.post-abort` `c561cf48…`；配置 `d483a9a5…`；harness `loadtest` `688b96bb…` / `loadtest.single` `f18b6115…` | 观测（非验收门）：稳态读 998.47 / 998.13 rps、写 299.70 / 299.66 rps；读 P99 129–654ms（对照读单测 ≤20ms 未达）、约 0.3% 429；写 P99 r2 48–70ms、r3 89–109ms（post 略超 100ms）；r1 冷启动瞬态读 820.58 rps。帖子发布仍停摆（ACCEPTED +3,808..3,840/轮），评论追平。详见“读 1000 rps + 写 300 rps 组合观测” |
 | 组合优化（读 leader 有界等待） | `eff2263` / `community.read-batchfix` `f9dccf1d…`；配置 `d483a9a5…`；harness 同上；重建二进制哈希一致 | 观测（非验收门）：干净数据集三轮读 999.43 / 999.88 / 999.88 rps，评论 P99 24.18–64.81ms、详情 13.79–50.11ms、Max 123.62–174.23ms，429 119–219；写 299.63–299.98 rps、0 错误，comment P99 46.39–150.58ms（r7 超 100ms）、post 71.22–91.77ms、DM 40.22–60.20ms。只读对照 999.95 rps，评论 P99 10.10ms、详情 4.12ms。回归 13/13 PASS。详见下节 |
+| DM 40P01 重试修复 | `a0b7d18`；WSL Ubuntu-24.04 / Go 1.22.2；一次性 authlab PostgreSQL fixture | PASS：修复后 DM 双向阻塞并发测试 15/15（`-race`）、Gate 读写组 10/10、新增契约单测 PASS；公开错误文本与 `errors.Is` 契约不变。详见“DM 并发测试 40P01 死锁修复” |
+| PR #56 / CI | `aac23b1`；GitHub Actions | 24/26 通过；`reliable-chat-sql` 的 DM op2 已由 `a0b7d18` 修复并在本地 15/15；`feed-postgres` 仅冻结 feed 性能门禁失败，本地对冻结基线复核 21/21 PASS（增益 83.35%–96.45%）。详见“PR #56 与 CI”“冻结基线 feed 性能门禁” |
 
 ## 300 rps 验收结果（PASS）
 
@@ -423,10 +425,42 @@
 - 评论发布不受影响：独立提示协程每轮发布全部已受理评论，轮末 ACCEPTED 为 0。
 - 负载停止后用排空配置（`workerBatch=100`；`workerIntervalSeconds` 2→1、`workerConcurrency` 1→4）可排空：实测约 31–46 条/s，积压从每账号 85 降到 69 约用 3 分钟。该饥饿是既有发布容量/独占 Gate 排队限制，不是本次写接口的延迟回归；若需写载下持续发布，需要单独的发布路径改造。
 
+## DM 并发测试 40P01 死锁修复（2026-12-07）
+
+- 现象：`aac23b1` 的 `reliable-chat-sql` 在 `TestDMGovernanceBlocksCrossMaskAndPendingPostgres` 失败，错误 `op2: authorization safety gate unavailable`；本地同测试复现率约 2/6～2/12 轮。
+- 诊断（临时 DBGX 栈，已全部移除）：失败发生在 `withPostSessionAtPreparedMode` 的发送账号行 `SELECT … FOR UPDATE`，PostgreSQL 报 `deadlock detected (SQLSTATE 40P01)`。该分支把错误统一映射为 `ErrAuthorizationUnavailable` 并丢弃 SQLSTATE，而 `SendDMText` 未像 `ChangeDMBlock` 一样重试，一次死锁牺牲即永久失败。
+- 修复（`a0b7d18`）：
+  - `unavailableCause`／`markUnavailable`：`Error()` 文本与 `errors.Is(ErrAuthorizationUnavailable)` 契约不变，`Unwrap() []error` 保留原始原因；账户、限制、会话锁以及 Gate 共享行读取改用该包装。
+  - `SendDMText`／`SendDMImage` 的最终事务包 `retryPostDeadlock`（仅 40P01、3 次、20ms 间隔）。命令 ID、指纹与永久回执保证整事务重试幂等；速率 admission 仍在重试外层，不会重复准备。
+  - 新增 `community_deadlock_retry_test.go`：锁定公开错误文本／`errors.Is` 契约与 40P01-only 重试分类。
+- 验证（`a0b7d18`，WSL Ubuntu-24.04，Go 1.22.2）：
+  - 修复前 `run-dm-blocks-loop.sh` 6 轮失败 2 轮（第 5、6 轮，均为 op2）；修复后 15/15 PASS（`-race`、`^TestDMGovernanceBlocksCrossMaskAndPendingPostgres$`、每轮独立一次性 PostgreSQL）。
+  - `TestGateWriteGroup|TestGateReadGroup` 10/10 PASS（`ok … 23.759s`）。
+  - 新增契约单测 PASS（`TestUnavailableCausePreservesDeadlockClassification`、`TestRetryPostDeadlockRetriesOnlyDeadlockVictims`）。
+
+## PR #56 与 CI（`aac23b1`，2026-12-07）
+
+- `perf/write-batch-20261205` 推送至 `zewbby/SpeechFUL-Develop`，[PR #56](https://github.com/zewbby/SpeechFUL-Develop/pull/56)（base `main`）。
+- 26 项检查：24 通过、2 失败：
+  - `reliable-chat-sql`：`TestDMGovernanceBlocksCrossMaskAndPendingPostgres`（op2）失败；根因与修复见上节。
+  - `feed-postgres`：隔离 feed SQL 套件与 `^(TestAuthorization|TestGate|TestVerifier)` 步骤均通过；仅 “Frozen feed batch HTTPS performance (35 percent hard gate)” 失败。作业日志与 `feed-batch-performance` 产物需 GitHub 认证，改为本地对冻结基线复跑复核。
+
+## 冻结基线 feed 性能门禁（本地复核，2026-12-07）
+
+- 背景：CI `feed-postgres` 仅 “Frozen feed batch HTTPS performance (35 percent hard gate)” 失败，日志与 `feed-batch-performance` 产物需认证无法下载，故在本地按脚本原协议对冻结基线复跑。
+- 环境与命令（WSL Ubuntu-24.04，Go 1.22.2，PostgreSQL 16；`REQ002_SOURCE` 取自 `git rev-parse HEAD`）：
+  - 基线 worktree `E:\speechful-baseline-1d829b2`（detached `1d829b2623a6c32830ee1b74fae6c99a436ad3b3`），含 `.req002-frozen-baseline` 标记。
+  - `REQ002_BASELINE_SOURCE=/mnt/e/speechful-baseline-1d829b2 REQ002_SOURCE=a0b7d18ca8f9f1374b5c7209f4b41bf36e939105 REQ002_PERFORMANCE_DIRECTORY=/tmp/feed-perf-a0b7d18 sh services/api/authlab/run-feed-performance.sh`
+  - 协议：3 轮 × {legacy 在冻结基线树，batch 在当前树}，10 次预热 + 80 样本，`CLOCK_MONOTONIC_RAW` 区间夹在 Go 时钟读取之间并逐样本校验，21 项 cohort 比较全部要求 batch P95 提速 ≥35%。
+- 结果：PASS。`comparison.json`：`Complete=true`、`PASS=true`、21/21 比较通过、`CurrentSource=a0b7d18…`、cohort 错误 0；增益区间 83.35%–96.45%。
+- 分轮增益（7 个 cohort 的最小/最大）：第 1 轮 83.35%/96.45%，第 2 轮 88.09%/95.13%，第 3 轮 86.52%/92.92%；batch P95 1.55–4.70ms，legacy P95 15.41–45.40ms。
+- 首轮诊断（未计入通过）：全部样本与 cohort 数据完整，但第 3 轮 batch `home10` 第 27 个样本的 Go 时钟区间因调度抖动扩大到 155µs（容差 50µs），被门禁判为无效 cohort 并整体中止；协议不允许剔除样本，保留原始数据为 `/tmp/feed-perf-a0b7d18-attempt1`（未提交），整洁重跑后全部 PASS。
+- 证据：`docs/tasks/evidence/write-batch-20261205/feed-perf-a0b7d18/`（`comparison.json` 含全部样本与时钟校验、`run.log`、6 个 per-run 日志）。
+
 ## 阻碍与下一步
 
 - 用户目标（300 rps、P99 ≤100ms 取三轮平均）已达成；400/500 与读回归按上表记录。
 - 评论单接口上限已由 `58eb356` 修复；目标收紧为 P99 ≤50ms 后，`984372b` 修复 post 发布成功后的冗余 Gate Abort 并两轮 PASS（299.98/299.99 rps、P99 32.54/33.40ms）。migration 0060 仅应用于一次性压测库与测试环境，未进入任何正式环境。
 - 已知偏差三处：检查点推进为机会式（≤20ms 未达成，见上节）；帖子发布在持续写载下停摆（既有容量限制）；同时 300 写/s 时读 P99 由 129–654ms 降至 24.18–64.81ms，仍高于 ≤20ms（见组合优化节）。
 - 组合观测显示读尾延迟由 gate 行 SH 持有与读 leader FOR UPDATE 的队头阻塞驱动；2026-12-07 已实施读 leader 有界等待（`eff2263`），多秒阻塞消除；进一步达标需缩短 Gate 临界区或拆分 checkpoint（schema 变更），未获授权，未实施。
-- 2026-12-07 已推送 `perf/write-batch-20261205` 并创建 [PR #56](https://github.com/zewbby/SpeechFUL-Develop/pull/56)（base `main`，head `764bab1`）；未执行：合并、部署（含正式库迁移）；其余 schema/协议变更未获授权。
+- 2026-12-07 已推送 `perf/write-batch-20261205` 并创建 [PR #56](https://github.com/zewbby/SpeechFUL-Develop/pull/56)（base `main`）。`aac23b1` 的 26 项检查 24 通过、2 失败（见“PR #56 与 CI”），其中 DM 并发失败已由 `a0b7d18` 修复，冻结 feed 性能门禁本地复核 21/21 PASS；现推送 `a0b7d18` 与本文档更新并等待最终 CI。未执行：合并、部署（含正式库迁移）；其余 schema/协议变更未获授权。
