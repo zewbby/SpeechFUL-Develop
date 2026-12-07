@@ -102,25 +102,14 @@ jobs:
         # on kotlin-gradle-plugins-bom). Google's mirror is a complete copy of
         # Maven Central without that per-IP limit; keep the normal repositories
         # as fallbacks and give transient repository failures more retries.
+        # Only pluginManagement is extended: Flutter's settings use
+        # RepositoriesMode.PREFER_SETTINGS, so project-level repositories are
+        # rejected before the build starts.
         run: |
           mkdir -p "$HOME/.gradle/init.d"
           cat > "$HOME/.gradle/init.d/ci-maven-central-mirror.gradle" <<'EOF'
           beforeSettings { settings ->
               settings.pluginManagement.repositories {
-                  maven {
-                      name = 'CiMavenCentralMirror'
-                      url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
-                  }
-              }
-          }
-          allprojects {
-              buildscript.repositories {
-                  maven {
-                      name = 'CiMavenCentralMirror'
-                      url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
-                  }
-              }
-              repositories {
                   maven {
                       name = 'CiMavenCentralMirror'
                       url = uri('https://maven-central.storage-download.googleapis.com/maven2/')

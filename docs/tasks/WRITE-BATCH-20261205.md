@@ -471,11 +471,12 @@
 - 首轮 `flutter-and-android` 失败为基础设施网络错误：Gradle 下载 `kotlin-gradle-plugins-bom:2.2.20` 等依赖时 Maven Central 返回 HTTP 429（日志含 8 处相同原因），与本次代码无关；重跑失败作业后通过。
 - `actual-process-acceptance` 跳过（既有条件）。
 - `04d63f0` 的代码与 `67dc7bb` 相同；其后仅追加本文档的最终 CI 记录。
+- `73ac52c`（含 CI 镜像修复）的 `feed-postgres` 因第 3 轮 `incrementalHome10` 第 22 个样本 Go 时钟区间 75µs 超过 50µs 容差被判 `clock_interval_invalid_22`（`Complete=false`，未进入 35% 比较）；按脚本协议不剔除样本、不静默重试，保留产物后整轮重跑。
 
 ## `flutter-and-android` 限流修复（2026-12-07）
 
 - 现象：`04d63f0` 与 `d07eb49` 的该作业均在建 APK 时失败：Gradle 解析 `kotlin-gradle-plugins-bom:2.2.20` 经 `plugins.gradle.org` → `repo.maven.apache.org` 返回 HTTP 429（日志含 8 处相同原因）；重跑新 runner 即通过，属共享 runner 出口 IP 被 Maven Central 限流，与代码无关。
-- 修复：`.github/workflows/direct-messages.yml` 在 Android 构建前写入 CI 专用 Gradle init script，把 Google 托管的 Maven Central 完整镜像置于 pluginManagement、buildscript 与项目仓库首位，保留 `google()`/`mavenCentral()`/`gradlePluginPortal()` 作为回退；并在 `~/.gradle/gradle.properties` 将瞬态仓库错误重试提高到 6 次、初始退避 2000ms（Gradle 默认 3 次/1000ms）。
+- 修复：`.github/workflows/direct-messages.yml` 在 Android 构建前写入 CI 专用 Gradle init script，把 Google 托管的 Maven Central 完整镜像置于 `pluginManagement` 仓库首位，保留 `google()`/`mavenCentral()`/`gradlePluginPortal()` 作为回退；并在 `~/.gradle/gradle.properties` 将瞬态仓库错误重试提高到 6 次、初始退避 2000ms（Gradle 默认 3 次/1000ms）。只扩展 settings 级仓库：Flutter 的 settings 使用 `RepositoriesMode.PREFER_SETTINGS`，在项目级添加仓库会在构建开始前被拒绝（`73ac52c` 首版即因此失败）。
 - 本地验证（Gradle 9.3.1）：同一 init script 下最小工程解析该 BOM 的 URL 为 `maven-central.storage-download.googleapis.com`，`BUILD SUCCESSFUL`；镜像对该 POM 返回 200。
 - 影响范围：仅 CI 作业；不改产品构建配置、依赖版本或运行时行为。
 
