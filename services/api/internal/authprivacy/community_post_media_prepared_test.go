@@ -242,14 +242,27 @@ func TestPreparedPostMediaRoutesAndFallbackPostgres(t *testing.T) {
 			if err != nil || r.ExpiresAt.IsZero() {
 				t.Fatal(route, enabled, err)
 			}
-			wantPrepare, wantCommit := int64(0), int64(1)
-			if enabled {
-				wantPrepare = 1
-			} else if route == "thumbnail" {
-				wantCommit = 2
+			// A prepared route leads its read-commit window and owns the
+			// single durable checkpoint. The legacy fallback validates every
+			// protected read in the write group under shared locks; the
+			// request owns no checkpoint and the elected refresher may publish
+			// one asynchronously (the thumbnail fallback rechecks twice).
+			checks := int64(1)
+			if !enabled && route == "thumbnail" {
+				checks = 2
 			}
-			if preparedMediaCalls(trace.Snapshot(), "prepare_read") != wantPrepare || preparedMediaCalls(trace.Snapshot(), "anchor_write") != wantCommit {
-				t.Fatal("wrong route or final checkpoint count", route, enabled, trace.Snapshot())
+			stages := trace.Snapshot()
+			prepare := preparedMediaCalls(stages, "prepare_read")
+			anchors := preparedMediaCalls(stages, "anchor_write")
+			if enabled {
+				if prepare != 1 || anchors != 1 {
+					t.Fatal("prepared route lost its leader checkpoint", route, enabled, stages)
+				}
+			} else if prepare != 0 ||
+				preparedMediaCalls(stages, "gate_write_follower") != checks ||
+				preparedMediaCalls(stages, "gate_commit_authorized") != checks ||
+				anchors > checks {
+				t.Fatal("legacy route left the write group or wrote a request checkpoint", route, enabled, stages)
 			}
 		}
 	}

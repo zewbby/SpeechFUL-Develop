@@ -52,7 +52,7 @@ func legacyRestrictionRuntime(t *testing.T, l *lab) *Community {
 	if !hadTracker {
 		t.Cleanup(func() { mustExec(t, l.cp, `DROP TABLE IF EXISTS public.goose_db_version`) })
 	}
-	gate := cloneLabGateForPool(l.gate, pool)
+	gate := cloneLabGateForPool(t, l.gate, pool)
 	c := *l.c
 	c.pool, c.gate, c.moderationEnabled = pool, gate, false
 	if err := CheckModerationLegacyRestrictionSchema(context.Background(), pool); err != nil {
