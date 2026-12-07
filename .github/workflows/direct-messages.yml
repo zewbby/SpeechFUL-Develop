@@ -114,6 +114,12 @@ jobs:
                       name = 'CiMavenCentralMirror'
                       url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
                   }
+                  // Flutter's included tool build resolves its own plugins from
+                  // the inherited list, not from apps/mobile settings, so keep
+                  // the normal sources: kotlin-dsl only exists on the Portal.
+                  google()
+                  gradlePluginPortal()
+                  mavenCentral()
               }
           }
           EOF
