@@ -312,14 +312,30 @@ func newLabGateForSchema(t *testing.T, pool *pgxpool.Pool, schema string) *Postg
 func waitLabGateRefresh(t *testing.T, gate *PostgresAuthorizationGate) {
 	t.Helper()
 	t.Cleanup(func() {
-		deadline := time.Now().Add(5 * time.Second)
-		for gate.writeRefresh.Load() {
-			if time.Now().After(deadline) {
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
+		waitLabGateRefreshTimeout(t, gate)
 	})
+}
+
+// waitLabGateRefreshNow blocks until a detached content write checkpoint
+// refresh has finished, so a following checkpoint consistency check cannot
+// race the asynchronous anchor publication.
+func waitLabGateRefreshNow(t *testing.T, gate *PostgresAuthorizationGate) {
+	t.Helper()
+	if !waitLabGateRefreshTimeout(t, gate) {
+		t.Fatal("detached checkpoint refresh did not finish")
+	}
+}
+
+func waitLabGateRefreshTimeout(t *testing.T, gate *PostgresAuthorizationGate) bool {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for gate.writeRefresh.Load() {
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return true
 }
 
 // cloneLabGateForPool returns a gate identical to g except for its pool. The

@@ -88,8 +88,8 @@ func TestUnifiedDMBlockPreparedReadCompatibilityPostgres(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			if feedContains(response.Value.(posts.CrossChannelFeedPage).Items, side.otherPost) == hidden || trace.Snapshot().Stages["feed.prepare_read"].Calls != 1 {
-				t.Fatal("prepared feed lost symmetric block visibility or selected legacy route")
+			if contains := feedContains(response.Value.(posts.CrossChannelFeedPage).Items, side.otherPost); contains == hidden || trace.Snapshot().Stages["feed.prepare_read"].Calls != 1 {
+				t.Fatal("prepared feed lost symmetric block visibility or selected legacy route", hidden, contains, side.otherPost, trace.Snapshot().Stages)
 			}
 			readCtx, trace = readtiming.Start(ctx)
 			response, e = l.c.ReadComments(readCtx, side.bearer, CommentQuery{ID: side.ownPost})
@@ -139,10 +139,13 @@ func TestUnifiedDMBlockPreparedReadCompatibilityPostgres(t *testing.T) {
 				t.Fatal(e)
 			}
 			changed = response.Value.(DMBlockResult)
+			writeStages := writeTrace.Snapshot().Stages
 			if changed.State != "APPLIED" || changed.BlockID == "" || response.ServerTime.IsZero() || !response.ExpiresAt.After(response.ServerTime) ||
-				writeTrace.Snapshot().Stages["anchor_write"].Calls != 1 || writeTrace.Snapshot().Stages["sql_commit"].Calls != 1 {
-				t.Fatal("unified block did not use exactly one final C checkpoint", changed, writeTrace.Snapshot())
+				writeStages["gate_write_follower"].Calls != 1 || writeStages["gate_commit_authorized"].Calls != 1 ||
+				writeStages["sql_commit"].Calls != 1 || writeStages["anchor_write"].Calls > 1 {
+				t.Fatal("unified block did not use one shared write-group commit", changed, writeTrace.Snapshot())
 			}
+			waitLabGateRefreshNow(t, l.gate)
 			// Open the next election window before a rebuilt batch is constructed.
 			forceLabReadGroupLeader(f.l)
 		})
@@ -171,6 +174,9 @@ func TestUnifiedDMBlockPreparedReadCompatibilityPostgres(t *testing.T) {
 		if e != nil || replay.Value.(DMBlockResult).BlockID != changed.BlockID || visibility(f.viewer.AccountID) != beforeViewer+1 || visibility(f.owner.AccountID) != beforeOwner+1 {
 			t.Fatal("unified replay advanced the visibility fence twice", e)
 		}
+		// The replay renews its session through the write group; let the elected
+		// writer publish that checkpoint before fresh reads compare against it.
+		waitLabGateRefreshNow(t, l.gate)
 		checkMutualReads(blocked)
 	}
 }
