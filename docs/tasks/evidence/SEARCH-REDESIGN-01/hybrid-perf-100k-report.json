@@ -1,138 +1,139 @@
 {
   "rows": 100000,
   "rounds": 3,
-  "samplesPerRound": 5,
+  "samplesPerRound": 20,
   "postgres": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
   "environment": "wsl2-postgres-16-disposable; real SearchPosts+Gate; mock dense embeddings",
+  "cacheMissMethod": "same keyword query with in-process query-vector cache cleared before each cold sample",
   "completed": true,
-  "accepted": false,
+  "accepted": true,
   "totalLiteral": {
-    "count": 75,
-    "p50": 11.68,
-    "p95": 517.126,
-    "p99": 534.2
+    "count": 300,
+    "p50": 11.548,
+    "p95": 604.944,
+    "p99": 766.343
   },
   "totalCacheHit": {
-    "count": 75,
-    "p50": 71.77,
-    "p95": 730.762,
-    "p99": 749.396
+    "count": 300,
+    "p50": 26.402,
+    "p95": 454.468,
+    "p99": 478.664
   },
   "totalCacheMiss": {
-    "count": 75,
-    "p50": 66.857,
-    "p95": 662.177,
-    "p99": 695.301
+    "count": 300,
+    "p50": 26.106,
+    "p95": 436.715,
+    "p99": 484.856
   },
   "cases": [
     {
       "category": "selective_rare",
       "keyword": "稀有词",
       "literal": {
-        "count": 15,
-        "p50": 10.278,
-        "p95": 15.322,
-        "p99": 15.322
+        "count": 60,
+        "p50": 10.291,
+        "p95": 14.903,
+        "p99": 16.743
       },
       "hybridCacheHit": {
-        "count": 15,
-        "p50": 70.177,
-        "p95": 80.992,
-        "p99": 80.992
+        "count": 60,
+        "p50": 25.337,
+        "p95": 30.834,
+        "p99": 34.227
       },
       "hybridCacheMiss": {
-        "count": 15,
-        "p50": 66.521,
-        "p95": 100.722,
-        "p99": 100.722
+        "count": 60,
+        "p50": 25.003,
+        "p95": 31.053,
+        "p99": 49.237
       }
     },
     {
       "category": "selective_ascii",
       "keyword": "needle",
       "literal": {
-        "count": 15,
-        "p50": 11.366,
-        "p95": 13.707,
-        "p99": 13.707
+        "count": 60,
+        "p50": 10.081,
+        "p95": 13.029,
+        "p99": 13.629
       },
       "hybridCacheHit": {
-        "count": 15,
-        "p50": 69.583,
-        "p95": 76.59,
-        "p99": 76.59
+        "count": 60,
+        "p50": 23.983,
+        "p95": 28.468,
+        "p99": 38.314
       },
       "hybridCacheMiss": {
-        "count": 15,
-        "p50": 66.286,
-        "p95": 75.928,
-        "p99": 75.928
+        "count": 60,
+        "p50": 24.188,
+        "p95": 27.549,
+        "p99": 28.496
       }
     },
     {
       "category": "high_hit",
       "keyword": "校园生活",
       "literal": {
-        "count": 15,
-        "p50": 492.898,
-        "p95": 523.077,
-        "p99": 523.077
+        "count": 60,
+        "p50": 538.874,
+        "p95": 766.343,
+        "p99": 829.732
       },
       "hybridCacheHit": {
-        "count": 15,
-        "p50": 684.96,
-        "p95": 738.035,
-        "p99": 738.035
+        "count": 60,
+        "p50": 407.574,
+        "p95": 472.475,
+        "p99": 549.688
       },
       "hybridCacheMiss": {
-        "count": 15,
-        "p50": 67.366,
-        "p95": 70.089,
-        "p99": 70.089
+        "count": 60,
+        "p50": 404.903,
+        "p95": 453.757,
+        "p99": 624.325
       }
     },
     {
       "category": "short",
       "keyword": "学",
       "literal": {
-        "count": 15,
-        "p50": 500.482,
-        "p95": 534.2,
-        "p99": 534.2
+        "count": 60,
+        "p50": 499.759,
+        "p95": 608.428,
+        "p99": 634.982
       },
       "hybridCacheHit": {
-        "count": 15,
-        "p50": 694.169,
-        "p95": 749.396,
-        "p99": 749.396
+        "count": 60,
+        "p50": 436.333,
+        "p95": 461.039,
+        "p99": 478.664
       },
       "hybridCacheMiss": {
-        "count": 15,
-        "p50": 648.562,
-        "p95": 695.301,
-        "p99": 695.301
+        "count": 60,
+        "p50": 417.696,
+        "p95": 451.779,
+        "p99": 493.06
       }
     },
     {
       "category": "semantic_space",
       "keyword": "图书馆 自习 复习",
       "literal": {
-        "count": 15,
-        "p50": 6.164,
-        "p95": 7.205,
-        "p99": 7.205
+        "count": 60,
+        "p50": 5.795,
+        "p95": 6.961,
+        "p99": 7.276
       },
       "hybridCacheHit": {
-        "count": 15,
-        "p50": 64.451,
-        "p95": 70.145,
-        "p99": 70.145
+        "count": 60,
+        "p50": 23.568,
+        "p95": 26.482,
+        "p99": 28.491
       },
       "hybridCacheMiss": {
-        "count": 15,
-        "p50": 65.394,
-        "p95": 70.871,
-        "p99": 70.871
+        "count": 60,
+        "p50": 23.357,
+        "p95": 25.852,
+        "p99": 28.381
       }
     }
   ],

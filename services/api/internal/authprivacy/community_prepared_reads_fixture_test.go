@@ -42,7 +42,7 @@ DROP TRIGGER IF EXISTS post_search_embedding_state_content ON c_posts.attempt_co
 DROP FUNCTION IF EXISTS c_posts.refresh_post_search_embedding_state(uuid),c_posts.sync_post_search_embedding_state(),
  c_posts.post_search_vector_text(text,text,text[],text,integer),c_posts.post_search_content_hash(text,text,text[],text,integer),
  c_posts.configure_post_search_vectors(text,text,integer,integer),
- c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea);
+ c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea);
 DROP TABLE IF EXISTS c_posts.post_search_debug_audit,c_posts.post_search_vector_tasks,c_posts.post_search_embeddings,
  c_posts.post_search_embedding_state,c_posts.post_search_vector_settings;
 DROP SEQUENCE IF EXISTS c_posts.post_search_index_revision_seq`)

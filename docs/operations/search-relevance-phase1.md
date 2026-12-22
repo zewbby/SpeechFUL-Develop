@@ -8,7 +8,7 @@
 
 - `search.enabled` 默认 `false`；开启后默认 `rolloutPercent: 100`（显式设置 `rolloutPercent` 或 `rolloutAccountIds` 可灰度）。
 - `search.workerEnabled` 默认 `false`，是独立的向量预热开关。`enabled=false` 且 `workerEnabled=false` 时不调用 `configure_post_search_vectors`、不为存量/新帖入队、Worker 不抢占任务；需要先回填/预热向量但暂不开放读路径时显式设置 `workerEnabled: true`。
-- `search.embeddingClient` 默认 `mock`（本地确定性 stub，不访问网络）；`http` 时必须配置 `embeddingEndpoint`（HTTPS，或本机回环 HTTP 仅用于本地 stub），模型/维度默认 `BAAI/bge-m3` / `1024`。**非 dev/test 环境禁止 `enabled=true` + `embeddingClient=mock`**（配置校验失败）；开发/测试环境可使用 mock。
+- `search.embeddingClient` 默认 `mock`（本地确定性 stub，不访问网络）；`http` 时必须配置 `embeddingEndpoint`（HTTPS，或本机回环 HTTP 仅用于本地 stub），模型/维度默认 `BAAI/bge-m3` / `1024`。**非 dev/test 环境禁止 mock 配置残留（即使 `enabled=false` 启动也会被拒绝）**；运行时通过管理员接口开启 hybrid 时会再次按启动环境与实际 Embedding 客户端校验，失败返回 `400 SEARCH_CONFIGURATION_INVALID`，不修改开关、不配置向量表、不写审计。开发/测试环境可使用 mock。
 - `embeddingApiKeyFile` 指向权限为 `0600` 的独立密钥文件（也支持环境变量 `HNUHOLE_SEARCH_EMBEDDING_API_KEY_FILE`），密钥不写入仓库、配置、日志或数据库。
 - `searchRedis` 可选；未配置时使用进程内有界 LRU 查询向量缓存（Redis 故障按未命中处理）。
 - 候选池：字面路与语义路初始各 200（`candidatePool`/`semanticTopK`，可配置），按 `postId` 去重后融合；精确字面保护、融合权重、RRF `k=60`、距离阈值 `0.55` 均可配置并在启动时校验。
@@ -18,9 +18,10 @@
 
 ## 向量与 ANN 索引架构
 
-- 每条有效向量在 `c_posts.post_search_embeddings` 持久化 `embedding`（float32 原始字节）、`embedding_i16`（归一化后的 int16 重排载荷）、`sign_bits`（128 字节符号位预筛码），并绑定 `content_hash`、`embedding_model`、`dimension`。
-- 查询路径不再在请求事务内加载或重建全量向量/LSH 索引。Worker 在后台按索引版本（`post_search_index_revision_seq`，未调用前逻辑版本为 0，首次 `nextval` 为 1）加载紧凑的 `sign_bits` 快照；请求路径使用快照做 Hamming 预筛（最多 5000 个候选），再从 PostgreSQL 读取候选的 `embedding_i16` 做精确重排；快照未就绪/过期时只读取紧凑 `sign_bits` 做同样的预筛，绝不读取全量 float32 向量。
-- 小规模语料（≤4096 条有效向量）使用 float32 精确扫描，避免小语料上的 ANN 召回损失；大规模语料走持久化预筛。固定 100k 评测的 ANN Recall@50 见评测报告（真实生产索引路径投影）。
+- 每条有效向量在 `c_posts.post_search_embeddings` 持久化 `embedding`（float32 原始字节）、`embedding_i8`（归一化 int8 粗排载荷）、`embedding_i16`（归一化 int16 重排载荷）、`sign_bits`（128 字节符号位预筛码），并绑定 `content_hash`、`embedding_model`、`dimension`。
+- 查询路径不在请求事务内加载或重建全量 float32 向量/LSH 索引。Worker 在后台按索引版本（`post_search_index_revision_seq`，未调用前逻辑版本为 0，首次 `nextval` 为 1）预热紧凑快照：`sign_bits` + `embedding_i8`（100k×1024 约 115MB/进程）。请求路径先在快照内做 Hamming 预筛（最多 5000 个候选），再对候选做 int8 余弦粗排保留 512 个，随后仅从 PostgreSQL 读取这 512 条 `embedding_i16` 重排，并只对最多 400 条候选做可见性/频道/屏蔽元数据查询；绝不读取全量 float32 向量。快照未就绪或过期时回退为从 PostgreSQL 读取紧凑 `sign_bits` 与候选 `embedding_i8`，算法与结果一致。
+- 字面候选查询与语义 Embedding/候选查询并发执行（两个只读事务，各自复核内容/配置 revision），避免语义开销叠加在高命中和短词字面查询上；事务内使用 `plan_cache_mode=force_custom_plan`，字面标签匹配在一次 `unnest` 扫描中同时计算包含与精确匹配。
+- 小规模语料（≤4096 条有效向量）使用 float32 精确扫描，避免小语料上的 ANN 召回损失；大规模语料走持久化预筛。固定 100k 评测的 ANN Recall@50 为 0.9517（小语料 0.9999），见评测报告。
 
 ## 开关与回退
 
@@ -41,7 +42,8 @@
 
 ## 故障演练要点
 
-- Embedding 超时/错误/无效向量/预算耗尽/熔断打开：返回 HTTP 200 与字面结果，`X-Search-Mode: lexical_fallback`，游标绑定降级模式。
+- Embedding 超时/500/网络失败/无效向量/预算耗尽/熔断打开：返回 HTTP 200 与字面结果，`X-Search-Mode: lexical_fallback`，游标绑定降级模式。
 - 文档索引状态不可用：字面路回退全量扫描，`X-Search-Mode: trgm_fallback` 并输出 `post_search_trgm_fallback` 警告。
-- Redis 故障：按未命中处理，不导致搜索失败。
+- Redis 故障：按未命中处理并回退进程内 LRU，不导致搜索失败。
 - 删除/下架/隐藏/擦除：触发器立即删除向量与未完成任务；Worker 写回前再次校验可见性，条件写回失败即丢弃旧结果。
+- 已在一次性 PostgreSQL + 本地 httptest stub/本地 mock 上执行超时、500、网络失败、缓存故障、预算耗尽、全局关闭与请求级回退演练，结果见 `docs/tasks/evidence/SEARCH-REDESIGN-01/drill-report.json`；真实外部供应商演练仍为 BLOCKED（未配置、未访问）。

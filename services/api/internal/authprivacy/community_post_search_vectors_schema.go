@@ -22,7 +22,7 @@ func (c *Community) checkPostSearchVectorSchema(ctx context.Context) error {
   ('post_search_embedding_state','format_version','text'),
   ('post_search_embeddings','post_id','uuid'),('post_search_embeddings','content_hash','text'),
   ('post_search_embeddings','embedding_model','text'),('post_search_embeddings','dimension','integer'),
-  ('post_search_embeddings','embedding','bytea'),('post_search_embeddings','embedding_i16','bytea'),('post_search_embeddings','sign_bits','bytea'),
+  ('post_search_embeddings','embedding','bytea'),('post_search_embeddings','embedding_i8','bytea'),('post_search_embeddings','embedding_i16','bytea'),('post_search_embeddings','sign_bits','bytea'),
   ('post_search_vector_tasks','post_id','uuid'),('post_search_vector_tasks','content_hash','text'),
   ('post_search_vector_tasks','embedding_model','text'),('post_search_vector_tasks','dimension','integer'),
   ('post_search_vector_tasks','format_version','text'),('post_search_vector_tasks','state','text'),
@@ -47,7 +47,7 @@ func (c *Community) checkPostSearchVectorSchema(ctx context.Context) error {
     AND p.oid='c_posts.sync_post_search_embedding_state()'::regprocedure AND p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog']))
  AND EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid='c_posts.configure_post_search_vectors(text,text,integer,integer)'::regprocedure
    AND p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog'])
- AND EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid='c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea)'::regprocedure
+ AND EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid='c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea)'::regprocedure
    AND p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog'])
  AND EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid='c_posts.post_search_vector_text(text,text,text[],text,integer)'::regprocedure AND p.provolatile='i')
  AND EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid='c_posts.post_search_content_hash(text,text,text[],text,integer)'::regprocedure AND p.provolatile='i')
@@ -72,7 +72,7 @@ func (c *Community) checkPostSearchVectorSchema(ctx context.Context) error {
  AND NOT has_table_privilege(current_user,'c_posts.post_search_vector_settings','INSERT,UPDATE,DELETE')
  AND NOT has_table_privilege(current_user,'c_posts.post_search_vector_tasks','TRUNCATE,TRIGGER')
  AND has_function_privilege(current_user,'c_posts.configure_post_search_vectors(text,text,integer,integer)','EXECUTE')
- AND has_function_privilege(current_user,'c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea)','EXECUTE')
+ AND has_function_privilege(current_user,'c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea)','EXECUTE')
 )`).Scan(&ok); err != nil || !ok {
 		return errPostSchema
 	}

@@ -343,8 +343,8 @@ func (c Config) ValidateForEnvironment(environment string) error {
 	case "dev", "development", "test", "lab", "local":
 		return nil
 	}
-	if e.Enabled && e.EmbeddingClient == "mock" {
-		return fmt.Errorf("%w: mock embedding client is not allowed when search is enabled outside development/test", ErrInvalidConfig)
+	if e.EmbeddingClient == "mock" {
+		return fmt.Errorf("%w: mock embedding client is not allowed outside development/test", ErrInvalidConfig)
 	}
 	return nil
 }

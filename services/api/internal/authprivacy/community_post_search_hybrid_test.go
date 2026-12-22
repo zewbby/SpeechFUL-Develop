@@ -16,7 +16,7 @@ import (
 
 func enableSearchLab(t *testing.T, l *lab, cfg searchrelevance.Config, client searchrelevance.EmbeddingClient) PostConfig {
 	t.Helper()
-	config := PostConfig{Environment: "text-post-lab", Search: &cfg, SearchEmbedding: client}
+	config := PostConfig{Environment: "text-post-lab", SearchEnvironment: "test", Search: &cfg, SearchEmbedding: client}
 	for _, key := range []*[32]byte{&config.KeyKey, &config.FingerprintKey, &config.CursorKey} {
 		value, err := random32()
 		if err != nil {
@@ -277,9 +277,9 @@ func TestHybridVectorTaskLifecyclePostgres(t *testing.T) {
 	vec, _ := searchrelevance.NewMockEmbeddingClient("mock-model", 16).Embed(ctx, []string{"任务 B"})
 	raw, _ := searchrelevance.EncodeVector(vec[0], 16)
 	var committed bool
-	if err := l.cp.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+	if err := l.cp.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
 		taskA.PostID, taskA.ContentHash, taskA.EmbeddingModel, taskA.Dimension, taskA.FormatVersion,
-		"worker-a", taskA.Attempts, raw, searchrelevance.QuantizeInt16(vec[0]), searchrelevance.SignBitsBytes(vec[0])).Scan(&committed); err != nil {
+		"worker-a", taskA.Attempts, raw, searchrelevance.QuantizeInt8(vec[0]), searchrelevance.QuantizeInt16(vec[0]), searchrelevance.SignBitsBytes(vec[0])).Scan(&committed); err != nil {
 		t.Fatal(err)
 	}
 	if committed {
@@ -407,7 +407,7 @@ func TestHybridSearchVectorSchemaAndPrivilegesPostgres(t *testing.T) {
 		}
 	}
 	var ok bool
-	if err := pool.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding(gen_random_uuid(),repeat('a',64),'m',16,'v1','w',1,'\x00000000'::bytea,decode(repeat('00',32),'hex'),decode(repeat('00',128),'hex'))`).Scan(&ok); err != nil || ok {
+	if err := pool.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding(gen_random_uuid(),repeat('a',64),'m',16,'v1','w',1,'\x00000000'::bytea,decode(repeat('00',16),'hex'),decode(repeat('00',32),'hex'),decode(repeat('00',128),'hex'))`).Scan(&ok); err != nil || ok {
 		t.Fatalf("runtime commit accepted invalid tuple: %v %v", ok, err)
 	}
 	// Configure is executable by runtime but unchanged values are a no-op.
@@ -498,6 +498,69 @@ func TestHybridAdminDebugRolloutMetricsAndAuditPostgres(t *testing.T) {
 	}
 	if _, err := l.c.ReadSearchAdminMetrics(ctx, user.SessionToken); err == nil {
 		t.Fatal("non-admin metrics accepted")
+	}
+}
+
+func TestHybridRuntimeEnableRejectsMockOutsideDevPostgres(t *testing.T) {
+	l := newLab(t)
+	ctx := context.Background()
+	// Startup must reject mock configuration residue outside dev/test even when
+	// search is currently disabled.
+	prodConfig := PostConfig{
+		Environment: "https://community.example.invalid", SearchEnvironment: "prod",
+		Search: &searchrelevance.Config{Enabled: false, EmbeddingModel: "mock-model", EmbeddingDimension: 16},
+	}
+	for _, key := range []*[32]byte{&prodConfig.KeyKey, &prodConfig.FingerprintKey, &prodConfig.CursorKey} {
+		value, err := random32()
+		if err != nil {
+			t.Fatal(err)
+		}
+		*key = value
+	}
+	if _, err := l.c.WithPosts(ctx, prodConfig); !errors.Is(err, searchrelevance.ErrInvalidConfig) {
+		t.Fatalf("startup accepted production mock configuration residue: %v", err)
+	}
+
+	// Runtime enable must revalidate the stored environment and the actual
+	// client. Use an HTTP-looking config with an injected mock client to prove
+	// the client type is checked as well as the config string.
+	cfg := searchrelevance.Config{
+		Enabled: false, RolloutPercent: 0, EmbeddingModel: "mock-model", EmbeddingDimension: 16,
+		EmbeddingClient: "http", EmbeddingEndpoint: "https://embedding.example.invalid/v1",
+	}
+	client := searchrelevance.NewMockEmbeddingClient("mock-model", 16)
+	enableSearchLab(t, l, cfg, client)
+	var err error
+	l.c, err = l.c.WithModeration(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := moderationActor(t, l, "runtime_guard_admin", "ADMIN")
+	l.c.posts.search.environment = "prod"
+	if err := l.c.SetSearchRuntime(true, 100, nil); err == nil {
+		t.Fatal("runtime enable accepted mock client in prod")
+	} else if pe, ok := err.(*PostError); !ok || pe.Code != "SEARCH_CONFIGURATION_INVALID" || pe.Status != 400 {
+		t.Fatalf("runtime enable error: %v", err)
+	}
+	if l.c.posts.search.effectiveConfig().Enabled {
+		t.Fatal("failed runtime enable modified enabled state")
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_vector_settings WHERE configured`); n != 0 {
+		t.Fatalf("failed runtime enable configured vector tables: %d", n)
+	}
+	if _, err := l.c.SetSearchRuntimeAudited(ctx, admin.SessionToken, true, 100, nil); err == nil {
+		t.Fatal("audited runtime enable accepted mock client in prod")
+	} else if pe, ok := err.(*PostError); !ok || pe.Code != "SEARCH_CONFIGURATION_INVALID" || pe.Status != 400 {
+		t.Fatalf("audited runtime enable error: %v", err)
+	}
+	if l.c.posts.search.effectiveConfig().Enabled {
+		t.Fatal("failed audited runtime enable modified enabled state")
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_vector_settings WHERE configured`); n != 0 {
+		t.Fatalf("failed audited runtime enable configured vector tables: %d", n)
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_debug_audit WHERE actor_account_id=$1`, admin.AccountID); n != 0 {
+		t.Fatalf("failed audited runtime enable wrote audit rows: %d", n)
 	}
 }
 

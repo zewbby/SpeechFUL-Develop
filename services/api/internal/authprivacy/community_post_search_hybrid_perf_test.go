@@ -28,18 +28,19 @@ type hybridPerfCase struct {
 }
 
 type hybridPerfReport struct {
-	Rows           int                         `json:"rows"`
-	Rounds         int                         `json:"rounds"`
-	Samples        int                         `json:"samplesPerRound"`
-	Postgres       string                      `json:"postgres"`
-	Environment    string                      `json:"environment"`
-	Completed      bool                        `json:"completed"`
-	Accepted       bool                        `json:"accepted"`
-	TotalLiteral   searchrelevance.PerfLatency `json:"totalLiteral"`
-	TotalCacheHit  searchrelevance.PerfLatency `json:"totalCacheHit"`
-	TotalCacheMiss searchrelevance.PerfLatency `json:"totalCacheMiss"`
-	Cases          []hybridPerfCase            `json:"cases"`
-	Notes          []string                    `json:"notes"`
+	Rows            int                         `json:"rows"`
+	Rounds          int                         `json:"rounds"`
+	Samples         int                         `json:"samplesPerRound"`
+	Postgres        string                      `json:"postgres"`
+	Environment     string                      `json:"environment"`
+	CacheMissMethod string                      `json:"cacheMissMethod"`
+	Completed       bool                        `json:"completed"`
+	Accepted        bool                        `json:"accepted"`
+	TotalLiteral    searchrelevance.PerfLatency `json:"totalLiteral"`
+	TotalCacheHit   searchrelevance.PerfLatency `json:"totalCacheHit"`
+	TotalCacheMiss  searchrelevance.PerfLatency `json:"totalCacheMiss"`
+	Cases           []hybridPerfCase            `json:"cases"`
+	Notes           []string                    `json:"notes"`
 }
 
 func hybridPerfP95(values []float64) float64 {
@@ -95,6 +96,53 @@ func deterministicPerfVector(seed uint64, dim int) []float32 {
 	return v
 }
 
+func hybridPerfAcceptance(cases []hybridPerfCase) (selectiveOK, broadOK bool) {
+	selectiveOK, broadOK = true, true
+	for _, c := range cases {
+		switch c.Category {
+		case "selective_rare", "selective_ascii", "semantic_space":
+			if c.CacheHit.P95 > c.Literal.P95+30 || c.CacheHit.P95 > 100 || c.CacheMiss.P95 > c.Literal.P95+250 {
+				selectiveOK = false
+			}
+		case "high_hit", "short":
+			if c.CacheHit.P95 > c.Literal.P95*1.10 {
+				broadOK = false
+			}
+		}
+	}
+	return selectiveOK, broadOK
+}
+
+func TestHybridPerfAcceptanceGate(t *testing.T) {
+	// A selective query above baseline+30ms or 100ms must fail acceptance.
+	selective, broad := hybridPerfAcceptance([]hybridPerfCase{
+		{Category: "selective_rare", Literal: searchrelevance.PerfLatency{P95: 10}, CacheHit: searchrelevance.PerfLatency{P95: 45}, CacheMiss: searchrelevance.PerfLatency{P95: 100}},
+	})
+	if selective || !broad {
+		t.Fatalf("selective threshold gate: selective=%v broad=%v", selective, broad)
+	}
+	selective, broad = hybridPerfAcceptance([]hybridPerfCase{
+		{Category: "semantic_space", Literal: searchrelevance.PerfLatency{P95: 10}, CacheHit: searchrelevance.PerfLatency{P95: 101}, CacheMiss: searchrelevance.PerfLatency{P95: 100}},
+	})
+	if selective || !broad {
+		t.Fatalf("absolute threshold gate: selective=%v broad=%v", selective, broad)
+	}
+	// Broad/short queries above baseline*1.10 must fail acceptance.
+	selective, broad = hybridPerfAcceptance([]hybridPerfCase{
+		{Category: "short", Literal: searchrelevance.PerfLatency{P95: 100}, CacheHit: searchrelevance.PerfLatency{P95: 111}},
+	})
+	if !selective || broad {
+		t.Fatalf("broad threshold gate: selective=%v broad=%v", selective, broad)
+	}
+	selective, broad = hybridPerfAcceptance([]hybridPerfCase{
+		{Category: "selective_ascii", Literal: searchrelevance.PerfLatency{P95: 10}, CacheHit: searchrelevance.PerfLatency{P95: 40}, CacheMiss: searchrelevance.PerfLatency{P95: 259}},
+		{Category: "high_hit", Literal: searchrelevance.PerfLatency{P95: 100}, CacheHit: searchrelevance.PerfLatency{P95: 110}},
+	})
+	if !selective || !broad {
+		t.Fatalf("passing cases rejected: selective=%v broad=%v", selective, broad)
+	}
+}
+
 // TestHybridSearchPerformancePostgres is the opt-in real PostgreSQL 100k
 // three-round performance measurement. It seeds the fixed synthetic corpus,
 // persisted vectors/sign codes and runs real SearchPosts through the C Gate.
@@ -110,7 +158,7 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 		}
 		rows = n
 	}
-	rounds, samples := 3, 5
+	rounds, samples := 3, 20
 	if os.Getenv("SEARCH_HYBRID_PERF_QUICK") == "1" {
 		rounds, samples = 1, 2
 	}
@@ -139,22 +187,9 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 		t.Fatal("performance fixture command rejected")
 	}
 	postTestPublish(t, l)
-	report := hybridPerfReport{Rows: rows, Rounds: rounds, Samples: samples, Environment: "wsl2-postgres-16-disposable; real SearchPosts+Gate; mock dense embeddings"}
+	report := hybridPerfReport{Rows: rows, Rounds: rounds, Samples: samples, Environment: "wsl2-postgres-16-disposable; real SearchPosts+Gate; mock dense embeddings", CacheMissMethod: "same keyword query with in-process query-vector cache cleared before each cold sample"}
 	defer func() {
-		selectiveOK := true
-		broadOK := true
-		for _, c := range report.Cases {
-			switch c.Category {
-			case "selective_rare", "selective_ascii", "semantic_space":
-				if c.CacheHit.P95 > c.Literal.P95+30 || c.CacheHit.P95 > 100 || c.CacheMiss.P95 > c.Literal.P95+250 {
-					selectiveOK = false
-				}
-			case "high_hit", "short":
-				if c.CacheHit.P95 > c.Literal.P95*1.10 {
-					broadOK = false
-				}
-			}
-		}
+		selectiveOK, broadOK := hybridPerfAcceptance(report.Cases)
 		report.Accepted = report.Completed && !t.Failed() && selectiveOK && broadOK
 		if path := os.Getenv("SEARCH_HYBRID_PERF_OUTPUT"); path != "" {
 			raw, err := json.MarshalIndent(report, "", "  ")
@@ -163,6 +198,9 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 			}
 		}
 		t.Logf("hybrid perf: literal p95=%.2fms hit p95=%.2fms miss p95=%.2fms accepted=%v", report.TotalLiteral.P95, report.TotalCacheHit.P95, report.TotalCacheMiss.P95, report.Accepted)
+		if !report.Accepted && os.Getenv("SEARCH_HYBRID_PERF_DIAGNOSTIC") != "1" {
+			t.Errorf("hybrid performance acceptance failed (see report): selectiveOK=%v broadOK=%v completed=%v", selectiveOK, broadOK, report.Completed)
+		}
 	}()
 	if err := l.cp.QueryRow(ctx, `SELECT version()`).Scan(&report.Postgres); err != nil {
 		t.Fatal(err)
@@ -240,10 +278,10 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		return []any{postID, hashHex + hashHex, "mock-model", 1024, raw, searchrelevance.QuantizeInt16(vec), searchrelevance.SignBitsBytes(vec), time.Now().UTC()}, nil
+		return []any{postID, hashHex + hashHex, "mock-model", 1024, raw, searchrelevance.QuantizeInt8(vec), searchrelevance.QuantizeInt16(vec), searchrelevance.SignBitsBytes(vec), time.Now().UTC()}, nil
 	})
 	if _, err := l.cp.CopyFrom(ctx, pgx.Identifier{"c_posts", "post_search_embeddings"},
-		[]string{"post_id", "content_hash", "embedding_model", "dimension", "embedding", "embedding_i16", "sign_bits", "updated_at"}, rowSource); err != nil {
+		[]string{"post_id", "content_hash", "embedding_model", "dimension", "embedding", "embedding_i8", "embedding_i16", "sign_bits", "updated_at"}, rowSource); err != nil {
 		t.Fatal(err)
 	}
 	if count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_embeddings`) != rows-1 {
@@ -308,12 +346,18 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 				}
 				hitSamples = append(hitSamples, float64(time.Since(start).Microseconds())/1000)
 			}
-			// Unique query each sample forces query-vector cache miss.
+			// Same query as the cache-hit measurement, but clear the in-process
+			// query-vector cache before every cold sample so literal/semantic
+			// inputs are identical and only the cache state differs.
 			for i := 0; i < samples; i++ {
-				kw := fmt.Sprintf("%s %d-%d", tc.keyword, round, i)
+				l.c.ClearSearchQueryCache()
 				start := time.Now()
-				if _, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: kw, Limit: 20}); err != nil {
+				resp, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: tc.keyword, Limit: 20})
+				if err != nil {
 					t.Fatal(err)
+				}
+				if resp.SearchMode != searchrelevance.ModeHybrid {
+					t.Fatalf("expected hybrid mode on cold sample, got %s", resp.SearchMode)
 				}
 				missSamples = append(missSamples, float64(time.Since(start).Microseconds())/1000)
 			}

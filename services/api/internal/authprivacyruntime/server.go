@@ -382,7 +382,7 @@ func Run(ctx context.Context, c Config, service authprivacyhttp.Service) error {
 			if e != nil {
 				return e
 			}
-			postConfig := authprivacy.PostConfig{Environment: c.PublicOrigin, KeyKey: commandKey, FingerprintKey: fingerprintKey, CursorKey: cursorKey, PreparedFeedReads: c.Posts.PreparedFeedReads, PreparedMediaReads: c.Posts.PreparedMediaReads, LegacyListReads: c.Posts.LegacyListReads, SearchDocuments: c.Posts.SearchDocuments}
+			postConfig := authprivacy.PostConfig{Environment: c.PublicOrigin, SearchEnvironment: c.Environment, KeyKey: commandKey, FingerprintKey: fingerprintKey, CursorKey: cursorKey, PreparedFeedReads: c.Posts.PreparedFeedReads, PreparedMediaReads: c.Posts.PreparedMediaReads, LegacyListReads: c.Posts.LegacyListReads, SearchDocuments: c.Posts.SearchDocuments}
 			if c.Search != nil {
 				searchCfg := c.Search.Effective()
 				keyFile := searchCfg.EmbeddingAPIKeyFile

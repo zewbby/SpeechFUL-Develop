@@ -522,8 +522,8 @@ func TestValidateForEnvironmentAndWorkerGate(t *testing.T) {
 		}
 	}
 	disabledMock := Config{Enabled: false, EmbeddingClient: "mock"}
-	if err := disabledMock.ValidateForEnvironment("prod"); err != nil {
-		t.Fatalf("disabled mock search rejected: %v", err)
+	if err := disabledMock.ValidateForEnvironment("prod"); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("disabled mock configuration residue outside dev/test must be rejected: %v", err)
 	}
 	if disabledMock.VectorWorkerActive() {
 		t.Fatal("disabled search without workerEnabled must be inactive")
@@ -533,5 +533,61 @@ func TestValidateForEnvironmentAndWorkerGate(t *testing.T) {
 	}
 	if !(Config{Enabled: true}).VectorWorkerActive() {
 		t.Fatal("enabled search must activate vector worker")
+	}
+}
+
+func TestEmbeddingServiceClearCacheSameQueryMiss(t *testing.T) {
+	cfg := Config{EmbeddingModel: "m", EmbeddingDimension: 2, CacheCapacity: 8}
+	var calls int32
+	client := NewStubEmbeddingClient("m", 2, func(ctx context.Context, texts []string) ([][]float32, error) {
+		atomic.AddInt32(&calls, 1)
+		return [][]float32{{1, 0}}, nil
+	})
+	cache := NewCachedVectorCache(nil, NewLRUVectorCache(8))
+	svc, err := NewEmbeddingService(cfg, client, cache, NewMetrics())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, meta, err := svc.EmbedQuery(ctx, "same query", "acct"); err != nil || meta.CacheHit {
+		t.Fatalf("first query: meta=%+v err=%v", meta, err)
+	}
+	if _, meta, err := svc.EmbedQuery(ctx, "same query", "acct"); err != nil || !meta.CacheHit {
+		t.Fatalf("second query should hit cache: meta=%+v err=%v", meta, err)
+	}
+	if atomic.LoadInt32(&calls) != 1 {
+		t.Fatalf("upstream calls after hit = %d", atomic.LoadInt32(&calls))
+	}
+	svc.ClearCache()
+	if _, meta, err := svc.EmbedQuery(ctx, "same query", "acct"); err != nil || meta.CacheHit {
+		t.Fatalf("same query after ClearCache should miss: meta=%+v err=%v", meta, err)
+	}
+	if atomic.LoadInt32(&calls) != 2 {
+		t.Fatalf("upstream calls after clear = %d want 2", atomic.LoadInt32(&calls))
+	}
+}
+
+func TestSignIndexCoarseTopIDsAndFallback(t *testing.T) {
+	ids := []string{"a", "b", "c", "d"}
+	vectors := [][]float32{{1, 0}, {0, 1}, {-1, 0}, {0.7, 0.7}}
+	signs := make([][]byte, len(ids))
+	i8 := make([][]byte, len(ids))
+	for i, v := range vectors {
+		signs[i] = SignBitsBytes(v)
+		i8[i] = QuantizeInt8(v)
+	}
+	idx := BuildSignIndexWithInt8(ids, signs, i8, 2)
+	top, ok := idx.CoarseTopIDs([]float32{1, 0}, 4, 2)
+	if !ok || len(top) != 2 || top[0] != "a" {
+		t.Fatalf("coarse top: ok=%v top=%v", ok, top)
+	}
+	signOnly := BuildSignIndex(ids, signs)
+	if _, ok := signOnly.CoarseTopIDs([]float32{1, 0}, 4, 2); ok {
+		t.Fatal("sign-only snapshot must report coarse unavailable")
+	}
+	bad := append([][]byte(nil), i8...)
+	bad[0] = []byte{1}
+	if _, ok := BuildSignIndexWithInt8(ids, signs, bad, 2).CoarseTopIDs([]float32{1, 0}, 4, 2); ok {
+		t.Fatal("malformed int8 snapshot must report coarse unavailable")
 	}
 }

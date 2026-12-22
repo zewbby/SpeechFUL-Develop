@@ -13,6 +13,9 @@ const (
 	SignBytesLen = SignBitsLen / 8
 	// SignPrefilterLimit bounds exact cosine reranking candidates.
 	SignPrefilterLimit = 5000
+	// SignRerankShortlist is the number of int8-coarse candidates reranked
+	// with the more precise int16 payload.
+	SignRerankShortlist = 512
 )
 
 // SignBitsBytes returns a fixed-width 128-byte sign code (1 bit per dimension,
@@ -109,9 +112,12 @@ func topHamming(signs [][]uint64, query []float32, limit int) []int {
 // full vectors in the request path. It is built in the background from
 // persisted sign_bits and is invalidated by the search index revision.
 type SignIndex struct {
-	IDs   []string
-	codes []uint64
-	words int
+	IDs    []string
+	codes  []uint64
+	words  int
+	i8     []byte
+	dim    int
+	i8Norm []float64
 }
 
 func BuildSignIndex(ids []string, codes [][]byte) *SignIndex {
@@ -132,6 +138,132 @@ func BuildSignIndex(ids []string, codes [][]byte) *SignIndex {
 		}
 	}
 	return out
+}
+
+// BuildSignIndexWithInt8 attaches compact int8 coarse vectors to the sign
+// snapshot. When any int8 payload is malformed the snapshot stays sign-only
+// and callers fall back to reading int8 payloads from PostgreSQL.
+func BuildSignIndexWithInt8(ids []string, signs, i8 [][]byte, dim int) *SignIndex {
+	idx := BuildSignIndex(ids, signs)
+	if idx == nil || dim <= 0 || len(i8) != len(ids) || len(ids) == 0 {
+		return idx
+	}
+	flat := make([]byte, len(ids)*dim)
+	norms := make([]float64, len(ids))
+	for i, raw := range i8 {
+		if len(raw) != dim {
+			return idx
+		}
+		copy(flat[i*dim:(i+1)*dim], raw)
+		var nb float64
+		for _, b := range raw {
+			v := float64(int8(b))
+			nb += v * v
+		}
+		if nb == 0 {
+			return idx
+		}
+		norms[i] = math.Sqrt(nb)
+	}
+	idx.i8 = flat
+	idx.dim = dim
+	idx.i8Norm = norms
+	return idx
+}
+
+// CoarseTopIDs runs the same Hamming prefilter as TopIDs and then ranks those
+// candidates by int8 cosine distance, returning at most shortlist IDs. It
+// returns ok=false when the snapshot has no int8 coarse payload.
+func (s *SignIndex) CoarseTopIDs(query []float32, prefilterLimit, shortlist int) ([]string, bool) {
+	if s == nil || len(s.IDs) == 0 || len(s.i8) != len(s.IDs)*s.dim || s.dim <= 0 || len(query) != s.dim {
+		return nil, false
+	}
+	if prefilterLimit <= 0 {
+		prefilterLimit = SignPrefilterLimit
+	}
+	if shortlist <= 0 {
+		shortlist = SignRerankShortlist
+	}
+	if prefilterLimit > len(s.IDs) {
+		prefilterLimit = len(s.IDs)
+	}
+	q := signWords(query)
+	counts := make([]int, SignBitsLen+1)
+	dist := make([]uint16, len(s.IDs))
+	for i := range s.IDs {
+		base := i * s.words
+		d := 0
+		for w := 0; w < s.words; w++ {
+			d += bits.OnesCount64(s.codes[base+w] ^ q[w])
+		}
+		dist[i] = uint16(d)
+		counts[d]++
+	}
+	cutoff, seen := 0, 0
+	for d := 0; d <= SignBitsLen; d++ {
+		if seen+counts[d] >= prefilterLimit {
+			cutoff = d
+			break
+		}
+		seen += counts[d]
+	}
+	candidateIdx := make([]int, 0, prefilterLimit)
+	remaining := prefilterLimit - seen
+	for i := range s.IDs {
+		d := int(dist[i])
+		if d < cutoff {
+			candidateIdx = append(candidateIdx, i)
+		} else if d == cutoff && remaining > 0 {
+			candidateIdx = append(candidateIdx, i)
+			remaining--
+		}
+	}
+	var qnorm float64
+	for _, x := range query {
+		fq := float64(x)
+		if math.IsNaN(fq) || math.IsInf(fq, 0) {
+			return nil, true
+		}
+		qnorm += fq * fq
+	}
+	if qnorm == 0 {
+		return nil, true
+	}
+	qnorm = math.Sqrt(qnorm)
+	type coarse struct {
+		id   string
+		dist float64
+	}
+	list := make([]coarse, 0, len(candidateIdx))
+	for _, i := range candidateIdx {
+		base := i * s.dim
+		var dot float64
+		for j := 0; j < s.dim; j++ {
+			dot += float64(int8(s.i8[base+j])) * float64(query[j])
+		}
+		sim := dot / (s.i8Norm[i] * qnorm)
+		if sim > 1 {
+			sim = 1
+		}
+		if sim < -1 {
+			sim = -1
+		}
+		list = append(list, coarse{id: s.IDs[i], dist: 1 - sim})
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		if list[i].dist != list[j].dist {
+			return list[i].dist < list[j].dist
+		}
+		return list[i].id > list[j].id
+	})
+	if len(list) > shortlist {
+		list = list[:shortlist]
+	}
+	out := make([]string, len(list))
+	for i, item := range list {
+		out[i] = item.id
+	}
+	return out, true
 }
 
 // TopIDs returns up to limit post IDs with the smallest sign-bit Hamming
@@ -220,12 +352,34 @@ func (idx *ANNIndex) TopK(query []float32, k int, maxDistance float64) []ANNResu
 	if len(candidateIdxs) < k {
 		k = len(candidateIdxs)
 	}
-	results := make([]ANNResult, 0, len(candidateIdxs))
+	type coarse struct {
+		idx int
+		d   float64
+	}
+	coarseList := make([]coarse, 0, len(candidateIdxs))
 	for _, i := range candidateIdxs {
 		v := idx.vectors[i]
 		if len(v) != idx.dim {
 			continue
 		}
+		if d, ok := CosineDistanceInt8FromVector(v, query); ok {
+			coarseList = append(coarseList, coarse{i, d})
+		}
+	}
+	sort.SliceStable(coarseList, func(i, j int) bool {
+		if coarseList[i].d != coarseList[j].d {
+			return coarseList[i].d < coarseList[j].d
+		}
+		return coarseList[i].idx < coarseList[j].idx
+	})
+	shortlist := SignRerankShortlist
+	if shortlist > len(coarseList) {
+		shortlist = len(coarseList)
+	}
+	results := make([]ANNResult, 0, shortlist)
+	for _, c := range coarseList[:shortlist] {
+		i := c.idx
+		v := idx.vectors[i]
 		dist, ok := CosineDistanceInt16FromVector(v, query)
 		if !ok || dist > maxDistance {
 			continue
@@ -348,6 +502,119 @@ func CosineDistanceInt16FromVector(v, query []float32) (float64, bool) {
 		}
 		dot += float64(q16) * fq
 		nb += float64(q16) * float64(q16)
+		nq += fq * fq
+	}
+	if nb == 0 || nq == 0 {
+		return 0, false
+	}
+	sim := dot / (math.Sqrt(nb) * math.Sqrt(nq))
+	if math.IsNaN(sim) || math.IsInf(sim, 0) {
+		return 0, false
+	}
+	if sim > 1 {
+		sim = 1
+	}
+	if sim < -1 {
+		sim = -1
+	}
+	return 1 - sim, true
+}
+
+// QuantizeInt8 normalizes a vector and stores each component as signed int8.
+func QuantizeInt8(v []float32) []byte {
+	out := make([]byte, len(v))
+	if len(v) == 0 {
+		return out
+	}
+	var norm float64
+	for _, x := range v {
+		if math.IsNaN(float64(x)) || math.IsInf(float64(x), 0) {
+			return out
+		}
+		norm += float64(x) * float64(x)
+	}
+	if norm == 0 {
+		return out
+	}
+	inv := 127 / math.Sqrt(norm)
+	for i, x := range v {
+		q := int(math.Round(float64(x) * inv))
+		if q > 127 {
+			q = 127
+		}
+		if q < -127 {
+			q = -127
+		}
+		out[i] = byte(int8(q))
+	}
+	return out
+}
+
+// CosineDistanceInt8 computes cosine distance between stored int8 bytes and a
+// float query.
+func CosineDistanceInt8(raw []byte, query []float32) (float64, bool) {
+	if len(query) == 0 || len(raw) != len(query) {
+		return 0, false
+	}
+	var dot, nb, nq float64
+	for i, q := range query {
+		fq := float64(q)
+		if math.IsNaN(fq) || math.IsInf(fq, 0) {
+			return 0, false
+		}
+		v := float64(int8(raw[i]))
+		dot += v * fq
+		nb += v * v
+		nq += fq * fq
+	}
+	if nb == 0 || nq == 0 {
+		return 0, false
+	}
+	sim := dot / (math.Sqrt(nb) * math.Sqrt(nq))
+	if math.IsNaN(sim) || math.IsInf(sim, 0) {
+		return 0, false
+	}
+	if sim > 1 {
+		sim = 1
+	}
+	if sim < -1 {
+		sim = -1
+	}
+	return 1 - sim, true
+}
+
+// CosineDistanceInt8FromVector quantizes v on the fly and computes int8 cosine
+// distance against query.
+func CosineDistanceInt8FromVector(v, query []float32) (float64, bool) {
+	if len(v) == 0 || len(v) != len(query) {
+		return 0, false
+	}
+	var norm float64
+	for _, x := range v {
+		if math.IsNaN(float64(x)) || math.IsInf(float64(x), 0) {
+			return 0, false
+		}
+		norm += float64(x) * float64(x)
+	}
+	if norm == 0 {
+		return 0, false
+	}
+	inv := 127 / math.Sqrt(norm)
+	var dot, nb, nq float64
+	for i, q := range query {
+		fq := float64(q)
+		if math.IsNaN(fq) || math.IsInf(fq, 0) {
+			return 0, false
+		}
+		q8 := int(math.Round(float64(v[i]) * inv))
+		if q8 > 127 {
+			q8 = 127
+		}
+		if q8 < -127 {
+			q8 = -127
+		}
+		dot += float64(q8) * fq
+		nb += float64(q8) * float64(q8)
 		nq += fq * fq
 	}
 	if nb == 0 || nq == 0 {

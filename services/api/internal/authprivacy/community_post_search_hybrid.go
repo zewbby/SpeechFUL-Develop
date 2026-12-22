@@ -80,10 +80,8 @@ WITH matched AS (
 		(words.title = words.keyword) AS title_exact,
 		(strpos(words.title, words.keyword) > 0) AS title_match,
 		(strpos(words.body, words.keyword) > 0) AS body_match,
-		EXISTS(SELECT 1 FROM jsonb_array_elements_text(COALESCE(to_jsonb(p)->'tags','[]'::jsonb)) tag
-			WHERE strpos(lower(tag COLLATE pg_catalog."und-x-icu"), words.keyword) > 0) AS tag_match,
-		EXISTS(SELECT 1 FROM jsonb_array_elements_text(COALESCE(to_jsonb(p)->'tags','[]'::jsonb)) tag
-			WHERE lower(tag COLLATE pg_catalog."und-x-icu") = words.keyword) AS tag_exact
+		taginfo.tag_match,
+		taginfo.tag_exact
 	FROM c_posts.posts p
 	JOIN c_posts.publication_tasks t ON t.post_id = p.post_id
 	JOIN c_posts.attempt_contents x ON x.task_id = t.task_id AND x.version = p.published_attempt_version
@@ -92,14 +90,18 @@ WITH matched AS (
 			lower(COALESCE(to_jsonb(p)->>'edited_body',x.body) COLLATE pg_catalog."und-x-icu") AS body,
 			lower($1::text COLLATE pg_catalog."und-x-icu") AS keyword
 	) words
+	CROSS JOIN LATERAL (
+		SELECT COALESCE(bool_or(strpos(lower(tag COLLATE pg_catalog."und-x-icu"), words.keyword) > 0), false) AS tag_match,
+			COALESCE(bool_or(lower(tag COLLATE pg_catalog."und-x-icu") = words.keyword), false) AS tag_exact
+		FROM jsonb_array_elements_text(COALESCE(to_jsonb(p)->'tags','[]'::jsonb)) tag
+	) taginfo
 	WHERE p.visibility = 'PUBLISHED' AND NOT p.moderation_hidden AND x.erased_at IS NULL
 		AND p.publication_ordinal <= $2
 		AND ($3::uuid IS NULL OR p.channel_id = $3)
 		AND NOT (p.channel_id = ANY($4::uuid[]))
 		AND NOT c_posts.accounts_blocked($5,p.owner_account_id)
 		AND (strpos(words.title, words.keyword) > 0 OR strpos(words.body, words.keyword) > 0
-			OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(COALESCE(to_jsonb(p)->'tags','[]'::jsonb)) tag
-				WHERE strpos(lower(tag COLLATE pg_catalog."und-x-icu"),words.keyword)>0))
+			OR taginfo.tag_match)
 )
 SELECT post_id, channel_id, published_at, publication_ordinal, relevance,
 	(title_exact OR tag_exact) AS exact, title_match, tag_match, body_match
@@ -132,7 +134,12 @@ FROM c_posts.post_search_embeddings e
 JOIN c_posts.post_search_embedding_state st ON st.post_id=e.post_id AND st.content_hash=e.content_hash
 WHERE e.embedding_model=$1 AND e.dimension=$2 AND st.format_version=$3`
 
-	semanticEmbeddingsByIDSQL = `
+	semanticEmbeddingsI8ByIDSQL = `
+SELECT e.post_id, e.embedding_i8
+FROM c_posts.post_search_embeddings e
+WHERE e.post_id = ANY($1::uuid[])`
+
+	semanticEmbeddingsI16ByIDSQL = `
 SELECT e.post_id, e.embedding_i16
 FROM c_posts.post_search_embeddings e
 WHERE e.post_id = ANY($1::uuid[])`
@@ -324,8 +331,8 @@ func (c *Community) loadSemanticCandidates(ctx context.Context, tx pgx.Tx, accou
 	defer readtiming.Span(ctx, "search_semantic_candidates")()
 	// Small corpora use exact float vector scan; large corpora use the persisted
 	// sign-bit Hamming prefilter (background snapshot when current, otherwise a
-	// compact sign-code read) followed by int8 cosine reranking. Full vectors
-	// are never loaded or rebuilt in the request path.
+	// compact sign-code read), then int8 coarse ranking and int16 reranking.
+	// Full vectors are never loaded or rebuilt in the request path.
 	var small bool
 	if snapshot := c.posts.search.currentSignSnapshot(settings); snapshot != nil {
 		small = len(snapshot.IDs) <= 4096
@@ -334,12 +341,16 @@ func (c *Community) loadSemanticCandidates(ctx context.Context, tx pgx.Tx, accou
   WHERE embedding_model=$1 AND dimension=$2 LIMIT 4097) probe OFFSET 4096)`, settings.embeddingModel, settings.dimension).Scan(&small); err != nil {
 		return nil, err
 	}
-	var rows pgx.Rows
-	var err error
-	useInt16 := !small
 	if small {
-		rows, err = tx.Query(ctx, semanticEmbeddingsSQL, settings.embeddingModel, settings.dimension, settings.formatVersion)
-	} else {
+		return c.loadSemanticCandidatesExact(ctx, tx, account, query, ceiling, preferences, cfg, settings, qvec)
+	}
+	var shortlist []string
+	if snapshot := c.posts.search.currentSignSnapshot(settings); snapshot != nil {
+		if ids, ok := snapshot.CoarseTopIDs(qvec, searchrelevance.SignPrefilterLimit, searchrelevance.SignRerankShortlist); ok {
+			shortlist = ids
+		}
+	}
+	if shortlist == nil {
 		ids, err := c.posts.search.signCandidates(ctx, tx, settings, qvec, searchrelevance.SignPrefilterLimit)
 		if err != nil {
 			return nil, err
@@ -347,8 +358,139 @@ func (c *Community) loadSemanticCandidates(ctx context.Context, tx pgx.Tx, accou
 		if len(ids) == 0 {
 			return nil, nil
 		}
-		rows, err = tx.Query(ctx, semanticEmbeddingsByIDSQL, ids)
+		// Fallback when the background snapshot is unavailable: compact int8
+		// payload over the Hamming prefilter candidates.
+		i8Rows, err := tx.Query(ctx, semanticEmbeddingsI8ByIDSQL, ids)
+		if err != nil {
+			return nil, err
+		}
+		type coarse struct {
+			id   string
+			dist float64
+		}
+		coarseList := make([]coarse, 0, len(ids))
+		for i8Rows.Next() {
+			var id string
+			var raw []byte
+			if err := i8Rows.Scan(&id, &raw); err != nil {
+				i8Rows.Close()
+				return nil, err
+			}
+			dist, ok := searchrelevance.CosineDistanceInt8(raw, qvec)
+			if !ok {
+				continue
+			}
+			coarseList = append(coarseList, coarse{id, dist})
+		}
+		if err := i8Rows.Err(); err != nil {
+			i8Rows.Close()
+			return nil, err
+		}
+		i8Rows.Close()
+		if len(coarseList) == 0 {
+			return nil, nil
+		}
+		sort.SliceStable(coarseList, func(i, j int) bool {
+			if coarseList[i].dist != coarseList[j].dist {
+				return coarseList[i].dist < coarseList[j].dist
+			}
+			return coarseList[i].id > coarseList[j].id
+		})
+		if len(coarseList) > searchrelevance.SignRerankShortlist {
+			coarseList = coarseList[:searchrelevance.SignRerankShortlist]
+		}
+		shortlist = make([]string, len(coarseList))
+		for i, item := range coarseList {
+			shortlist[i] = item.id
+		}
 	}
+	if len(shortlist) == 0 {
+		return nil, nil
+	}
+	// Stage 2: int16 rerank on the compact payload, then metadata/visibility
+	// lookup only for the bounded semantic candidate pool.
+	rows, err := tx.Query(ctx, semanticEmbeddingsI16ByIDSQL, shortlist)
+	if err != nil {
+		return nil, err
+	}
+	type reranked struct {
+		id   string
+		dist float64
+	}
+	ranked := make([]reranked, 0, len(shortlist))
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		dist, ok := searchrelevance.CosineDistanceInt16(raw, qvec)
+		if !ok || dist > cfg.MaxCosineDistance {
+			continue
+		}
+		ranked = append(ranked, reranked{id, dist})
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	if len(ranked) == 0 {
+		return nil, nil
+	}
+	sort.SliceStable(ranked, func(i, j int) bool {
+		if ranked[i].dist != ranked[j].dist {
+			return ranked[i].dist < ranked[j].dist
+		}
+		return ranked[i].id > ranked[j].id
+	})
+	pool := cfg.SemanticTopK * 2
+	if pool < cfg.SemanticTopK {
+		pool = cfg.SemanticTopK
+	}
+	if len(ranked) > pool {
+		ranked = ranked[:pool]
+	}
+	metaIDs := make([]string, len(ranked))
+	distByID := make(map[string]float64, len(ranked))
+	for i, item := range ranked {
+		metaIDs[i] = item.id
+		distByID[item.id] = item.dist
+	}
+	metaSQL := semanticMetadataSQL
+	if c.posts.hiddenPostsEnabled {
+		metaSQL += " AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$5 AND hp.post_id=p.post_id AND hp.hidden)"
+	}
+	metaRows, err := tx.Query(ctx, metaSQL, metaIDs, ceiling, nullablePostID(query.ChannelID), effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs), account)
+	if err != nil {
+		return nil, err
+	}
+	defer metaRows.Close()
+	out := make([]searchrelevance.SemanticCandidate, 0, len(ranked))
+	for metaRows.Next() {
+		var cand searchrelevance.SemanticCandidate
+		if err := metaRows.Scan(&cand.PostID, &cand.ChannelID, &cand.PublishedAt, &cand.Ordinal); err != nil {
+			return nil, err
+		}
+		cand.PublishedAt = cand.PublishedAt.UTC()
+		cand.Distance = distByID[cand.PostID]
+		out = append(out, cand)
+	}
+	if err := metaRows.Err(); err != nil {
+		return nil, err
+	}
+	sortSemanticCandidates(out)
+	if len(out) > cfg.SemanticTopK {
+		out = out[:cfg.SemanticTopK]
+	}
+	return out, nil
+}
+
+// loadSemanticCandidatesExact scans float32 embeddings for small corpora where
+// the ANN recall tradeoff is unnecessary.
+func (c *Community) loadSemanticCandidatesExact(ctx context.Context, tx pgx.Tx, account uuid.UUID, query posts.SearchQuery, ceiling int64, preferences posts.FeedPreferences, cfg searchrelevance.Config, settings searchVectorSettings, qvec []float32) ([]searchrelevance.SemanticCandidate, error) {
+	rows, err := tx.Query(ctx, semanticEmbeddingsSQL, settings.embeddingModel, settings.dimension, settings.formatVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -364,13 +506,7 @@ func (c *Community) loadSemanticCandidates(ctx context.Context, tx pgx.Tx, accou
 			rows.Close()
 			return nil, err
 		}
-		var dist float64
-		var ok bool
-		if useInt16 {
-			dist, ok = searchrelevance.CosineDistanceInt16(raw, qvec)
-		} else {
-			dist, ok = searchrelevance.CosineDistanceRaw(raw, qvec)
-		}
+		dist, ok := searchrelevance.CosineDistanceRaw(raw, qvec)
 		if !ok || dist > cfg.MaxCosineDistance {
 			continue
 		}
@@ -463,6 +599,9 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 		return prepared, err
 	}
 	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SET LOCAL plan_cache_mode=force_custom_plan`); err != nil {
+		return prepared, err
+	}
 	settings, err := c.readSearchVectorSettings(ctx, tx)
 	if err != nil {
 		return prepared, err
@@ -523,25 +662,111 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 		}
 	}
 	position.SearchRevision = contentRevision
-	lexStart := time.Now()
-	literal, trgmFallback, err := c.loadHybridLiteralCandidates(ctx, tx, query, account, position.Ceiling, preferences, cfg)
-	if err != nil {
-		return prepared, err
+	// Run the literal candidate query and the embedding/semantic path
+	// concurrently. Both use read-only transactions; the semantic path keeps
+	// its own consistency checks against the metadata revision captured above.
+	workCtx, cancelWork := context.WithCancel(ctx)
+	defer cancelWork()
+	type semanticResult struct {
+		candidates        []searchrelevance.SemanticCandidate
+		embMeta           searchrelevance.EmbedQueryMeta
+		embeddingDuration time.Duration
+		semanticDuration  time.Duration
+		embedErr          error
+		err               error
 	}
+	semCh := make(chan semanticResult, 1)
+	go func() {
+		var res semanticResult
+		embStart := time.Now()
+		qvec, embMeta, embedErr := c.posts.search.embedding.EmbedQuery(workCtx, query.Keyword, account.String())
+		res.embeddingDuration = time.Since(embStart)
+		res.embMeta = embMeta
+		res.embedErr = embedErr
+		if embedErr != nil {
+			semCh <- res
+			return
+		}
+		tx2, err := begin(workCtx, c.pool)
+		if err != nil {
+			res.err = err
+			semCh <- res
+			return
+		}
+		defer tx2.Rollback(workCtx)
+		if _, err := tx2.Exec(workCtx, `SET LOCAL plan_cache_mode=force_custom_plan`); err != nil {
+			res.err = err
+			semCh <- res
+			return
+		}
+		settings2, err := c.readSearchVectorSettings(workCtx, tx2)
+		if err != nil {
+			res.err = err
+			semCh <- res
+			return
+		}
+		contentRevision2, err := c.postSearchContentRevision(workCtx, tx2)
+		if err != nil {
+			res.err = err
+			semCh <- res
+			return
+		}
+		if settings2.indexRevision != settings.indexRevision || contentRevision2 != contentRevision {
+			if query.Cursor != "" {
+				res.err = posts.ErrCursorInvalid
+			} else {
+				res.err = errPostSearchChanged
+			}
+			semCh <- res
+			return
+		}
+		if err := requirePostSearchChannel(workCtx, tx2, query.ChannelID); err != nil {
+			res.err = err
+			semCh <- res
+			return
+		}
+		preferences2, revision2, err := readFeedPreferences(workCtx, tx2, account)
+		if err != nil {
+			res.err = err
+			semCh <- res
+			return
+		}
+		if revision2 != revision {
+			if query.Cursor != "" {
+				res.err = posts.ErrCursorInvalid
+			} else {
+				res.err = errPostSearchChanged
+			}
+			semCh <- res
+			return
+		}
+		semStart := time.Now()
+		semantic, err := c.loadSemanticCandidates(workCtx, tx2, account, query, position.Ceiling, preferences2, cfg, settings2, qvec)
+		res.semanticDuration = time.Since(semStart)
+		res.candidates = semantic
+		res.err = err
+		semCh <- res
+	}()
+
+	lexStart := time.Now()
+	literal, trgmFallback, err := c.loadHybridLiteralCandidates(workCtx, tx, query, account, position.Ceiling, preferences, cfg)
 	lexicalMS := time.Since(lexStart)
 	_ = tx.Rollback(ctx)
-
-	// The external embedding call happens outside any database transaction.
-	embStart := time.Now()
-	qvec, embMeta, embedErr := c.posts.search.embedding.EmbedQuery(ctx, query.Keyword, account.String())
-	embeddingMS := time.Since(embStart)
-	if embedErr != nil {
+	if err != nil {
+		cancelWork()
+		<-semCh
+		return prepared, err
+	}
+	sem := <-semCh
+	embeddingMS := sem.embeddingDuration
+	embMeta := sem.embMeta
+	if sem.embedErr != nil {
 		fallback, ferr := c.preparePostSearchBound(ctx, account, query, at, searchPrepareBinding{mode: searchrelevance.ModeLexicalFallback, requestMode: requestMode, bind: true})
 		if ferr != nil {
 			return fallback, ferr
 		}
 		fallback.degraded = true
-		fallback.degradedReason = degradeReason(embedErr)
+		fallback.degradedReason = degradeReason(sem.embedErr)
 		fallback.lexCount = len(literal)
 		fallback.fusedCount = len(literal)
 		fallback.embeddingMS = float64(embeddingMS.Microseconds()) / 1000
@@ -549,47 +774,11 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 		fallback.singleflightShared = embMeta.Shared
 		return fallback, nil
 	}
-
-	// Second read transaction: semantic candidates and a consistency check
-	// against the first phase.
-	tx2, err := begin(ctx, c.pool)
-	if err != nil {
-		return prepared, err
+	if sem.err != nil {
+		return prepared, sem.err
 	}
-	defer tx2.Rollback(ctx)
-	settings2, err := c.readSearchVectorSettings(ctx, tx2)
-	if err != nil {
-		return prepared, err
-	}
-	contentRevision2, err := c.postSearchContentRevision(ctx, tx2)
-	if err != nil {
-		return prepared, err
-	}
-	if settings2.indexRevision != settings.indexRevision || contentRevision2 != contentRevision {
-		if query.Cursor != "" {
-			return prepared, posts.ErrCursorInvalid
-		}
-		return prepared, errPostSearchChanged
-	}
-	if err := requirePostSearchChannel(ctx, tx2, query.ChannelID); err != nil {
-		return prepared, err
-	}
-	preferences2, revision2, err := readFeedPreferences(ctx, tx2, account)
-	if err != nil {
-		return prepared, err
-	}
-	if revision2 != revision {
-		if query.Cursor != "" {
-			return prepared, posts.ErrCursorInvalid
-		}
-		return prepared, errPostSearchChanged
-	}
-	semStart := time.Now()
-	semantic, err := c.loadSemanticCandidates(ctx, tx2, account, query, position.Ceiling, preferences2, cfg, settings2, qvec)
-	if err != nil {
-		return prepared, err
-	}
-	semanticMS := time.Since(semStart)
+	semantic := sem.candidates
+	semanticMS := sem.semanticDuration
 	fusionStart := time.Now()
 	fused := searchrelevance.Fuse(literal, semantic, searchrelevance.FusionConfigFrom(cfg))
 	groupOrder := groups

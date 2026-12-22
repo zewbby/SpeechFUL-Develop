@@ -68,6 +68,14 @@ func NewEmbeddingService(cfg Config, client EmbeddingClient, cache VectorCache, 
 	}, nil
 }
 
+// ClearCache drops in-process cached query vectors; it is intended for
+// diagnostics and deterministic cache-miss measurement.
+func (s *EmbeddingService) ClearCache() {
+	if clearer, ok := s.cache.(interface{ Clear() }); ok {
+		clearer.Clear()
+	}
+}
+
 func (s *EmbeddingService) Client() EmbeddingClient { return s.client }
 func (s *EmbeddingService) Config() Config          { return s.cfg }
 func (s *EmbeddingService) Breaker() *CircuitBreaker {

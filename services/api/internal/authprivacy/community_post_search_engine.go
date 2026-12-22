@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,9 +20,10 @@ import (
 // searchServices owns the pure-logic embedding/cache/breaker stack and the
 // runtime rollout switch. It never makes visibility or authorization decisions.
 type searchServices struct {
-	cfg       searchrelevance.Config
-	embedding *searchrelevance.EmbeddingService
-	metrics   *searchrelevance.Metrics
+	cfg         searchrelevance.Config
+	environment string
+	embedding   *searchrelevance.EmbeddingService
+	metrics     *searchrelevance.Metrics
 
 	mu              sync.RWMutex
 	enabled         bool
@@ -36,6 +38,18 @@ type searchServices struct {
 func (c *Community) newSearchServices(ctx context.Context, config PostConfig) (*searchServices, error) {
 	e := config.Search.Effective()
 	if err := e.Validate(); err != nil {
+		return nil, err
+	}
+	environment := strings.TrimSpace(config.SearchEnvironment)
+	if environment == "" {
+		switch strings.ToLower(strings.TrimSpace(config.Environment)) {
+		case "prod", "production", "stage", "staging":
+			environment = strings.ToLower(strings.TrimSpace(config.Environment))
+		default:
+			environment = "dev"
+		}
+	}
+	if err := e.ValidateForEnvironment(environment); err != nil {
 		return nil, err
 	}
 	client := config.SearchEmbedding
@@ -85,7 +99,7 @@ func (c *Community) newSearchServices(ctx context.Context, config PostConfig) (*
 		accounts[id] = true
 	}
 	return &searchServices{
-		cfg: e, embedding: service, metrics: metrics,
+		cfg: e, environment: environment, embedding: service, metrics: metrics,
 		enabled: e.Enabled, rolloutPercent: e.RolloutPercent, rolloutAccounts: accounts,
 	}, nil
 }
@@ -114,6 +128,42 @@ func (s *searchServices) resolveMode(accountID, requestMode string) string {
 	return searchrelevance.ResolveHeaderMode(s.effectiveConfig(), requestMode, accountID)
 }
 
+// validateRuntimeEnable revalidates the startup environment and the actual
+// embedding client before any runtime switch may enable hybrid search. A
+// production process started disabled with mock configuration must not be able
+// to enable mock embeddings through the admin rollout path.
+func (s *searchServices) validateRuntimeEnable(cfg searchrelevance.Config) error {
+	if s == nil || s.embedding == nil {
+		return ErrAuthorizationUnavailable
+	}
+	next := cfg.Effective()
+	next.Enabled = true
+	if err := next.ValidateForEnvironment(s.environment); err != nil {
+		return err
+	}
+	if _, mock := s.embedding.Client().(*searchrelevance.MockEmbeddingClient); mock {
+		switch strings.ToLower(strings.TrimSpace(s.environment)) {
+		case "dev", "development", "test", "lab", "local":
+		default:
+			return fmt.Errorf("%w: mock embedding client is not allowed outside development/test", searchrelevance.ErrInvalidConfig)
+		}
+	}
+	return nil
+}
+
+func searchConfigurationInvalid() error {
+	return postError("SEARCH_CONFIGURATION_INVALID", 400)
+}
+
+// ClearSearchQueryCache drops the in-process query-vector cache. It is used by
+// deterministic cache-miss measurements and diagnostics.
+func (c *Community) ClearSearchQueryCache() {
+	if c == nil || c.posts == nil || c.posts.search == nil || c.posts.search.embedding == nil {
+		return
+	}
+	c.posts.search.embedding.ClearCache()
+}
+
 // SetSearchRuntime updates the global switch/rollout for new searches without
 // restart. Ongoing hybrid cursors are invalidated rather than silently
 // switching ranking systems (FR-1.5.4/FR-1.7.8).
@@ -137,6 +187,9 @@ func (c *Community) SetSearchRuntime(enabled bool, rolloutPercent int, accounts 
 		cfg.Enabled = true
 		cfg.RolloutPercent = rolloutPercent
 		cfg.RolloutAccountIDs = accounts
+		if err := s.validateRuntimeEnable(cfg); err != nil {
+			return searchConfigurationInvalid()
+		}
 		if err := c.checkPostSearchVectorSchema(context.Background()); err != nil {
 			return err
 		}
@@ -287,11 +340,6 @@ func (c *Community) SetSearchRuntimeAudited(ctx context.Context, bearer [32]byte
 		if role != "ADMIN" {
 			return nil, errSearchDebugDenied
 		}
-		if err := c.auditSearchDebug(ctx, tx, account, "", "set_rollout", map[string]any{
-			"enabled": enabled, "rolloutPercent": rolloutPercent, "accounts": len(accounts),
-		}); err != nil {
-			return nil, err
-		}
 		s := c.posts.search
 		next := make(map[string]bool, len(accounts))
 		for _, id := range accounts {
@@ -299,6 +347,20 @@ func (c *Community) SetSearchRuntimeAudited(ctx context.Context, bearer [32]byte
 				return nil, posts.ErrInvalidIntent
 			}
 			next[id] = true
+		}
+		if enabled {
+			cfg := s.cfg
+			cfg.Enabled = true
+			cfg.RolloutPercent = rolloutPercent
+			cfg.RolloutAccountIDs = accounts
+			if err := s.validateRuntimeEnable(cfg); err != nil {
+				return nil, searchConfigurationInvalid()
+			}
+		}
+		if err := c.auditSearchDebug(ctx, tx, account, "", "set_rollout", map[string]any{
+			"enabled": enabled, "rolloutPercent": rolloutPercent, "accounts": len(accounts),
+		}); err != nil {
+			return nil, err
 		}
 		if enabled {
 			cfg := s.cfg
@@ -372,7 +434,7 @@ func (c *Community) RefreshSignIndex(ctx context.Context) error {
 	if snapshot := c.posts.search.currentSignSnapshot(settings); snapshot != nil {
 		return nil
 	}
-	rows, err := c.pool.Query(ctx, `SELECT e.post_id, e.sign_bits
+	rows, err := c.pool.Query(ctx, `SELECT e.post_id, e.sign_bits, e.embedding_i8
  FROM c_posts.post_search_embeddings e
  JOIN c_posts.post_search_embedding_state st ON st.post_id=e.post_id AND st.content_hash=e.content_hash
  WHERE e.embedding_model=$1 AND e.dimension=$2 AND st.format_version=$3
@@ -383,10 +445,11 @@ func (c *Community) RefreshSignIndex(ctx context.Context) error {
 	defer rows.Close()
 	var ids []string
 	var codes [][]byte
+	var i8 [][]byte
 	for rows.Next() {
 		var id string
-		var code []byte
-		if err := rows.Scan(&id, &code); err != nil {
+		var code, coarse []byte
+		if err := rows.Scan(&id, &code, &coarse); err != nil {
 			return err
 		}
 		if len(code) != searchrelevance.SignBytesLen {
@@ -394,11 +457,12 @@ func (c *Community) RefreshSignIndex(ctx context.Context) error {
 		}
 		ids = append(ids, id)
 		codes = append(codes, code)
+		i8 = append(i8, coarse)
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	snapshot := searchrelevance.BuildSignIndex(ids, codes)
+	snapshot := searchrelevance.BuildSignIndexWithInt8(ids, codes, i8, settings.dimension)
 	c.posts.search.signMu.Lock()
 	c.posts.search.signKey = signCacheKey(settings)
 	c.posts.search.signSnapshot = snapshot

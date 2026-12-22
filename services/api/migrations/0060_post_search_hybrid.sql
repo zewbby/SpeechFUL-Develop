@@ -32,6 +32,7 @@ CREATE TABLE c_posts.post_search_embeddings (
     embedding_model text NOT NULL,
     dimension integer NOT NULL CHECK (dimension BETWEEN 1 AND 8192),
     embedding bytea NOT NULL CHECK (octet_length(embedding)=dimension*4),
+    embedding_i8 bytea NOT NULL CHECK (octet_length(embedding_i8)=dimension),
     embedding_i16 bytea NOT NULL CHECK (octet_length(embedding_i16)=dimension*2),
     sign_bits bytea NOT NULL CHECK (octet_length(sign_bits)=128),
     updated_at timestamptz NOT NULL DEFAULT now()
@@ -243,12 +244,12 @@ $$;
 -- token, and the post must still be visible with the current content hash.
 CREATE FUNCTION c_posts.commit_post_search_embedding(
     p_post_id uuid, p_content_hash text, p_embedding_model text, p_dimension integer,
-    p_format_version text, p_lease_owner text, p_attempts integer, p_embedding bytea, p_embedding_i16 bytea, p_sign_bits bytea)
+    p_format_version text, p_lease_owner text, p_attempts integer, p_embedding bytea, p_embedding_i8 bytea, p_embedding_i16 bytea, p_sign_bits bytea)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE settings record; state_hash text; source record;
 BEGIN
     IF p_embedding IS NULL OR octet_length(p_embedding)<>p_dimension*4 THEN RETURN false; END IF;
-    IF p_embedding_i16 IS NULL OR octet_length(p_embedding_i16)<>p_dimension*2 OR p_sign_bits IS NULL OR octet_length(p_sign_bits)<>128 THEN RETURN false; END IF;
+    IF p_embedding_i8 IS NULL OR octet_length(p_embedding_i8)<>p_dimension OR p_embedding_i16 IS NULL OR octet_length(p_embedding_i16)<>p_dimension*2 OR p_sign_bits IS NULL OR octet_length(p_sign_bits)<>128 THEN RETURN false; END IF;
     SELECT * INTO settings FROM c_posts.post_search_vector_settings WHERE singleton FOR SHARE;
     IF NOT FOUND OR settings.format_version<>p_format_version OR settings.embedding_model<>p_embedding_model OR settings.dimension<>p_dimension THEN
         RETURN false;
@@ -268,10 +269,10 @@ BEGIN
         AND lease_owner=p_lease_owner AND attempts=p_attempts) THEN
         RETURN false;
     END IF;
-    INSERT INTO c_posts.post_search_embeddings(post_id,content_hash,embedding_model,dimension,embedding,embedding_i16,sign_bits,updated_at)
-    VALUES(p_post_id,p_content_hash,p_embedding_model,p_dimension,p_embedding,p_embedding_i16,p_sign_bits,now())
+    INSERT INTO c_posts.post_search_embeddings(post_id,content_hash,embedding_model,dimension,embedding,embedding_i8,embedding_i16,sign_bits,updated_at)
+    VALUES(p_post_id,p_content_hash,p_embedding_model,p_dimension,p_embedding,p_embedding_i8,p_embedding_i16,p_sign_bits,now())
     ON CONFLICT(post_id) DO UPDATE SET content_hash=EXCLUDED.content_hash,embedding_model=EXCLUDED.embedding_model,
-        dimension=EXCLUDED.dimension,embedding=EXCLUDED.embedding,embedding_i16=EXCLUDED.embedding_i16,sign_bits=EXCLUDED.sign_bits,updated_at=now();
+        dimension=EXCLUDED.dimension,embedding=EXCLUDED.embedding,embedding_i8=EXCLUDED.embedding_i8,embedding_i16=EXCLUDED.embedding_i16,sign_bits=EXCLUDED.sign_bits,updated_at=now();
     DELETE FROM c_posts.post_search_vector_tasks
      WHERE post_id=p_post_id AND content_hash=p_content_hash AND embedding_model=p_embedding_model
        AND dimension=p_dimension AND lease_owner=p_lease_owner AND attempts=p_attempts;
@@ -288,7 +289,7 @@ REVOKE ALL ON FUNCTION c_posts.post_search_vector_text(text,text,text[],text,int
     c_posts.post_search_content_hash(text,text,text[],text,integer),
     c_posts.refresh_post_search_embedding_state(uuid),c_posts.sync_post_search_embedding_state(),
     c_posts.configure_post_search_vectors(text,text,integer,integer),
-    c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea)
+    c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea)
     FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
 DO $$ BEGIN
     IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hnuhole_c_runtime') THEN
@@ -299,7 +300,7 @@ DO $$ BEGIN
         GRANT INSERT,SELECT ON c_posts.post_search_debug_audit TO hnuhole_c_runtime;
         GRANT USAGE,SELECT ON SEQUENCE c_posts.post_search_debug_audit_id_seq,c_posts.post_search_index_revision_seq TO hnuhole_c_runtime;
         GRANT EXECUTE ON FUNCTION c_posts.configure_post_search_vectors(text,text,integer,integer),
-            c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea) TO hnuhole_c_runtime;
+            c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea) TO hnuhole_c_runtime;
     END IF;
 END $$;
 -- +goose StatementEnd

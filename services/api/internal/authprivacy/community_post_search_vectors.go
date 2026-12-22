@@ -155,9 +155,9 @@ func (c *Community) ProcessSearchVectorTask(ctx context.Context, workerID string
 		return true, nil
 	}
 	var committed bool
-	if err := c.pool.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+	if err := c.pool.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
 		task.PostID, task.ContentHash, task.EmbeddingModel, task.Dimension, task.FormatVersion,
-		workerID, task.Attempts, raw, searchrelevance.QuantizeInt16(vec), searchrelevance.SignBitsBytes(vec)).Scan(&committed); err != nil {
+		workerID, task.Attempts, raw, searchrelevance.QuantizeInt8(vec), searchrelevance.QuantizeInt16(vec), searchrelevance.SignBitsBytes(vec)).Scan(&committed); err != nil {
 		return true, err
 	}
 	if committed {

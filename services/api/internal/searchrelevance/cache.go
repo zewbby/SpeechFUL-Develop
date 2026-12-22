@@ -63,6 +63,14 @@ func (l *LRUVectorCache) Get(_ context.Context, key string) ([]float32, bool, er
 	return vec, true, nil
 }
 
+// Clear removes every in-process cache entry (used by tests/ops diagnostics).
+func (l *LRUVectorCache) Clear() {
+	l.mu.Lock()
+	l.items = make(map[string]*list.Element)
+	l.order = list.New()
+	l.mu.Unlock()
+}
+
 func (l *LRUVectorCache) Set(_ context.Context, key string, vector []float32, ttl time.Duration) error {
 	data, err := EncodeVector(vector, len(vector))
 	if err != nil {
@@ -168,6 +176,12 @@ func (c *CachedVectorCache) Get(ctx context.Context, key string) ([]float32, boo
 		return nil, false, err
 	}
 	return c.lru.Get(ctx, key)
+}
+
+func (c *CachedVectorCache) Clear() {
+	if clearer, ok := c.lru.(interface{ Clear() }); ok {
+		clearer.Clear()
+	}
 }
 
 func (c *CachedVectorCache) Set(ctx context.Context, key string, vector []float32, ttl time.Duration) error {

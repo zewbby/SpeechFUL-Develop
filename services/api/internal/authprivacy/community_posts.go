@@ -20,6 +20,7 @@ import (
 // PostConfig 的三份用途密钥独立于认证材料；只在启动时装配。
 type PostConfig struct {
 	Environment                           string
+	SearchEnvironment                     string
 	KeyKey, FingerprintKey, CursorKey     [32]byte
 	PreparedFeedReads, PreparedMediaReads bool
 	LegacyListReads                       bool

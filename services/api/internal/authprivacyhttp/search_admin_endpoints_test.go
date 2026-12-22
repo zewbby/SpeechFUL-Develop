@@ -20,6 +20,7 @@ type searchAdminHTTPBackend struct {
 	rolloutOn    bool
 	rolloutPct   int
 	rolloutAccts []string
+	rolloutErr   error
 	metricsCalls int
 }
 
@@ -34,6 +35,9 @@ func (f *searchAdminHTTPBackend) DebugSearch(_ context.Context, _ [32]byte, quer
 func (f *searchAdminHTTPBackend) SetSearchRuntimeAudited(_ context.Context, _ [32]byte, enabled bool, percent int, accounts []string) (authprivacy.PostResponse, error) {
 	f.rolloutCalls++
 	f.rolloutOn, f.rolloutPct, f.rolloutAccts = enabled, percent, accounts
+	if f.rolloutErr != nil {
+		return authprivacy.PostResponse{}, f.rolloutErr
+	}
 	return f.response(map[string]any{"enabled": enabled, "rolloutPercent": percent, "accountCount": len(accounts)})
 }
 func (f *searchAdminHTTPBackend) ReadSearchAdminMetrics(_ context.Context, _ [32]byte) (authprivacy.PostResponse, error) {
@@ -91,6 +95,11 @@ func TestSearchAdminHTTPContract(t *testing.T) {
 	if w.Code != 200 || admin.rolloutCalls != 1 || !admin.rolloutOn || admin.rolloutPct != 5 || len(admin.rolloutAccts) != 1 || admin.rolloutAccts[0] != postHTTPIdentity {
 		t.Fatalf("rollout request: %d %+v", w.Code, admin)
 	}
+	// Runtime configuration rejection maps to an explicit 400, not 503.
+	admin.rolloutErr = &authprivacy.PostError{Code: "SEARCH_CONFIGURATION_INVALID", Status: 400}
+	w = postHTTPRequest(handler, http.MethodPost, searchRolloutPath, `{"enabled":true,"rolloutPercent":5}`, postHTTPHeaders(false))
+	postHTTPCheckError(t, w, 400, "SEARCH_CONFIGURATION_INVALID")
+	admin.rolloutErr = nil
 	// Metrics read.
 	w = postHTTPRequest(handler, http.MethodPost, searchMetricsPath, `{}`, postHTTPHeaders(false))
 	if w.Code != 200 || admin.metricsCalls != 1 || !strings.Contains(w.Body.String(), `"queueBacklog":0`) {
