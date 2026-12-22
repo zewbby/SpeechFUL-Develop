@@ -64,23 +64,28 @@ func (m *MockEmbeddingClient) Embed(ctx context.Context, texts []string) ([][]fl
 	return out, nil
 }
 
+func splitmix64(x uint64) uint64 {
+	x += 0x9e3779b97f4a7c15
+	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
+	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
+	return x ^ (x >> 31)
+}
+
 func mockVector(text string, dim int) []float32 {
 	v := make([]float32, dim)
 	tokens := tokenizeForMock(text)
 	if len(tokens) == 0 {
-		// A constant non-zero direction for empty text keeps vectors valid.
 		v[0] = 1
 		return v
 	}
 	for _, tok := range tokens {
 		sum := sha256.Sum256([]byte(tok))
-		for j := 0; j < 4; j++ {
-			idx := int(binary.LittleEndian.Uint32(sum[j*4:])) % dim
-			sign := float32(1)
-			if sum[16+j]&1 == 1 {
-				sign = -1
-			}
-			v[idx] += sign
+		state := binary.LittleEndian.Uint64(sum[:8])
+		for i := 0; i < dim; i++ {
+			state = splitmix64(state)
+			// Dense deterministic value in [-1, 1] per token and dimension.
+			u := float64(state>>11) / float64(uint64(1)<<53)
+			v[i] += float32(2*u - 1)
 		}
 	}
 	var norm float64
@@ -97,7 +102,6 @@ func mockVector(text string, dim int) []float32 {
 	}
 	return v
 }
-
 func tokenizeForMock(text string) []string {
 	text = strings.ToLower(text)
 	var tokens []string

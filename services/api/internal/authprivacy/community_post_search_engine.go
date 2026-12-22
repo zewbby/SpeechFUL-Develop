@@ -28,9 +28,9 @@ type searchServices struct {
 	rolloutPercent  int
 	rolloutAccounts map[string]bool
 
-	indexMu     sync.Mutex
-	indexKey    string
-	vectorIndex *searchrelevance.ANNIndex
+	signMu       sync.RWMutex
+	signKey      string
+	signSnapshot *searchrelevance.SignIndex
 }
 
 func (c *Community) newSearchServices(ctx context.Context, config PostConfig) (*searchServices, error) {
@@ -57,11 +57,16 @@ func (c *Community) newSearchServices(ctx context.Context, config PostConfig) (*
 	if err := searchrelevance.ValidateClientBinding(client, e); err != nil {
 		return nil, err
 	}
-	if err := c.checkPostSearchVectorSchema(ctx); err != nil {
-		return nil, err
-	}
-	if err := c.configurePostSearchVectors(ctx, e); err != nil {
-		return nil, err
+	// Disabled default (enabled=false, workerEnabled=false) must not configure
+	// vector tables, enqueue existing posts or start external work. Operators
+	// who want to prewarm vectors set workerEnabled=true explicitly.
+	if e.VectorWorkerActive() {
+		if err := c.checkPostSearchVectorSchema(ctx); err != nil {
+			return nil, err
+		}
+		if err := c.configurePostSearchVectors(ctx, e); err != nil {
+			return nil, err
+		}
 	}
 	cache := config.SearchCache
 	if cache == nil {
@@ -120,17 +125,29 @@ func (c *Community) SetSearchRuntime(enabled bool, rolloutPercent int, accounts 
 		return postsInvalidIntent()
 	}
 	s := c.posts.search
+	next := make(map[string]bool, len(accounts))
+	for _, id := range accounts {
+		if _, err := uuid.Parse(id); err != nil {
+			return postsInvalidIntent()
+		}
+		next[id] = true
+	}
+	if enabled {
+		cfg := s.cfg
+		cfg.Enabled = true
+		cfg.RolloutPercent = rolloutPercent
+		cfg.RolloutAccountIDs = accounts
+		if err := c.checkPostSearchVectorSchema(context.Background()); err != nil {
+			return err
+		}
+		if err := c.configurePostSearchVectors(context.Background(), cfg); err != nil {
+			return err
+		}
+	}
 	s.mu.Lock()
 	s.enabled = enabled
 	s.rolloutPercent = rolloutPercent
-	s.rolloutAccounts = make(map[string]bool, len(accounts))
-	for _, id := range accounts {
-		if _, err := uuid.Parse(id); err != nil {
-			s.mu.Unlock()
-			return postsInvalidIntent()
-		}
-		s.rolloutAccounts[id] = true
-	}
+	s.rolloutAccounts = next
 	s.mu.Unlock()
 	return nil
 }
@@ -276,17 +293,29 @@ func (c *Community) SetSearchRuntimeAudited(ctx context.Context, bearer [32]byte
 			return nil, err
 		}
 		s := c.posts.search
+		next := make(map[string]bool, len(accounts))
+		for _, id := range accounts {
+			if _, err := uuid.Parse(id); err != nil {
+				return nil, posts.ErrInvalidIntent
+			}
+			next[id] = true
+		}
+		if enabled {
+			cfg := s.cfg
+			cfg.Enabled = true
+			cfg.RolloutPercent = rolloutPercent
+			cfg.RolloutAccountIDs = accounts
+			e := cfg.Effective()
+			var changed bool
+			if err := tx.QueryRow(ctx, `SELECT c_posts.configure_post_search_vectors($1,$2,$3,$4)`,
+				e.FormatVersion, e.EmbeddingModel, e.EmbeddingDimension, e.MaxDocumentCodePoints).Scan(&changed); err != nil {
+				return nil, err
+			}
+		}
 		s.mu.Lock()
 		s.enabled = enabled
 		s.rolloutPercent = rolloutPercent
-		s.rolloutAccounts = make(map[string]bool, len(accounts))
-		for _, id := range accounts {
-			if _, err := uuid.Parse(id); err != nil {
-				s.mu.Unlock()
-				return nil, posts.ErrInvalidIntent
-			}
-			s.rolloutAccounts[id] = true
-		}
+		s.rolloutAccounts = next
 		s.mu.Unlock()
 		return map[string]any{"enabled": enabled, "rolloutPercent": rolloutPercent, "accountCount": len(accounts)}, nil
 	})
@@ -325,52 +354,99 @@ func (c *Community) ReadSearchAdminMetrics(ctx context.Context, bearer [32]byte)
 	})
 }
 
-// vectorIndex returns the in-memory LSH index for the current vector settings
-// and index revision, rebuilding it lazily when the revision changes. The index
-// contains only valid (content_hash/model/dimension/format matched) vectors;
-// visibility and account rules are still enforced in SQL and the final Gate.
-func (s *searchServices) getVectorIndex(ctx context.Context, tx pgx.Tx, settings searchVectorSettings) (*searchrelevance.ANNIndex, error) {
-	if s == nil {
-		return nil, nil
+func signCacheKey(settings searchVectorSettings) string {
+	return fmt.Sprintf("%s|%s|%d|%d", settings.formatVersion, settings.embeddingModel, settings.dimension, settings.indexRevision)
+}
+
+// RefreshSignIndex loads the compact persisted sign codes into memory. It is
+// invoked by the background vector worker (and explicit ops warm-up), never by
+// the request path, and is keyed by the index revision.
+func (c *Community) RefreshSignIndex(ctx context.Context) error {
+	if c == nil || c.posts == nil || c.posts.search == nil {
+		return nil
 	}
-	key := fmt.Sprintf("%s|%s|%d|%d", settings.formatVersion, settings.embeddingModel, settings.dimension, settings.indexRevision)
-	s.indexMu.Lock()
-	if s.indexKey == key && s.vectorIndex != nil {
-		idx := s.vectorIndex
-		s.indexMu.Unlock()
-		return idx, nil
+	settings, err := ReadSearchVectorSettingsPool(ctx, c.pool)
+	if err != nil {
+		return err
 	}
-	s.indexMu.Unlock()
-	rows, err := tx.Query(ctx, `SELECT e.post_id, e.embedding
+	if snapshot := c.posts.search.currentSignSnapshot(settings); snapshot != nil {
+		return nil
+	}
+	rows, err := c.pool.Query(ctx, `SELECT e.post_id, e.sign_bits
  FROM c_posts.post_search_embeddings e
  JOIN c_posts.post_search_embedding_state st ON st.post_id=e.post_id AND st.content_hash=e.content_hash
- WHERE e.embedding_model=$1 AND e.dimension=$2 AND st.format_version=$3`,
-		settings.embeddingModel, settings.dimension, settings.formatVersion)
+ WHERE e.embedding_model=$1 AND e.dimension=$2 AND st.format_version=$3
+ ORDER BY e.post_id`, settings.embeddingModel, settings.dimension, settings.formatVersion)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var ids []string
+	var codes [][]byte
+	for rows.Next() {
+		var id string
+		var code []byte
+		if err := rows.Scan(&id, &code); err != nil {
+			return err
+		}
+		if len(code) != searchrelevance.SignBytesLen {
+			continue
+		}
+		ids = append(ids, id)
+		codes = append(codes, code)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	snapshot := searchrelevance.BuildSignIndex(ids, codes)
+	c.posts.search.signMu.Lock()
+	c.posts.search.signKey = signCacheKey(settings)
+	c.posts.search.signSnapshot = snapshot
+	c.posts.search.signMu.Unlock()
+	return nil
+}
+
+func (s *searchServices) currentSignSnapshot(settings searchVectorSettings) *searchrelevance.SignIndex {
+	key := signCacheKey(settings)
+	s.signMu.RLock()
+	defer s.signMu.RUnlock()
+	if s.signKey == key {
+		return s.signSnapshot
+	}
+	return nil
+}
+
+func (s *searchServices) signCandidates(ctx context.Context, tx pgx.Tx, settings searchVectorSettings, qvec []float32, limit int) ([]string, error) {
+	if snapshot := s.currentSignSnapshot(settings); snapshot != nil {
+		return snapshot.TopIDs(qvec, limit), nil
+	}
+	// Background snapshot not ready/current: read only compact sign codes (not
+	// full vectors) and compute the same Hamming prefilter in-process.
+	rows, err := tx.Query(ctx, `SELECT e.post_id, e.sign_bits
+ FROM c_posts.post_search_embeddings e
+ JOIN c_posts.post_search_embedding_state st ON st.post_id=e.post_id AND st.content_hash=e.content_hash
+ WHERE e.embedding_model=$1 AND e.dimension=$2 AND st.format_version=$3
+ ORDER BY e.post_id`, settings.embeddingModel, settings.dimension, settings.formatVersion)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var ids []string
-	var vectors [][]float32
+	var codes [][]byte
 	for rows.Next() {
 		var id string
-		var raw []byte
-		if err := rows.Scan(&id, &raw); err != nil {
+		var code []byte
+		if err := rows.Scan(&id, &code); err != nil {
 			return nil, err
 		}
-		vec, err := searchrelevance.DecodeVector(raw, settings.dimension)
-		if err != nil {
+		if len(code) != searchrelevance.SignBytesLen {
 			continue
 		}
 		ids = append(ids, id)
-		vectors = append(vectors, vec)
+		codes = append(codes, code)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	idx := searchrelevance.BuildANNIndex(ids, vectors)
-	s.indexMu.Lock()
-	s.indexKey, s.vectorIndex = key, idx
-	s.indexMu.Unlock()
-	return idx, nil
+	return searchrelevance.BuildSignIndex(ids, codes).TopIDs(qvec, limit), nil
 }

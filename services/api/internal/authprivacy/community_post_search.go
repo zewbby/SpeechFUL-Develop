@@ -283,7 +283,7 @@ type searchVectorSettings struct {
 func (c *Community) readSearchVectorSettings(ctx context.Context, tx pgx.Tx) (searchVectorSettings, error) {
 	var s searchVectorSettings
 	err := tx.QueryRow(ctx, `SELECT s.format_version,s.embedding_model,s.dimension,s.max_code_points,
- COALESCE((SELECT last_value FROM c_posts.post_search_index_revision_seq),1)
+ COALESCE((SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM c_posts.post_search_index_revision_seq),0)
  FROM c_posts.post_search_vector_settings s WHERE s.singleton`).Scan(&s.formatVersion, &s.embeddingModel, &s.dimension, &s.maxCodePoints, &s.indexRevision)
 	return s, err
 }

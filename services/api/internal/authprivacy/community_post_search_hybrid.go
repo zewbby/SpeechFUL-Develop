@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -125,21 +126,28 @@ LIMIT $9`
 
 	hybridDocumentTypedLiteralCandidatesSQL = typedSearchExpressions.Replace(hybridDocumentLiteralCandidatesSQL)
 
-	semanticCandidatesSQL = `
-SELECT p.post_id, p.channel_id, p.published_at, p.publication_ordinal, e.embedding
+	semanticEmbeddingsSQL = `
+SELECT e.post_id, e.embedding
 FROM c_posts.post_search_embeddings e
-JOIN c_posts.post_search_embedding_state s ON s.post_id=e.post_id AND s.content_hash=e.content_hash
-JOIN c_posts.posts p ON p.post_id=e.post_id
+JOIN c_posts.post_search_embedding_state st ON st.post_id=e.post_id AND st.content_hash=e.content_hash
+WHERE e.embedding_model=$1 AND e.dimension=$2 AND st.format_version=$3`
+
+	semanticEmbeddingsByIDSQL = `
+SELECT e.post_id, e.embedding_i16
+FROM c_posts.post_search_embeddings e
+WHERE e.post_id = ANY($1::uuid[])`
+
+	semanticMetadataSQL = `
+SELECT p.post_id, p.channel_id, p.published_at, p.publication_ordinal
+FROM c_posts.posts p
 JOIN c_posts.publication_tasks t ON t.post_id=p.post_id
 JOIN c_posts.attempt_contents x ON x.task_id=t.task_id AND x.version=p.published_attempt_version
-WHERE e.embedding_model=$1 AND e.dimension=$2 AND s.format_version=$3
+WHERE p.post_id = ANY($1::uuid[])
 	AND p.visibility='PUBLISHED' AND NOT p.moderation_hidden AND x.erased_at IS NULL
-	AND p.publication_ordinal <= $4
-	AND ($5::uuid IS NULL OR p.channel_id=$5)
-	AND NOT (p.channel_id = ANY($6::uuid[]))
-	AND NOT c_posts.accounts_blocked($7,p.owner_account_id)`
-
-	semanticTypedCandidatesSQL = typedSearchExpressions.Replace(semanticCandidatesSQL)
+	AND p.publication_ordinal <= $2
+	AND ($3::uuid IS NULL OR p.channel_id=$3)
+	AND NOT (p.channel_id = ANY($4::uuid[]))
+	AND NOT c_posts.accounts_blocked($5,p.owner_account_id)`
 
 	projectHybridSearchCandidatesSQL = `
 SELECT card.*
@@ -314,72 +322,115 @@ func (c *Community) loadHybridLiteralCandidatesFallback(ctx context.Context, tx 
 
 func (c *Community) loadSemanticCandidates(ctx context.Context, tx pgx.Tx, account uuid.UUID, query posts.SearchQuery, ceiling int64, preferences posts.FeedPreferences, cfg searchrelevance.Config, settings searchVectorSettings, qvec []float32) ([]searchrelevance.SemanticCandidate, error) {
 	defer readtiming.Span(ctx, "search_semantic_candidates")()
-	index, err := c.posts.search.getVectorIndex(ctx, tx, settings)
-	if err != nil {
+	// Small corpora use exact float vector scan; large corpora use the persisted
+	// sign-bit Hamming prefilter (background snapshot when current, otherwise a
+	// compact sign-code read) followed by int8 cosine reranking. Full vectors
+	// are never loaded or rebuilt in the request path.
+	var small bool
+	if snapshot := c.posts.search.currentSignSnapshot(settings); snapshot != nil {
+		small = len(snapshot.IDs) <= 4096
+	} else if err := tx.QueryRow(ctx, `SELECT NOT EXISTS(
+ SELECT 1 FROM (SELECT 1 FROM c_posts.post_search_embeddings
+  WHERE embedding_model=$1 AND dimension=$2 LIMIT 4097) probe OFFSET 4096)`, settings.embeddingModel, settings.dimension).Scan(&small); err != nil {
 		return nil, err
 	}
-	if index == nil || len(index.IDs) == 0 {
-		return nil, nil
-	}
-	// ANN prefilter: only candidate post IDs selected by LSH are read from SQL
-	// and rechecked for visibility, blocks, channel scope and exact distance.
-	approx := index.TopK(qvec, cfg.SemanticTopK*2, cfg.MaxCosineDistance)
-	if len(approx) == 0 {
-		return nil, nil
-	}
-	ids := make([]string, 0, len(approx))
-	for _, r := range approx {
-		if r.ID != "" {
-			ids = append(ids, r.ID)
+	var rows pgx.Rows
+	var err error
+	useInt16 := !small
+	if small {
+		rows, err = tx.Query(ctx, semanticEmbeddingsSQL, settings.embeddingModel, settings.dimension, settings.formatVersion)
+	} else {
+		ids, err := c.posts.search.signCandidates(ctx, tx, settings, qvec, searchrelevance.SignPrefilterLimit)
+		if err != nil {
+			return nil, err
 		}
+		if len(ids) == 0 {
+			return nil, nil
+		}
+		rows, err = tx.Query(ctx, semanticEmbeddingsByIDSQL, ids)
 	}
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	sql := semanticCandidatesSQL
-	if c.posts.typedSearchEnabled {
-		sql = semanticTypedCandidatesSQL
-	}
-	sql += " AND e.post_id = ANY($8::uuid[])"
-	args := []any{settings.embeddingModel, settings.dimension, settings.formatVersion, ceiling,
-		nullablePostID(query.ChannelID), effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs), account, ids}
-	if c.posts.hiddenPostsEnabled {
-		sql += " AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$7 AND hp.post_id=p.post_id AND hp.hidden)"
-	}
-	rows, err := tx.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	candidates := make([]searchrelevance.SemanticCandidate, 0, len(ids))
+	type scored struct {
+		id   string
+		dist float64
+	}
+	candidates := make([]scored, 0, 256)
 	for rows.Next() {
-		var cand searchrelevance.SemanticCandidate
+		var id string
 		var raw []byte
-		if err := rows.Scan(&cand.PostID, &cand.ChannelID, &cand.PublishedAt, &cand.Ordinal, &raw); err != nil {
+		if err := rows.Scan(&id, &raw); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		var dist float64
+		var ok bool
+		if useInt16 {
+			dist, ok = searchrelevance.CosineDistanceInt16(raw, qvec)
+		} else {
+			dist, ok = searchrelevance.CosineDistanceRaw(raw, qvec)
+		}
+		if !ok || dist > cfg.MaxCosineDistance {
+			continue
+		}
+		candidates = append(candidates, scored{id, dist})
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].dist != candidates[j].dist {
+			return candidates[i].dist < candidates[j].dist
+		}
+		return candidates[i].id > candidates[j].id
+	})
+	pool := cfg.SemanticTopK * 2
+	if pool < cfg.SemanticTopK {
+		pool = cfg.SemanticTopK
+	}
+	if len(candidates) > pool {
+		candidates = candidates[:pool]
+	}
+	ids := make([]string, len(candidates))
+	distByID := make(map[string]float64, len(candidates))
+	for i, c := range candidates {
+		ids[i] = c.id
+		distByID[c.id] = c.dist
+	}
+	metaSQL := semanticMetadataSQL
+	if c.posts.hiddenPostsEnabled {
+		metaSQL += " AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$5 AND hp.post_id=p.post_id AND hp.hidden)"
+	}
+	metaRows, err := tx.Query(ctx, metaSQL, ids, ceiling, nullablePostID(query.ChannelID), effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs), account)
+	if err != nil {
+		return nil, err
+	}
+	defer metaRows.Close()
+	out := make([]searchrelevance.SemanticCandidate, 0, len(candidates))
+	for metaRows.Next() {
+		var cand searchrelevance.SemanticCandidate
+		if err := metaRows.Scan(&cand.PostID, &cand.ChannelID, &cand.PublishedAt, &cand.Ordinal); err != nil {
 			return nil, err
 		}
 		cand.PublishedAt = cand.PublishedAt.UTC()
-		vec, err := searchrelevance.DecodeVector(raw, settings.dimension)
-		if err != nil {
-			continue
-		}
-		dist, err := searchrelevance.CosineDistance(qvec, vec)
-		if err != nil || dist > cfg.MaxCosineDistance {
-			continue
-		}
-		cand.Distance = dist
-		candidates = append(candidates, cand)
+		cand.Distance = distByID[cand.PostID]
+		out = append(out, cand)
 	}
-	if err := rows.Err(); err != nil {
+	if err := metaRows.Err(); err != nil {
 		return nil, err
 	}
-	sortSemanticCandidates(candidates)
-	if len(candidates) > cfg.SemanticTopK {
-		candidates = candidates[:cfg.SemanticTopK]
+	sortSemanticCandidates(out)
+	if len(out) > cfg.SemanticTopK {
+		out = out[:cfg.SemanticTopK]
 	}
-	return candidates, nil
+	return out, nil
 }
-
 func sortSemanticCandidates(c []searchrelevance.SemanticCandidate) {
 	// Keep the same deterministic tie order as fusion.
 	for i := 1; i < len(c); i++ {
@@ -789,16 +840,20 @@ func isIdentifierKeyword(keyword string) bool {
 	if keyword == "" {
 		return false
 	}
-	hasDigit := false
+	hasDigit, hasUpper := false, false
 	for _, r := range keyword {
 		switch {
 		case r >= '0' && r <= '9':
 			hasDigit = true
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
+		case r >= 'A' && r <= 'Z':
+			hasUpper = true
+		case r >= 'a' && r <= 'z':
 		case r == '-', r == '_':
 		default:
 			return false
 		}
 	}
-	return hasDigit || len([]rune(keyword)) <= 8
+	// Plain lowercase English words must not be treated as exact identifier
+	// matches merely because they are short.
+	return hasDigit || hasUpper
 }

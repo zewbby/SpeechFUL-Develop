@@ -50,6 +50,9 @@ type PerfReport struct {
 	TotalLiteral   PerfLatency      `json:"totalLiteral"`
 	TotalCacheHit  PerfLatency      `json:"totalCacheHit"`
 	TotalCacheMiss PerfLatency      `json:"totalCacheMiss"`
+	ANNRecallAt50  float64          `json:"annRecallAt50"`
+	ANNDocs        int              `json:"annDocs"`
+	ANNRecallScope string           `json:"annRecallScope"`
 }
 
 var perfTopics = []string{"二手自行车", "图书馆自习", "高数复习", "宿舍台灯", "校园卡招领", "羽毛球拼单", "考研英语", "周末拼车", "电风扇", "计算机二级", "篮球组队", "旧教材回收", "校园网报修", "食堂窗口", "摄影社团", "兼职家教", "自行车锁", "收纳箱", "期末占座", "足球观赛"}
@@ -420,5 +423,11 @@ func RunPerf(ctx context.Context, opts PerfOptions) (PerfReport, error) {
 	report.TotalLiteral = perfLatency(allLiteral)
 	report.TotalCacheHit = perfLatency(allHit)
 	report.TotalCacheMiss = perfLatency(allMiss)
+	report.ANNDocs = len(docs)
+	recallQueries := syntheticRecallQueries(docs, 12)
+	report.ANNRecallScope = "fixed_100k_synthetic_recall_queries"
+	if recall, err := annRecallForQueries(ctx, client, cfg, index, vectors, recallQueries); err == nil {
+		report.ANNRecallAt50 = recall
+	}
 	return report, nil
 }

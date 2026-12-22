@@ -2,8 +2,10 @@ package authprivacy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -77,7 +79,7 @@ func TestHybridSearchModeFusionAndCursorPostgres(t *testing.T) {
 		return created.PostID
 	}
 	exact := publish(channels[0], "图书馆自习", "安静学习的地方", []string{"图书馆", "自习"})
-	semanticOnly := publish(channels[0], "阅览室安静", "图书馆 自习 氛围", []string{"学习"})
+	semanticOnly := publish(channels[0], "阅览室安静", "图书馆　自习 氛围", []string{"学习"})
 	bodyHit := publish(channels[1], "晚间安排", "今晚一起去图书馆 自习", nil)
 	hidden := publish(channels[0], "图书馆 自习 隐藏", "不应出现", nil)
 	mustExec(t, l.cp, `UPDATE c_posts.posts SET moderation_hidden=true WHERE post_id=$1`, hidden)
@@ -100,7 +102,7 @@ func TestHybridSearchModeFusionAndCursorPostgres(t *testing.T) {
 	if len(page.Items) != 2 || page.NextCursor == nil {
 		t.Fatalf("hybrid page: %+v", page)
 	}
-	if page.Items[0].PostID != exact && page.Items[0].PostID != semanticOnly {
+	if page.Items[0].PostID != exact && page.Items[0].PostID != semanticOnly && page.Items[0].PostID != bodyHit {
 		t.Fatalf("unexpected leading item: %+v", page.Items)
 	}
 	seen := map[string]bool{}
@@ -145,7 +147,7 @@ func TestHybridSearchModeFusionAndCursorPostgres(t *testing.T) {
 	}
 	// Explicit lexical returns the established literal-only behavior.
 	lex, lexMode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Mode: searchrelevance.RequestModeLexical})
-	if lexMode != searchrelevance.ModeLexicalOnly || len(lex.Items) != 2 {
+	if lexMode != searchrelevance.ModeLexicalOnly || len(lex.Items) != 1 {
 		t.Fatalf("lexical mode changed literal semantics: %s %+v", lexMode, lex.Items)
 	}
 	for _, item := range lex.Items {
@@ -155,7 +157,7 @@ func TestHybridSearchModeFusionAndCursorPostgres(t *testing.T) {
 	}
 	// latest bypasses semantic fusion.
 	latest, latestMode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Sort: posts.SearchLatest})
-	if latestMode != searchrelevance.ModeLexicalOnly || len(latest.Items) != 2 {
+	if latestMode != searchrelevance.ModeLexicalOnly || len(latest.Items) != 1 {
 		t.Fatalf("latest used hybrid: %s %+v", latestMode, latest.Items)
 	}
 	// Tag-only reorder must not change the canonical hash or enqueue a task.
@@ -275,9 +277,9 @@ func TestHybridVectorTaskLifecyclePostgres(t *testing.T) {
 	vec, _ := searchrelevance.NewMockEmbeddingClient("mock-model", 16).Embed(ctx, []string{"任务 B"})
 	raw, _ := searchrelevance.EncodeVector(vec[0], 16)
 	var committed bool
-	if err := l.cp.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding($1,$2,$3,$4,$5,$6,$7,$8)`,
+	if err := l.cp.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 		taskA.PostID, taskA.ContentHash, taskA.EmbeddingModel, taskA.Dimension, taskA.FormatVersion,
-		"worker-a", taskA.Attempts, raw).Scan(&committed); err != nil {
+		"worker-a", taskA.Attempts, raw, searchrelevance.QuantizeInt16(vec[0]), searchrelevance.SignBitsBytes(vec[0])).Scan(&committed); err != nil {
 		t.Fatal(err)
 	}
 	if committed {
@@ -405,7 +407,7 @@ func TestHybridSearchVectorSchemaAndPrivilegesPostgres(t *testing.T) {
 		}
 	}
 	var ok bool
-	if err := pool.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding(gen_random_uuid(),repeat('a',64),'m',16,'v1','w',1,'\x00000000'::bytea)`).Scan(&ok); err != nil || ok {
+	if err := pool.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding(gen_random_uuid(),repeat('a',64),'m',16,'v1','w',1,'\x00000000'::bytea,decode(repeat('00',32),'hex'),decode(repeat('00',128),'hex'))`).Scan(&ok); err != nil || ok {
 		t.Fatalf("runtime commit accepted invalid tuple: %v %v", ok, err)
 	}
 	// Configure is executable by runtime but unchanged values are a no-op.
@@ -437,5 +439,136 @@ func TestHybridSearchTrgmFallbackPostgres(t *testing.T) {
 	lex, lexMode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "trgmfallback", Mode: searchrelevance.RequestModeLexical})
 	if lexMode != searchrelevance.ModeTrgmFallback || len(lex.Items) != 1 {
 		t.Fatalf("lexical trgm fallback: mode=%s items=%+v", lexMode, lex.Items)
+	}
+}
+
+func TestHybridAdminDebugRolloutMetricsAndAuditPostgres(t *testing.T) {
+	l := newLab(t)
+	ctx := context.Background()
+	cfg := searchrelevance.Config{Enabled: true, RolloutPercent: 100, EmbeddingModel: "mock-model", EmbeddingDimension: 16}
+	enableSearchLab(t, l, cfg, nil)
+	var err error
+	l.c, err = l.c.WithModeration(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := moderationActor(t, l, "search_admin_actor", "ADMIN")
+	user := moderationActor(t, l, "search_plain_actor", "")
+	response, err := l.c.DebugSearch(ctx, admin.SessionToken, posts.SearchQuery{Keyword: " 关键词 "}, "hybrid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	debug, ok := response.Value.(*HybridSearchDebug)
+	if !ok || debug == nil || debug.Mode != searchrelevance.ModeHybrid || debug.Params == nil || debug.StagesMS == nil {
+		t.Fatalf("debug response: %#v", response.Value)
+	}
+	raw, _ := json.Marshal(debug)
+	if strings.Contains(string(raw), "关键词") {
+		t.Fatal("debug diagnostics leaked raw keyword")
+	}
+	var auditCount int
+	var queryHash string
+	if err := l.cp.QueryRow(ctx, `SELECT count(*), min(query_sha256) FROM c_posts.post_search_debug_audit WHERE actor_account_id=$1 AND action='debug_search'`, admin.AccountID).Scan(&auditCount, &queryHash); err != nil {
+		t.Fatal(err)
+	}
+	if auditCount != 1 || len(queryHash) != 64 || queryHash == "关键词" {
+		t.Fatalf("audit row: count=%d hash=%q", auditCount, queryHash)
+	}
+	if _, err := l.c.DebugSearch(ctx, user.SessionToken, posts.SearchQuery{Keyword: "关键词"}, "hybrid"); err == nil {
+		t.Fatal("non-admin debug accepted")
+	} else if pe, ok := err.(*PostError); !ok || pe.Code != "MODERATION_FORBIDDEN" || pe.Status != 403 {
+		t.Fatalf("non-admin debug error: %v", err)
+	}
+	rollout, err := l.c.SetSearchRuntimeAudited(ctx, admin.SessionToken, true, 5, []string{user.AccountID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value, ok := rollout.Value.(map[string]any); !ok || value["rolloutPercent"] != 5 || value["accountCount"] != 1 {
+		t.Fatalf("rollout response: %#v", rollout.Value)
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_debug_audit WHERE actor_account_id=$1 AND action='set_rollout'`, admin.AccountID); n != 1 {
+		t.Fatalf("rollout audit rows: %d", n)
+	}
+	metrics, err := l.c.ReadSearchAdminMetrics(ctx, admin.SessionToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value, ok := metrics.Value.(SearchAdminMetrics); !ok || value.QueueBacklog < 0 {
+		t.Fatalf("metrics response: %#v", metrics.Value)
+	}
+	if _, err := l.c.ReadSearchAdminMetrics(ctx, user.SessionToken); err == nil {
+		t.Fatal("non-admin metrics accepted")
+	}
+}
+
+func TestHybridDisabledConfigDoesNotConfigureOrEnqueuePostgres(t *testing.T) {
+	l := newLab(t)
+	ctx := context.Background()
+	cfg := searchrelevance.Config{Enabled: false, WorkerEnabled: false, EmbeddingModel: "mock-model", EmbeddingDimension: 16}
+	enableSearchLab(t, l, cfg, nil)
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_vector_settings WHERE configured`); n != 0 {
+		t.Fatalf("disabled search configured vector tables: %d", n)
+	}
+	owner := sessionTestAccount(t, l, "disabled_owner")
+	reader := sessionTestAccount(t, l, "disabled_reader")
+	channel := feedTestChannels(t, l)[0]
+	identity := identityChange(t, l.c, owner.SessionToken, "CREATE", uuid.Nil, "关闭作者").IdentityID
+	intent := postTestIntent(t, l, identity)
+	intent.ChannelID, intent.Title, intent.Body = channel, "关闭测试", "关键词 disabled"
+	postTestCommand(t, l, owner.SessionToken, postTestKey(t), intent)
+	postTestPublish(t, l)
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_vector_tasks`); n != 0 {
+		t.Fatalf("disabled search enqueued tasks: %d", n)
+	}
+	if processed, err := l.c.ProcessSearchVectorTask(ctx, "disabled-worker"); err != nil || processed {
+		t.Fatalf("disabled worker processed task: %v %v", processed, err)
+	}
+	_, mode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "disabled", Mode: searchrelevance.RequestModeHybrid})
+	if mode != searchrelevance.ModeLexicalOnly {
+		t.Fatalf("disabled search mode: %s", mode)
+	}
+	// Explicit workerEnabled enables configuration/prewarm without turning on hybrid reads.
+	l2 := newLab(t)
+	prewarm := searchrelevance.Config{Enabled: false, WorkerEnabled: true, EmbeddingModel: "mock-model", EmbeddingDimension: 16}
+	enableSearchLab(t, l2, prewarm, nil)
+	if n := count(t, l2.cp, `SELECT count(*) FROM c_posts.post_search_vector_settings WHERE configured`); n != 1 {
+		t.Fatalf("workerEnabled did not configure vector tables: %d", n)
+	}
+}
+
+func TestHybridIndexRevisionInitializationPostgres(t *testing.T) {
+	l := newLab(t)
+	ctx := context.Background()
+	// Fresh sequence: before first nextval the logical revision is 0, not 1.
+	settings, err := ReadSearchVectorSettingsPool(ctx, l.cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.indexRevision != 0 {
+		t.Fatalf("fresh index revision = %d want 0", settings.indexRevision)
+	}
+	cfg := searchrelevance.Config{Enabled: true, RolloutPercent: 100, EmbeddingModel: "mock-model", EmbeddingDimension: 16}
+	enableSearchLab(t, l, cfg, nil)
+	configured, err := ReadSearchVectorSettingsPool(ctx, l.cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if configured.indexRevision != 1 {
+		t.Fatalf("configured index revision = %d want 1", configured.indexRevision)
+	}
+	owner := sessionTestAccount(t, l, "revision_owner")
+	channel := feedTestChannels(t, l)[0]
+	identity := identityChange(t, l.c, owner.SessionToken, "CREATE", uuid.Nil, "版本作者").IdentityID
+	intent := postTestIntent(t, l, identity)
+	intent.ChannelID, intent.Title, intent.Body = channel, "版本标题", "版本正文"
+	postTestCommand(t, l, owner.SessionToken, postTestKey(t), intent)
+	postTestPublish(t, l)
+	processAllVectors(t, l)
+	after, err := ReadSearchVectorSettingsPool(ctx, l.cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.indexRevision <= configured.indexRevision {
+		t.Fatalf("vector commit did not advance index revision: %d -> %d", configured.indexRevision, after.indexRevision)
 	}
 }

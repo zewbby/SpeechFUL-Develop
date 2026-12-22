@@ -2,8 +2,6 @@ package searchrelevance
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -470,6 +468,8 @@ type EvalRunReport struct {
 	HybridOverall        CategoryMetrics            `json:"hybridOverall"`
 	SemCountDistribution map[string]int             `json:"semCountDistribution,omitempty"`
 	ANNRecallAt50        float64                    `json:"annRecallAt50"`
+	ANNRecallAt50Large   float64                    `json:"annRecallAt50Large,omitempty"`
+	ANNDocsLarge         int                        `json:"annDocsLarge,omitempty"`
 }
 
 // RunEval evaluates baseline and hybrid models on one split (or all if split="").
@@ -590,7 +590,11 @@ func RunEval(ctx context.Context, assets EvalAssets, client EmbeddingClient, cfg
 	report.Hybrid = convert(hybAcc)
 	report.BaselineOverall = report.Baseline["overall"]
 	report.HybridOverall = report.Hybrid["overall"]
-	report.ANNRecallAt50 = 1 // exact brute-force scan is the phase-one query path
+	annRecall, err := EvaluateANNRecall(ctx, assets, client, e)
+	if err != nil {
+		return report, err
+	}
+	report.ANNRecallAt50 = annRecall
 	return report, nil
 }
 
@@ -627,124 +631,8 @@ func ExactTopK(query []float32, vectors [][]float32, k int) ([]int, error) {
 	return ids, nil
 }
 
-// ApproximateTopK is a deterministic multi-table random-projection LSH used
-// to measure ANN Recall@50 against exact retrieval. The production phase-one
-// query path uses exact scan; this function exists for evaluation.
-func ApproximateTopK(query []float32, vectors [][]float32, k int) ([]int, error) {
-	if k <= 0 || len(vectors) == 0 {
-		return nil, nil
-	}
-	const tables = 8
-	const bits = 8
-	// Build hyperplane signs deterministically from table/bit hashes.
-	sign := func(table, bit, dim int) int {
-		h := sha256.Sum256([]byte(fmt.Sprintf("HNUHOLE/LSH/V1/%d/%d/%d", table, bit, dim)))
-		if binary.LittleEndian.Uint32(h[:4])&1 == 0 {
-			return 1
-		}
-		return -1
-	}
-	project := func(v []float32, table int) int {
-		code := 0
-		for bit := 0; bit < bits; bit++ {
-			var sum float64
-			// Sample a bounded subset of dimensions for projection speed.
-			step := len(v)/16 + 1
-			for dim := bit; dim < len(v); dim += step {
-				sum += float64(v[dim]) * float64(sign(table, bit, dim))
-			}
-			if sum > 0 {
-				code |= 1 << bit
-			}
-		}
-		return code
-	}
-	indexes := make([]map[int][]int, tables)
-	for t := 0; t < tables; t++ {
-		indexes[t] = make(map[int][]int)
-		for i, v := range vectors {
-			code := project(v, t)
-			indexes[t][code] = append(indexes[t][code], i)
-		}
-	}
-	seen := make(map[int]bool)
-	candidates := make([]int, 0, 256)
-	for t := 0; t < tables; t++ {
-		code := project(query, t)
-		for _, idx := range indexes[t][code] {
-			if !seen[idx] {
-				seen[idx] = true
-				candidates = append(candidates, idx)
-			}
-		}
-	}
-	if len(candidates) < k {
-		for i := range vectors {
-			if !seen[i] {
-				candidates = append(candidates, i)
-				seen[i] = true
-				if len(candidates) >= k*4 {
-					break
-				}
-			}
-		}
-	}
-	type scored struct {
-		idx  int
-		dist float64
-	}
-	scoredCandidates := make([]scored, 0, len(candidates))
-	for _, idx := range candidates {
-		d, err := CosineDistance(query, vectors[idx])
-		if err != nil {
-			return nil, err
-		}
-		scoredCandidates = append(scoredCandidates, scored{idx, d})
-	}
-	sort.SliceStable(scoredCandidates, func(i, j int) bool {
-		if scoredCandidates[i].dist != scoredCandidates[j].dist {
-			return scoredCandidates[i].dist < scoredCandidates[j].dist
-		}
-		return scoredCandidates[i].idx < scoredCandidates[j].idx
-	})
-	if len(scoredCandidates) > k {
-		scoredCandidates = scoredCandidates[:k]
-	}
-	out := make([]int, len(scoredCandidates))
-	for i, s := range scoredCandidates {
-		out[i] = s.idx
-	}
-	return out, nil
-}
-
-// ANNRecallAtK compares approximate vs exact top-K index sets.
-func ANNRecallAtK(query []float32, vectors [][]float32, k int) (float64, error) {
-	exact, err := ExactTopK(query, vectors, k)
-	if err != nil {
-		return 0, err
-	}
-	if len(exact) == 0 {
-		return 1, nil
-	}
-	approx, err := ApproximateTopK(query, vectors, k)
-	if err != nil {
-		return 0, err
-	}
-	set := make(map[int]bool, len(approx))
-	for _, id := range approx {
-		set[id] = true
-	}
-	found := 0
-	for _, id := range exact {
-		if set[id] {
-			found++
-		}
-	}
-	return float64(found) / float64(len(exact)), nil
-}
-
 // EvaluateANNRecall computes mean ANN Recall@50 over the fixed query set using
-// the canonical document vectors and the in-memory LSH index.
+// the production LSH projection (ANNIndex.TopK has no full-scan fallback).
 func EvaluateANNRecall(ctx context.Context, assets EvalAssets, client EmbeddingClient, cfg Config) (float64, error) {
 	e := cfg.Effective()
 	cache := NewEvalEmbeddingCache(client, e)
@@ -759,24 +647,45 @@ func EvaluateANNRecall(ctx context.Context, assets EvalAssets, client EmbeddingC
 		ids = append(ids, d.PostID)
 	}
 	index := BuildANNIndex(ids, vectors)
+	return annRecallForQueries(ctx, client, e, index, vectors, queryTexts(assets.Queries))
+}
+
+func queryTexts(queries []EvalQuery) []string {
+	out := make([]string, len(queries))
+	for i, q := range queries {
+		out[i] = NormalizeQuery(q.Text)
+	}
+	return out
+}
+
+func annRecallForQueries(ctx context.Context, client EmbeddingClient, cfg Config, index *ANNIndex, vectors [][]float32, queries []string) (float64, error) {
+	if len(vectors) == 0 || len(queries) == 0 {
+		return 0, nil
+	}
+	norms := make([]float64, len(vectors))
+	for i, v := range vectors {
+		var n float64
+		for _, x := range v {
+			n += float64(x) * float64(x)
+		}
+		norms[i] = math.Sqrt(n)
+	}
 	var sum float64
 	n := 0
-	for _, q := range assets.Queries {
-		vs, err := client.Embed(ctx, []string{NormalizeQuery(q.Text)})
+	for _, query := range queries {
+		vs, err := client.Embed(ctx, []string{query})
 		if err != nil || len(vs) != 1 {
 			if err != nil {
 				return 0, err
 			}
 			return 0, ErrEmbeddingInvalid
 		}
-		exact, err := ExactTopK(vs[0], vectors, 50)
-		if err != nil {
-			return 0, err
-		}
+		qvec := vs[0]
+		exact := exactTopKFast(qvec, vectors, norms, 50)
 		if len(exact) == 0 {
 			continue
 		}
-		approx := index.TopK(vs[0], 50, 2.0)
+		approx := index.TopK(qvec, 50, 2.0)
 		set := make(map[int]bool, len(approx))
 		for _, r := range approx {
 			set[r.Index] = true
@@ -791,26 +700,143 @@ func EvaluateANNRecall(ctx context.Context, assets EvalAssets, client EmbeddingC
 		n++
 	}
 	if n == 0 {
-		return 1, nil
+		return 0, nil
 	}
 	return sum / float64(n), nil
 }
 
-// identifierKeyword recognizes pure ASCII alphanumeric/number/code queries.
+func exactTopKFast(query []float32, vectors [][]float32, norms []float64, k int) []int {
+	if k <= 0 || len(vectors) == 0 || len(query) == 0 {
+		return nil
+	}
+	var qnorm float64
+	for _, x := range query {
+		qnorm += float64(x) * float64(x)
+	}
+	qnorm = math.Sqrt(qnorm)
+	if qnorm == 0 {
+		return nil
+	}
+	type scored struct {
+		idx  int
+		dist float64
+	}
+	all := make([]scored, 0, len(vectors))
+	for i, v := range vectors {
+		if len(v) != len(query) || norms[i] == 0 {
+			continue
+		}
+		var dot float64
+		for j, x := range v {
+			dot += float64(x) * float64(query[j])
+		}
+		sim := dot / (norms[i] * qnorm)
+		if sim > 1 {
+			sim = 1
+		}
+		if sim < -1 {
+			sim = -1
+		}
+		all = append(all, scored{i, 1 - sim})
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		if all[i].dist != all[j].dist {
+			return all[i].dist < all[j].dist
+		}
+		return all[i].idx < all[j].idx
+	})
+	if len(all) > k {
+		all = all[:k]
+	}
+	out := make([]int, len(all))
+	for i, s := range all {
+		out[i] = s.idx
+	}
+	return out
+}
+
+// EvaluateANNRecallLarge measures the production LSH projection at large
+// synthetic scale (default 100k). Vectors are local deterministic mock
+// embeddings; this measures index recall only, not real-model relevance.
+func EvaluateANNRecallLarge(ctx context.Context, client EmbeddingClient, cfg Config, docs, queryCount int, seed int64) (float64, int, error) {
+	if docs <= 0 {
+		docs = 100000
+	}
+	if queryCount <= 0 {
+		queryCount = 12
+	}
+	if seed == 0 {
+		seed = 20261222
+	}
+	e := cfg.Effective()
+	corpus := GenerateSyntheticCorpus(docs, seed)
+	vectors := make([][]float32, len(corpus))
+	ids := make([]string, len(corpus))
+	const chunk = 512
+	for start := 0; start < len(corpus); start += chunk {
+		end := start + chunk
+		if end > len(corpus) {
+			end = len(corpus)
+		}
+		texts := make([]string, end-start)
+		for i := start; i < end; i++ {
+			d := corpus[i]
+			texts[i-start], _ = CanonicalDocument(d.Title, d.Body, d.Tags, e.FormatVersion, e.MaxDocumentCodePoints)
+			ids[i] = d.PostID
+		}
+		vs, err := client.Embed(ctx, texts)
+		if err != nil || len(vs) != end-start {
+			if err != nil {
+				return 0, docs, err
+			}
+			return 0, docs, ErrEmbeddingInvalid
+		}
+		for i := start; i < end; i++ {
+			vectors[i] = vs[i-start]
+		}
+	}
+	index := BuildANNIndex(ids, vectors)
+	recall, err := annRecallForQueries(ctx, client, e, index, vectors, syntheticRecallQueries(corpus, queryCount))
+	return recall, docs, err
+}
+
+func syntheticRecallQueries(corpus []EvalDocument, queryCount int) []string {
+	if len(corpus) == 0 || queryCount <= 0 {
+		return nil
+	}
+	queries := make([]string, 0, queryCount)
+	for i := 0; i < queryCount; i++ {
+		d := corpus[(i*7919)%len(corpus)]
+		switch i % 3 {
+		case 0:
+			queries = append(queries, NormalizeQuery(d.Title))
+		case 1:
+			queries = append(queries, NormalizeQuery(perfTopics[i%len(perfTopics)]+" "+perfTopics[(i*7)%len(perfTopics)]))
+		default:
+			queries = append(queries, NormalizeQuery("图书馆 自习 复习 "+perfTopics[i%len(perfTopics)]))
+		}
+	}
+	return queries
+}
+
+// identifierKeyword recognizes code/number queries with a digit or uppercase
+// code marker; plain lowercase English words are not treated as identifiers.
 func identifierKeyword(keyword string) bool {
 	if keyword == "" {
 		return false
 	}
-	hasDigit := false
+	hasDigit, hasUpper := false, false
 	for _, r := range keyword {
 		switch {
 		case r >= '0' && r <= '9':
 			hasDigit = true
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
+		case r >= 'A' && r <= 'Z':
+			hasUpper = true
+		case r >= 'a' && r <= 'z':
 		case r == '-', r == '_':
 		default:
 			return false
 		}
 	}
-	return hasDigit || len([]rune(keyword)) <= 8
+	return hasDigit || hasUpper
 }

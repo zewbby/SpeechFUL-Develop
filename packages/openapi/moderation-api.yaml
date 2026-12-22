@@ -1184,6 +1184,139 @@ paths:
           $ref: '#/components/responses/Error429'
         '503':
           $ref: '#/components/responses/Error503'
+  /api/v1/moderation/search-debug:
+    post:
+      operationId: searchDebug
+      summary: Inspect hybrid search diagnostics
+      description: Ordinary ADMIN role required. Accepts the same keyword/channelId/postId/sort/limit/mode fields as
+        post search and returns bounded diagnostics (mode, degradation, candidate counts, route ranks/scores, parameters
+        and stage timings) without post bodies or the raw keyword. Access is written to the search audit table with only
+        the query SHA-256. Never available to REVIEWER or ordinary accounts.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        x-max-bytes: 4096
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchDebugInput'
+      responses:
+        '200':
+          description: Committed response.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Session-Expires-At:
+              $ref: '#/components/headers/SessionExpiresAt'
+            Server-Time:
+              $ref: '#/components/headers/ServerTime'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchDebugRead'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '405':
+          $ref: '#/components/responses/Error405'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /api/v1/moderation/search-rollout:
+    post:
+      operationId: setSearchRollout
+      summary: Update the live hybrid-search switch and rollout
+      description: Ordinary ADMIN role required. Changes apply to new searches immediately and are audited. Ongoing
+        hybrid cursors are invalidated rather than silently switching ranking systems.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        x-max-bytes: 4096
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRolloutInput'
+      responses:
+        '200':
+          description: Committed response.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Session-Expires-At:
+              $ref: '#/components/headers/SessionExpiresAt'
+            Server-Time:
+              $ref: '#/components/headers/ServerTime'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchRolloutRead'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '405':
+          $ref: '#/components/responses/Error405'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /api/v1/moderation/search-metrics:
+    post:
+      operationId: readSearchMetrics
+      summary: Read hybrid-search metrics and alerts
+      description: Ordinary ADMIN role required. Empty JSON object body; returns in-process metrics, alert evaluations and
+        vector queue counters. Access is audited without exposing raw queries.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        x-max-bytes: 1024
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Committed response.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Session-Expires-At:
+              $ref: '#/components/headers/SessionExpiresAt'
+            Server-Time:
+              $ref: '#/components/headers/ServerTime'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchMetricsRead'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '405':
+          $ref: '#/components/responses/Error405'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1334,6 +1467,138 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorBody'
   schemas:
+    SearchDebugInput:
+      type: object
+      additionalProperties: false
+      required: [keyword]
+      properties:
+        keyword:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Literal keyword, trimmed and without control characters.
+        channelId:
+          type: string
+          minLength: 36
+          maxLength: 36
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        postId:
+          type: string
+          minLength: 36
+          maxLength: 36
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        sort:
+          type: string
+          enum: [relevance, latest]
+          default: relevance
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+        mode:
+          type: string
+          enum: [hybrid, lexical]
+    SearchDebugCandidate:
+      type: object
+      additionalProperties: false
+      properties:
+        postId:
+          type: string
+        channelId:
+          type: string
+        lexRank:
+          type: integer
+        semRank:
+          type: integer
+        lexScore:
+          type: number
+        semScore:
+          type: number
+        distance:
+          type: number
+        fusedScore:
+          type: number
+        exact:
+          type: boolean
+        group:
+          type: integer
+    SearchDebugRead:
+      type: object
+      additionalProperties: false
+      required: [mode, degraded, lexCount, semCount, fusedCount, params, stagesMs]
+      properties:
+        mode:
+          type: string
+          enum: [hybrid, lexical_only, lexical_fallback, trgm_fallback]
+        degraded:
+          type: boolean
+        degradedReason:
+          type: string
+        lexCount:
+          type: integer
+        semCount:
+          type: integer
+        fusedCount:
+          type: integer
+        groupOrder:
+          type: array
+          items:
+            type: string
+        params:
+          type: object
+          additionalProperties: true
+        lexCandidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchDebugCandidate'
+        semCandidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchDebugCandidate'
+        fusedCandidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchDebugCandidate'
+        stagesMs:
+          type: object
+          additionalProperties:
+            type: number
+    SearchRolloutInput:
+      type: object
+      additionalProperties: false
+      required: [enabled, rolloutPercent]
+      properties:
+        enabled:
+          type: boolean
+        rolloutPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        accountIds:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 36
+            maxLength: 36
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+    SearchRolloutRead:
+      type: object
+      additionalProperties: false
+      required: [enabled, rolloutPercent, accountCount]
+      properties:
+        enabled:
+          type: boolean
+        rolloutPercent:
+          type: integer
+        accountCount:
+          type: integer
+    SearchMetricsRead:
+      type: object
+      additionalProperties: true
+      description: In-process metrics, alert evaluations and vector queue counters; never includes raw queries or content.
     PostTags:
       type: array
       maxItems: 3

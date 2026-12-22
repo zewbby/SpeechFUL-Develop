@@ -1,6 +1,8 @@
 package posts
 
 import (
+	"bytes"
+	"compress/flate"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -49,11 +51,11 @@ type CursorPosition struct {
 	SearchRevision int64     `json:"searchRevision,omitempty"`
 	// Phase-one hybrid search binding. Empty fields preserve legacy lexical
 	// cursors created before the feature existed.
-	SearchMode        string  `json:"searchMode,omitempty"`
-	SearchRequestMode string  `json:"searchRequestMode,omitempty"`
-	SearchBinding     string  `json:"searchBinding,omitempty"`
-	SearchScore       float64 `json:"searchScore,omitempty"`
-	SearchLastID      string  `json:"searchLastId,omitempty"`
+	SearchMode        string  `json:"sm,omitempty"`
+	SearchRequestMode string  `json:"srm,omitempty"`
+	SearchBinding     string  `json:"sb,omitempty"`
+	SearchScore       float64 `json:"ss,omitempty"`
+	SearchLastID      string  `json:"sl,omitempty"`
 }
 
 type CursorCodec struct {
@@ -103,12 +105,25 @@ func (c *CursorCodec) Encode(position CursorPosition) (string, error) {
 	if err != nil {
 		return "", ErrCursorInvalid
 	}
+	version := byte(1)
+	payload := plaintext
+	if len(plaintext) > 256 {
+		var compressed bytes.Buffer
+		zw, zerr := flate.NewWriter(&compressed, flate.BestSpeed)
+		if zerr == nil {
+			_, _ = zw.Write(plaintext)
+			_ = zw.Close()
+			if compressed.Len() > 0 && compressed.Len() < len(plaintext) {
+				payload, version = compressed.Bytes(), 2
+			}
+		}
+	}
 	raw := make([]byte, 1+c.aead.NonceSize())
-	raw[0] = 1
+	raw[0] = version
 	if _, err := io.ReadFull(rand.Reader, raw[1:]); err != nil {
 		return "", err
 	}
-	raw = c.aead.Seal(raw, raw[1:], plaintext, c.aad)
+	raw = c.aead.Seal(raw, raw[1:], payload, c.aad)
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	if len(token) > 1024 {
 		return "", ErrCursorInvalid
@@ -124,7 +139,7 @@ func (c *CursorCodec) Decode(token string, expected CursorPosition, trustedAt ti
 	}
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(token)
 	nonceLength := c.aead.NonceSize()
-	if err != nil || len(raw) < 1+nonceLength+c.aead.Overhead() || raw[0] != 1 || base64.RawURLEncoding.EncodeToString(raw) != token {
+	if err != nil || len(raw) < 1+nonceLength+c.aead.Overhead() || (raw[0] != 1 && raw[0] != 2) || base64.RawURLEncoding.EncodeToString(raw) != token {
 		return CursorPosition{}, ErrCursorInvalid
 	}
 	plaintext, err := c.aead.Open(nil, raw[1:1+nonceLength], raw[1+nonceLength:], c.aad)
@@ -132,7 +147,19 @@ func (c *CursorCodec) Decode(token string, expected CursorPosition, trustedAt ti
 		return CursorPosition{}, ErrCursorInvalid
 	}
 	var position CursorPosition
-	if json.Unmarshal(plaintext, &position) != nil {
+	payload := plaintext
+	if raw[0] == 2 {
+		zr := flate.NewReader(bytes.NewReader(plaintext))
+		decompressed, derr := io.ReadAll(io.LimitReader(zr, 16385))
+		_ = zr.Close()
+		if derr != nil || len(decompressed) > 16384 {
+			return CursorPosition{}, ErrCursorInvalid
+		}
+		payload = decompressed
+	} else if raw[0] != 1 {
+		return CursorPosition{}, ErrCursorInvalid
+	}
+	if json.Unmarshal(payload, &position) != nil {
 		return CursorPosition{}, ErrCursorInvalid
 	}
 	if strings.HasPrefix(position.SearchGroups, "v2:") {

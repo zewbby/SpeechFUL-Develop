@@ -194,7 +194,7 @@ func (c Config) Validate(service authprivacyhttp.Service) error {
 		if service != authprivacyhttp.CommunityService || c.Posts == nil {
 			return errors.New("search requires explicit C posts")
 		}
-		if err := c.Search.Validate(); err != nil {
+		if err := c.Search.ValidateForEnvironment(c.Environment); err != nil {
 			return errors.New("invalid search relevance configuration")
 		}
 		effective := c.Search.Effective()

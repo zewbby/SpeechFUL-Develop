@@ -20,6 +20,8 @@ func main() {
 	split := flag.String("split", "", "calibration, holdout or empty for all")
 	model := flag.String("model", searchrelevance.DefaultEmbeddingModel, "embedding model label")
 	dim := flag.Int("dim", searchrelevance.DefaultEmbeddingDimension, "embedding dimension")
+	annDocs := flag.Int("ann-docs", 100000, "large synthetic corpus size for ANN recall@50")
+	annQueries := flag.Int("ann-queries", 12, "large ANN recall query count")
 	timeout := flag.Duration("timeout", 2*time.Minute, "command timeout")
 	flag.Parse()
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
@@ -46,6 +48,15 @@ func main() {
 		os.Exit(1)
 	}
 	report.ANNRecallAt50 = ann
+	if *annDocs > 0 {
+		largeRecall, docs, err := searchrelevance.EvaluateANNRecallLarge(ctx, client, cfg, *annDocs, *annQueries, 20261222)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "large ann evaluation failed")
+			os.Exit(1)
+		}
+		report.ANNRecallAt50Large = largeRecall
+		report.ANNDocsLarge = docs
+	}
 	report.Params["queries"] = len(assets.Queries)
 	report.Params["corpus"] = len(assets.Corpus)
 	report.Params["embeddingClient"] = "mock-local"

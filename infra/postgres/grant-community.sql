@@ -349,9 +349,9 @@ DO $$ BEGIN
    c_posts.post_search_content_hash(text,text,text[],text,integer),
    c_posts.refresh_post_search_embedding_state(uuid),c_posts.sync_post_search_embedding_state(),
    c_posts.configure_post_search_vectors(text,text,integer,integer),
-   c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea)
+   c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea)
    FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
   GRANT EXECUTE ON FUNCTION c_posts.configure_post_search_vectors(text,text,integer,integer),
-   c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea) TO hnuhole_c_runtime;
+   c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea) TO hnuhole_c_runtime;
  END IF;
 END $$;

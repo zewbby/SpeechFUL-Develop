@@ -100,11 +100,14 @@ func (c *Community) ProcessSearchVectorTask(ctx context.Context, workerID string
 	if c == nil || c.posts == nil || c.posts.search == nil {
 		return false, ErrAuthorizationUnavailable
 	}
+	cfg := c.posts.search.effectiveConfig()
+	if !cfg.VectorWorkerActive() {
+		return false, nil
+	}
 	task, err := c.ClaimSearchVectorTask(ctx, workerID)
 	if err != nil || task == nil {
 		return false, err
 	}
-	cfg := c.posts.search.effectiveConfig()
 	// Recheck current visibility and content before any external call.
 	var title, body string
 	var tags []string
@@ -152,9 +155,9 @@ func (c *Community) ProcessSearchVectorTask(ctx context.Context, workerID string
 		return true, nil
 	}
 	var committed bool
-	if err := c.pool.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding($1,$2,$3,$4,$5,$6,$7,$8)`,
+	if err := c.pool.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 		task.PostID, task.ContentHash, task.EmbeddingModel, task.Dimension, task.FormatVersion,
-		workerID, task.Attempts, raw).Scan(&committed); err != nil {
+		workerID, task.Attempts, raw, searchrelevance.QuantizeInt16(vec), searchrelevance.SignBitsBytes(vec)).Scan(&committed); err != nil {
 		return true, err
 	}
 	if committed {
@@ -299,7 +302,13 @@ func (c *Community) RunSearchVectorWorker(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if !c.posts.search.effectiveConfig().VectorWorkerActive() {
+				continue
+			}
 			stepCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			if err := c.RefreshSignIndex(stepCtx); err != nil {
+				slog.Warn("post_search_sign_index_refresh_failed")
+			}
 			_, _, _ = c.ReclaimExpiredSearchVectorTasks(stepCtx)
 			for i := 0; i < cfg.WorkerBatch; i++ {
 				if stepCtx.Err() != nil {
@@ -457,7 +466,7 @@ func BackfillSearchVectorsPool(ctx context.Context, pool *pgxpool.Pool, opts Sea
 func ReadSearchVectorSettingsPool(ctx context.Context, pool *pgxpool.Pool) (searchVectorSettings, error) {
 	var s searchVectorSettings
 	err := pool.QueryRow(ctx, `SELECT s.format_version,s.embedding_model,s.dimension,s.max_code_points,
- COALESCE((SELECT last_value FROM c_posts.post_search_index_revision_seq),1)
+ COALESCE((SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM c_posts.post_search_index_revision_seq),0)
  FROM c_posts.post_search_vector_settings s WHERE s.singleton`).Scan(&s.formatVersion, &s.embeddingModel, &s.dimension, &s.maxCodePoints, &s.indexRevision)
 	return s, err
 }

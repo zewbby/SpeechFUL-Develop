@@ -37,6 +37,7 @@ var ErrInvalidConfig = errors.New("invalid search relevance configuration")
 // The global switch is intentionally off by default.
 type Config struct {
 	Enabled              bool     `json:"enabled,omitempty"`
+	WorkerEnabled        bool     `json:"workerEnabled,omitempty"`
 	RolloutPercent       int      `json:"rolloutPercent,omitempty"`
 	RolloutAccountIDs    []string `json:"rolloutAccountIds,omitempty"`
 	EmbeddingModel       string   `json:"embeddingModel,omitempty"`
@@ -328,6 +329,32 @@ func (c Config) SearchBindingDigest(indexRevision int64) string {
 	e := c.Effective()
 	h := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%d|%d", e.FusionParamsVersion(), e.EmbeddingModel, e.EmbeddingDimension, indexRevision)))
 	return base64.RawURLEncoding.EncodeToString(h[:16])
+}
+
+// ValidateForEnvironment additionally rejects the local mock embedding client
+// when hybrid search is enabled outside development/test environments.
+func (c Config) ValidateForEnvironment(environment string) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	e := c.Effective()
+	env := strings.ToLower(strings.TrimSpace(environment))
+	switch env {
+	case "dev", "development", "test", "lab", "local":
+		return nil
+	}
+	if e.Enabled && e.EmbeddingClient == "mock" {
+		return fmt.Errorf("%w: mock embedding client is not allowed when search is enabled outside development/test", ErrInvalidConfig)
+	}
+	return nil
+}
+
+// VectorWorkerActive reports whether vector configuration/worker activity is
+// permitted. enabled=false with workerEnabled=false disables configuration,
+// enqueueing and worker claims; workerEnabled=true is the explicit prewarm path.
+func (c Config) VectorWorkerActive() bool {
+	e := c.Effective()
+	return e.Enabled || e.WorkerEnabled
 }
 
 // ValidateRequestMode checks the optional request field. An empty string means

@@ -1,0 +1,335 @@
+package authprivacy
+
+import (
+	"context"
+	"crypto/md5"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"sort"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/posts"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/searchrelevance"
+)
+
+type hybridPerfCase struct {
+	Category  string                      `json:"category"`
+	Keyword   string                      `json:"keyword"`
+	Literal   searchrelevance.PerfLatency `json:"literal"`
+	CacheHit  searchrelevance.PerfLatency `json:"hybridCacheHit"`
+	CacheMiss searchrelevance.PerfLatency `json:"hybridCacheMiss"`
+}
+
+type hybridPerfReport struct {
+	Rows           int                         `json:"rows"`
+	Rounds         int                         `json:"rounds"`
+	Samples        int                         `json:"samplesPerRound"`
+	Postgres       string                      `json:"postgres"`
+	Environment    string                      `json:"environment"`
+	Completed      bool                        `json:"completed"`
+	Accepted       bool                        `json:"accepted"`
+	TotalLiteral   searchrelevance.PerfLatency `json:"totalLiteral"`
+	TotalCacheHit  searchrelevance.PerfLatency `json:"totalCacheHit"`
+	TotalCacheMiss searchrelevance.PerfLatency `json:"totalCacheMiss"`
+	Cases          []hybridPerfCase            `json:"cases"`
+	Notes          []string                    `json:"notes"`
+}
+
+func hybridPerfP95(values []float64) float64 {
+	if len(values) == 0 {
+		return 0
+	}
+	x := append([]float64(nil), values...)
+	sort.Float64s(x)
+	idx := int(math.Ceil(float64(len(x))*0.95)) - 1
+	if idx < 0 {
+		idx = 0
+	}
+	return x[idx]
+}
+
+func hybridPerfQuantile(values []float64, q float64) float64 {
+	if len(values) == 0 {
+		return 0
+	}
+	x := append([]float64(nil), values...)
+	sort.Float64s(x)
+	idx := int(math.Ceil(float64(len(x))*q)) - 1
+	if idx < 0 {
+		idx = 0
+	}
+	if idx >= len(x) {
+		idx = len(x) - 1
+	}
+	return x[idx]
+}
+
+func hybridPerfLatency(values []float64) searchrelevance.PerfLatency {
+	return searchrelevance.PerfLatency{Count: len(values), P50: hybridPerfQuantile(values, 0.50), P95: hybridPerfQuantile(values, 0.95), P99: hybridPerfQuantile(values, 0.99)}
+}
+
+func deterministicPerfVector(seed uint64, dim int) []float32 {
+	v := make([]float32, dim)
+	x := seed
+	var norm float64
+	for i := range v {
+		x += 0x9e3779b97f4a7c15
+		x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
+		x = (x ^ (x >> 27)) * 0x94d049bb133111eb
+		x ^= x >> 31
+		u := float64(x>>11) / float64(uint64(1)<<53)
+		v[i] = float32(2*u - 1)
+		norm += float64(v[i]) * float64(v[i])
+	}
+	inv := float32(1 / math.Sqrt(norm))
+	for i := range v {
+		v[i] *= inv
+	}
+	return v
+}
+
+// TestHybridSearchPerformancePostgres is the opt-in real PostgreSQL 100k
+// three-round performance measurement. It seeds the fixed synthetic corpus,
+// persisted vectors/sign codes and runs real SearchPosts through the C Gate.
+func TestHybridSearchPerformancePostgres(t *testing.T) {
+	if os.Getenv("SEARCH_HYBRID_PERF") != "1" {
+		t.Skip("opt-in real PostgreSQL 100k hybrid performance acceptance")
+	}
+	rows := 100000
+	if raw := os.Getenv("SEARCH_HYBRID_PERF_ROWS"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 100 {
+			t.Fatal("invalid SEARCH_HYBRID_PERF_ROWS")
+		}
+		rows = n
+	}
+	rounds, samples := 3, 5
+	if os.Getenv("SEARCH_HYBRID_PERF_QUICK") == "1" {
+		rounds, samples = 1, 2
+	}
+	control := newGateControl(t)
+	l, ctx := control.lab, context.Background()
+	cfg := searchrelevance.Config{Enabled: true, RolloutPercent: 100, EmbeddingModel: "mock-model", EmbeddingDimension: 1024, WorkerMaxAttempts: 3, EmbeddingGlobalQPS: 100000, EmbeddingAccountQPS: 100000}
+	// Use the established literal document index (0049) so the baseline
+	// reflects the production selective-query path rather than a full scan.
+	config := enableSearchLab(t, l, cfg, nil)
+	l.c.posts.searchDocuments = true
+	if err := l.c.checkPostSearchDocumentSchema(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	_ = config
+	owner := sessionTestAccount(t, l, "hybrid_perf_owner")
+	reader := sessionTestAccount(t, l, "hybrid_perf_reader")
+	identity := identityChange(t, l.c, owner.SessionToken, "CREATE", uuid.Nil, "混合性能作者").IdentityID
+	channels := feedTestChannels(t, l)
+	// Bind the permanent post protocol keys through one real command before
+	// direct synthetic seeding (the finalizer rejects historical posts without
+	// bound protocol keys).
+	intent := postTestIntent(t, l, identity)
+	intent.Title = "性能基线"
+	intent.Body = "学校校园生活"
+	if accepted := postTestCommand(t, l, owner.SessionToken, postTestKey(t), intent); accepted.State != "ACCEPTED" {
+		t.Fatal("performance fixture command rejected")
+	}
+	postTestPublish(t, l)
+	report := hybridPerfReport{Rows: rows, Rounds: rounds, Samples: samples, Environment: "wsl2-postgres-16-disposable; real SearchPosts+Gate; mock dense embeddings"}
+	defer func() {
+		selectiveOK := true
+		broadOK := true
+		for _, c := range report.Cases {
+			switch c.Category {
+			case "selective_rare", "selective_ascii", "semantic_space":
+				if c.CacheHit.P95 > c.Literal.P95+30 || c.CacheHit.P95 > 100 || c.CacheMiss.P95 > c.Literal.P95+250 {
+					selectiveOK = false
+				}
+			case "high_hit", "short":
+				if c.CacheHit.P95 > c.Literal.P95*1.10 {
+					broadOK = false
+				}
+			}
+		}
+		report.Accepted = report.Completed && !t.Failed() && selectiveOK && broadOK
+		if path := os.Getenv("SEARCH_HYBRID_PERF_OUTPUT"); path != "" {
+			raw, err := json.MarshalIndent(report, "", "  ")
+			if err == nil {
+				_ = os.WriteFile(path, raw, 0600)
+			}
+		}
+		t.Logf("hybrid perf: literal p95=%.2fms hit p95=%.2fms miss p95=%.2fms accepted=%v", report.TotalLiteral.P95, report.TotalCacheHit.P95, report.TotalCacheMiss.P95, report.Accepted)
+	}()
+	if err := l.cp.QueryRow(ctx, `SELECT version()`).Scan(&report.Postgres); err != nil {
+		t.Fatal(err)
+	}
+	// Seed the fixed synthetic post corpus with source triggers disabled only
+	// inside this private fixture; all source constraints still commit.
+	tx, err := l.cp.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	for _, sql := range []string{
+		`UPDATE c_posts.post_search_document_state SET ready=false,last_post_id='00000000-0000-0000-0000-000000000000'`,
+		`ALTER TABLE c_posts.posts DISABLE TRIGGER post_search_document_post`,
+		`ALTER TABLE c_posts.posts DISABLE TRIGGER post_search_embedding_state_post`,
+	} {
+		if _, err := tx.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE hybrid_perf_seed ON COMMIT DROP AS
+ SELECT n,md5('req005.post.'||n)::uuid AS post_id,md5('req005.task.'||n)::uuid AS task_id,
+ ($1::uuid[])[1+n%cardinality($1::uuid[])] AS channel_id,$2::timestamptz-n*interval '1 millisecond' AS at,
+ CASE WHEN n%997=0 THEN '稀有词' ELSE '校园生活'||(n%97) END AS title,
+ repeat('学校校园生活学习交流，固定种子里的普通讨论。',8)||md5(n::text)||
+ CASE WHEN n%701=0 THEN ' needle' ELSE '' END AS body,
+ ARRAY['校园',CASE WHEN n%571=0 THEN 'Lab研究' ELSE '日常' END]::text[] AS tags
+ FROM generate_series(1,$3) n`, channels, control.clock.now(), rows-1); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO c_posts.posts(post_id,owner_account_id,channel_id) SELECT post_id,$1,channel_id FROM hybrid_perf_seed`, []any{owner.AccountID}},
+		{`INSERT INTO c_posts.post_identity_bindings(account_id,post_id,identity_id,bound_at) SELECT $1,post_id,$2,at FROM hybrid_perf_seed`, []any{owner.AccountID, identity}},
+		{`INSERT INTO c_posts.publication_tasks(task_id,post_id,owner_account_id,identity_id,channel_id,latest_attempt_version) SELECT task_id,post_id,$1,$2,channel_id,1 FROM hybrid_perf_seed`, []any{owner.AccountID, identity}},
+		{`INSERT INTO c_posts.publication_attempts(task_id,version,accepted_stop_generation,state,accepted_at,acceptance_ordinal,terminal_at) SELECT task_id,1,0,'PUBLISHED',at,nextval('c_posts.acceptance_ordinal_seq'),at FROM hybrid_perf_seed`, nil},
+		{`INSERT INTO c_posts.attempt_contents(task_id,version,title,body,request_digest,tags) SELECT task_id,1,title,body,decode(repeat('11',32),'hex'),tags FROM hybrid_perf_seed`, nil},
+		{`UPDATE c_posts.posts p SET visibility='PUBLISHED',published_attempt_version=1,published_at=s.at,publication_ordinal=nextval('c_posts.publication_ordinal_seq') FROM hybrid_perf_seed s WHERE s.post_id=p.post_id`, nil},
+		{`SET CONSTRAINTS ALL IMMEDIATE`, nil},
+		{`ALTER TABLE c_posts.posts ENABLE TRIGGER post_search_embedding_state_post`, nil},
+		{`ALTER TABLE c_posts.posts ENABLE TRIGGER post_search_document_post`, nil},
+	} {
+		if _, err := tx.Exec(ctx, step.sql, step.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Persist valid state rows and dense vectors/sign codes for every seeded
+	// post. This is fixture data; runtime writes only through the conditional RPC.
+	if _, err := l.cp.Exec(ctx, `INSERT INTO c_posts.post_search_embedding_state(post_id,content_hash,format_version,updated_at)
+ SELECT post_id, repeat(md5(post_id::text),2), 'v1', now() FROM c_posts.posts WHERE visibility='PUBLISHED'
+ ON CONFLICT(post_id) DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	next := 1
+	rowSource := pgx.CopyFromFunc(func() ([]any, error) {
+		if next > rows-1 {
+			return nil, nil
+		}
+		n := next
+		next++
+		sum := md5.Sum([]byte(fmt.Sprintf("req005.post.%d", n)))
+		postID, err := uuid.FromBytes(sum[:])
+		if err != nil {
+			return nil, err
+		}
+		hashSum := md5.Sum([]byte(postID.String()))
+		hashHex := hex.EncodeToString(hashSum[:])
+		vec := deterministicPerfVector(uint64(n)*2654435761+17, 1024)
+		raw, err := searchrelevance.EncodeVector(vec, 1024)
+		if err != nil {
+			return nil, err
+		}
+		return []any{postID, hashHex + hashHex, "mock-model", 1024, raw, searchrelevance.QuantizeInt16(vec), searchrelevance.SignBitsBytes(vec), time.Now().UTC()}, nil
+	})
+	if _, err := l.cp.CopyFrom(ctx, pgx.Identifier{"c_posts", "post_search_embeddings"},
+		[]string{"post_id", "content_hash", "embedding_model", "dimension", "embedding", "embedding_i16", "sign_bits", "updated_at"}, rowSource); err != nil {
+		t.Fatal(err)
+	}
+	if count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_embeddings`) != rows-1 {
+		t.Fatal("wrong embedding population")
+	}
+	for {
+		var n int
+		if err := l.cp.QueryRow(ctx, `SELECT c_posts.backfill_post_search_documents(1000)`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n < 0 {
+			t.Fatal("unexpected busy post during perf fixture backfill")
+		}
+		if n == 0 {
+			break
+		}
+	}
+	mustExec(t, l.cp, `SELECT c_posts.validate_post_search_documents()`)
+	for _, rel := range []string{"c_posts.posts", "c_posts.post_search_documents", "c_posts.post_search_embeddings", "c_posts.post_search_embedding_state"} {
+		mustExec(t, l.cp, `ANALYZE `+rel)
+	}
+	if err := l.c.RefreshSignIndex(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("seeded %d posts/embeddings in real PostgreSQL", rows-1)
+
+	// Fixed query cases: exact/short/high-hit/identifier/paraphrase.
+	cases := []struct {
+		category, keyword string
+	}{
+		{"selective_rare", "稀有词"},
+		{"selective_ascii", "needle"},
+		{"high_hit", "校园生活"},
+		{"short", "学"},
+		{"semantic_space", "图书馆 自习 复习"},
+	}
+	var allLiteral, allHit, allMiss []float64
+	for _, tc := range cases {
+		result := hybridPerfCase{Category: tc.category, Keyword: tc.keyword}
+		var literalSamples, hitSamples, missSamples []float64
+		for round := 0; round < rounds; round++ {
+			// Literal baseline via real SearchPosts mode=lexical.
+			for i := 0; i < samples; i++ {
+				start := time.Now()
+				if _, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: tc.keyword, Limit: 20, Mode: searchrelevance.RequestModeLexical}); err != nil {
+					t.Fatal(err)
+				}
+				literalSamples = append(literalSamples, float64(time.Since(start).Microseconds())/1000)
+			}
+			// Warm query-vector cache and run hybrid cache-hit samples.
+			if _, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: tc.keyword, Limit: 20}); err != nil {
+				t.Fatal(err)
+			}
+			for i := 0; i < samples; i++ {
+				start := time.Now()
+				resp, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: tc.keyword, Limit: 20})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if resp.SearchMode != searchrelevance.ModeHybrid {
+					t.Fatalf("expected hybrid mode, got %s", resp.SearchMode)
+				}
+				hitSamples = append(hitSamples, float64(time.Since(start).Microseconds())/1000)
+			}
+			// Unique query each sample forces query-vector cache miss.
+			for i := 0; i < samples; i++ {
+				kw := fmt.Sprintf("%s %d-%d", tc.keyword, round, i)
+				start := time.Now()
+				if _, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: kw, Limit: 20}); err != nil {
+					t.Fatal(err)
+				}
+				missSamples = append(missSamples, float64(time.Since(start).Microseconds())/1000)
+			}
+		}
+		result.Literal = hybridPerfLatency(literalSamples)
+		result.CacheHit = hybridPerfLatency(hitSamples)
+		result.CacheMiss = hybridPerfLatency(missSamples)
+		report.Cases = append(report.Cases, result)
+		allLiteral = append(allLiteral, literalSamples...)
+		allHit = append(allHit, hitSamples...)
+		allMiss = append(allMiss, missSamples...)
+		t.Logf("%s: literal p95=%.2fms hit p95=%.2fms miss p95=%.2fms", tc.category, result.Literal.P95, result.CacheHit.P95, result.CacheMiss.P95)
+	}
+	report.TotalLiteral = hybridPerfLatency(allLiteral)
+	report.TotalCacheHit = hybridPerfLatency(allHit)
+	report.TotalCacheMiss = hybridPerfLatency(allMiss)
+	report.Notes = append(report.Notes, "Vectors are deterministic dense mock vectors; this measures real PostgreSQL/Gate/index path latency, not real-model relevance.")
+	report.Completed = true
+}

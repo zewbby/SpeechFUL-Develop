@@ -7,12 +7,20 @@
 运行时 `community.config.json` 新增可选 `search` 与 `searchRedis` 字段（严格拒绝未知字段）：
 
 - `search.enabled` 默认 `false`；开启后默认 `rolloutPercent: 100`（显式设置 `rolloutPercent` 或 `rolloutAccountIds` 可灰度）。
-- `search.embeddingClient` 默认 `mock`（本地确定性 stub，不访问网络）；`http` 时必须配置 `embeddingEndpoint`（HTTPS，或本机回环 HTTP 仅用于本地 stub），模型/维度默认 `BAAI/bge-m3` / `1024`。
+- `search.workerEnabled` 默认 `false`，是独立的向量预热开关。`enabled=false` 且 `workerEnabled=false` 时不调用 `configure_post_search_vectors`、不为存量/新帖入队、Worker 不抢占任务；需要先回填/预热向量但暂不开放读路径时显式设置 `workerEnabled: true`。
+- `search.embeddingClient` 默认 `mock`（本地确定性 stub，不访问网络）；`http` 时必须配置 `embeddingEndpoint`（HTTPS，或本机回环 HTTP 仅用于本地 stub），模型/维度默认 `BAAI/bge-m3` / `1024`。**非 dev/test 环境禁止 `enabled=true` + `embeddingClient=mock`**（配置校验失败）；开发/测试环境可使用 mock。
 - `embeddingApiKeyFile` 指向权限为 `0600` 的独立密钥文件（也支持环境变量 `HNUHOLE_SEARCH_EMBEDDING_API_KEY_FILE`），密钥不写入仓库、配置、日志或数据库。
 - `searchRedis` 可选；未配置时使用进程内有界 LRU 查询向量缓存（Redis 故障按未命中处理）。
-- 其余阈值（超时 200ms、候选池 200、语义 TopK 200、距离阈值 0.55、RRF k=60、熔断/预算/Worker 重试参数）见 `internal/searchrelevance/config.go` 的默认值，均可通过配置覆盖并在启动时校验。
+- 候选池：字面路与语义路初始各 200（`candidatePool`/`semanticTopK`，可配置），按 `postId` 去重后融合；精确字面保护、融合权重、RRF `k=60`、距离阈值 `0.55` 均可配置并在启动时校验。
+- 其余阈值（查询 Embedding 硬超时 200ms、单查询缓存 TTL 24h、熔断/预算/Worker 重试参数）见 `internal/searchrelevance/config.go` 的默认值。
 
-启动时执行迁移 `0060_post_search_hybrid.sql` 与 `infra/postgres/grant-community.sql`；`WithPosts` 会校验向量 schema 与权限，并调用 `configure_post_search_vectors` 同步格式版本/模型/维度。未变更时为空操作；变更会清空旧向量/任务并为可见帖子重新入队。
+启动时执行迁移 `0060_post_search_hybrid.sql` 与 `infra/postgres/grant-community.sql`；`WithPosts` 会校验向量 schema 与权限，并在 `enabled || workerEnabled` 时调用 `configure_post_search_vectors` 同步格式版本/模型/维度。未变更时为空操作；变更会清空旧向量/任务并为可见帖子重新入队。
+
+## 向量与 ANN 索引架构
+
+- 每条有效向量在 `c_posts.post_search_embeddings` 持久化 `embedding`（float32 原始字节）、`embedding_i16`（归一化后的 int16 重排载荷）、`sign_bits`（128 字节符号位预筛码），并绑定 `content_hash`、`embedding_model`、`dimension`。
+- 查询路径不再在请求事务内加载或重建全量向量/LSH 索引。Worker 在后台按索引版本（`post_search_index_revision_seq`，未调用前逻辑版本为 0，首次 `nextval` 为 1）加载紧凑的 `sign_bits` 快照；请求路径使用快照做 Hamming 预筛（最多 5000 个候选），再从 PostgreSQL 读取候选的 `embedding_i16` 做精确重排；快照未就绪/过期时只读取紧凑 `sign_bits` 做同样的预筛，绝不读取全量 float32 向量。
+- 小规模语料（≤4096 条有效向量）使用 float32 精确扫描，避免小语料上的 ANN 召回损失；大规模语料走持久化预筛。固定 100k 评测的 ANN Recall@50 见评测报告（真实生产索引路径投影）。
 
 ## 开关与回退
 
@@ -25,7 +33,7 @@
 
 - 向量回填：`go run ./cmd/search-backfill -dsn <runtime-dsn> -batch-size 100 -qps 5 [-dry-run] [-after-id <uuid>] [-max-batches N]`，输出扫描/入队/跳过数量与断点 `lastPostId`，可重复执行。
 - 死任务与队列：`go run ./cmd/searchctl -dsn <runtime-dsn> -op stats|list-dead|requeue-dead|tasks [-state dead] [-limit 100]`。
-- 管理调试视图（需要现有审核 `ADMIN` 角色与 Bearer）：
+- 管理调试视图（需要现有审核 `ADMIN` 角色与 Bearer；已写入 `packages/openapi/moderation-api.yaml`）：
   - `POST /api/v1/moderation/search-debug`：请求同搜索字段（`keyword` 必填，可选 `mode/channelId/sort/limit`），返回模式、降级原因、候选计数、各路排名/融合分数/参数与阶段耗时；不返回正文、原始查询词或内部敏感分数给普通搜索客户端；访问写入审计表（仅保存查询 SHA-256）。
   - `POST /api/v1/moderation/search-rollout`：动态开关/灰度。
   - `POST /api/v1/moderation/search-metrics`：指标快照与告警列表。

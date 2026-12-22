@@ -74,6 +74,11 @@ func (b *boundary) communitySearchAdmin(w http.ResponseWriter, r *http.Request, 
 			b.postBad(w, errMalformed)
 			return
 		}
+		keyword, err = posts.NormalizeSearchKeyword(keyword)
+		if err != nil {
+			b.postBad(w, errMalformed)
+			return
+		}
 		query := posts.SearchQuery{Keyword: keyword, Limit: 20, Sort: posts.SearchRelevance}
 		if _, present := object["channelId"]; present {
 			query.ChannelID, err = stringField(object, "channelId")
@@ -106,7 +111,7 @@ func (b *boundary) communitySearchAdmin(w http.ResponseWriter, r *http.Request, 
 		mode := ""
 		if _, present := object["mode"]; present {
 			mode, err = stringField(object, "mode")
-			if err != nil || mode == "" {
+			if err != nil || (mode != "hybrid" && mode != "lexical") {
 				b.postBad(w, errMalformed)
 				return
 			}

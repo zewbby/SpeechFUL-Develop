@@ -87,7 +87,10 @@ func TestSearchCursorFitsAllChannelsAndBindsSearchKey(t *testing.T) {
 		LastAt: now.Add(-time.Hour), LastOrdinal: 9223372036854775806, Limit: 50,
 		ExpiresAt: now.Add(CursorTTL), FilterRevision: 9223372036854775807,
 		SearchKey:   base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)),
-		SearchGroup: 11, SearchRank: 3, SearchRevision: 9223372036854775807,
+		SearchGroup: 11, SearchRank: 0, SearchRevision: 9223372036854775807,
+		SearchMode: "hybrid", SearchRequestMode: "hybrid",
+		SearchBinding: "abcdefghijklmnopqrstuv", SearchScore: 1.0 / 61.0,
+		SearchLastID: "00000000-0000-4000-8000-000000000099",
 		SearchGroups: strings.Join([]string{
 			"00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002",
 			"00000000-0000-4000-8000-000000000003", "00000000-0000-4000-8000-000000000004",
@@ -106,6 +109,7 @@ func TestSearchCursorFitsAllChannelsAndBindsSearchKey(t *testing.T) {
 	}
 	legacy := position
 	legacy.SearchGroup = 7
+	legacy.SearchMode, legacy.SearchRequestMode, legacy.SearchBinding, legacy.SearchScore, legacy.SearchLastID = "", "", "", 0, ""
 	legacy.SearchGroups = strings.Join(strings.Split(position.SearchGroups, ",")[:7], ",")
 	plain, err := json.Marshal(legacy)
 	if err != nil {

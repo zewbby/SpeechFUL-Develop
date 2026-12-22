@@ -93,3 +93,42 @@ func CosineDistance(a, b []float32) (float64, error) {
 	}
 	return 1 - sim, nil
 }
+
+// CosineDistanceRaw computes cosine distance directly from little-endian
+// float32 raw bytes without allocating a float32 slice. It validates finite
+// values and non-zero norms; invalid stored bytes return false.
+func CosineDistanceRaw(raw []byte, query []float32) (float64, bool) {
+	if len(query) == 0 || len(raw) != 4*len(query) {
+		return 0, false
+	}
+	var dot, nb, nq float64
+	for i, q := range query {
+		fq := float64(q)
+		if math.IsNaN(fq) || math.IsInf(fq, 0) {
+			return 0, false
+		}
+		bits := binary.LittleEndian.Uint32(raw[i*4:])
+		fv := math.Float32frombits(bits)
+		if math.IsNaN(float64(fv)) || math.IsInf(float64(fv), 0) || math.Abs(float64(fv)) > 1e18 {
+			return 0, false
+		}
+		v := float64(fv)
+		dot += v * fq
+		nb += v * v
+		nq += fq * fq
+	}
+	if nb == 0 || nq == 0 {
+		return 0, false
+	}
+	sim := dot / (math.Sqrt(nb) * math.Sqrt(nq))
+	if math.IsNaN(sim) || math.IsInf(sim, 0) {
+		return 0, false
+	}
+	if sim > 1 {
+		sim = 1
+	}
+	if sim < -1 {
+		sim = -1
+	}
+	return 1 - sim, true
+}

@@ -479,9 +479,14 @@ func TestANNRecallAndLiteralBaseline(t *testing.T) {
 		t.Fatalf("hybrid offline: %+v %v", res, err)
 	}
 	vecs := [][]float32{{1, 0, 0, 0}, {0.9, 0.1, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}}
-	recall, err := ANNRecallAtK([]float32{1, 0, 0, 0}, vecs, 2)
-	if err != nil || recall < 0 || recall > 1 {
-		t.Fatal(recall, err)
+	index := BuildANNIndex([]string{"a", "b", "c", "d"}, vecs)
+	results := index.TopK([]float32{1, 0, 0, 0}, 2, 2.0)
+	if len(results) == 0 || results[0].Index != 0 {
+		t.Fatalf("ann index results: %+v", results)
+	}
+	bits := SignBitsBytes([]float32{1, 0, 0, 0})
+	if len(bits) != SignBytesLen || bits[0]&7 != 7 {
+		t.Fatalf("sign bits mismatch: %v", bits[:2])
 	}
 }
 
@@ -504,4 +509,29 @@ func (s *safeLogBuffer) String() string {
 
 func newTestLogger(buf *safeLogBuffer) *slog.Logger {
 	return slog.New(slog.NewTextHandler(buf, nil))
+}
+
+func TestValidateForEnvironmentAndWorkerGate(t *testing.T) {
+	enabledMock := Config{Enabled: true, EmbeddingClient: "mock"}
+	if err := enabledMock.ValidateForEnvironment("prod"); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("production mock search accepted: %v", err)
+	}
+	for _, env := range []string{"dev", "development", "test", "lab", "local"} {
+		if err := enabledMock.ValidateForEnvironment(env); err != nil {
+			t.Fatalf("%s mock search rejected: %v", env, err)
+		}
+	}
+	disabledMock := Config{Enabled: false, EmbeddingClient: "mock"}
+	if err := disabledMock.ValidateForEnvironment("prod"); err != nil {
+		t.Fatalf("disabled mock search rejected: %v", err)
+	}
+	if disabledMock.VectorWorkerActive() {
+		t.Fatal("disabled search without workerEnabled must be inactive")
+	}
+	if !(Config{WorkerEnabled: true}).VectorWorkerActive() {
+		t.Fatal("explicit workerEnabled must activate vector preparation")
+	}
+	if !(Config{Enabled: true}).VectorWorkerActive() {
+		t.Fatal("enabled search must activate vector worker")
+	}
 }
