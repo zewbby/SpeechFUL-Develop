@@ -75,7 +75,7 @@
 
 输入有效关键词并短暂停顿后自动查询标题与正文，全部分类按 SEARCH-01 分组。自动查询不写历史，主动提交或点选历史词才记录。分类无匹配时提供“搜索全部分类”，沿用关键词和排序并重新查询。历史按 SEARCH-04／05 随登录账号同步，按全部范围与各分类分开。标签搜索及点击后的独立精确结果由 [CUSTOM-TAGS-01](../../tasks/CUSTOM-TAGS-01.md) 接入，其交付状态见该任务；热榜沿用相关任务。原搜索确认依据和验收见 [POST-SEARCH-01](../../tasks/POST-SEARCH-01.md)。
 
-> **2026-12-22 SEARCH-REDESIGN-01（阶段一，未合并）**：搜索接口新增可选 `mode=hybrid|lexical`、所有搜索响应新增 `X-Search-Mode` 头与可选结果解释字段；全局开关默认关闭，缺省请求与 `sort=latest`/`postId` 行为保持现网一致；现有客户端不展示正文摘要/高亮，字面匹配语义、分类分组与游标分页保持不变。实现与验证见[任务记录](../../tasks/SEARCH-REDESIGN-01.md)与[运行说明](../operations/search-relevance-phase1.md)。
+> **2026-12-22 SEARCH-REDESIGN-01（阶段一，未合并）**：搜索接口新增可选 `mode=hybrid|lexical`、所有搜索响应新增 `X-Search-Mode` 头与可选结果解释字段；全局开关默认关闭，缺省请求与 `sort=latest`/`postId` 行为保持现网一致；现有客户端不展示正文摘要/高亮，字面匹配语义、分类分组与游标分页保持不变。实现与验证见[任务记录](../../tasks/SEARCH-REDESIGN-01.md)与[运行说明](../../operations/search-relevance-phase1.md)。
 
 ### SEARCH-01：全局文字搜索
 
