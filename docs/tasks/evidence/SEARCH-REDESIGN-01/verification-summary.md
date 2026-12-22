@@ -1,6 +1,6 @@
 # SEARCH-REDESIGN-01 复核返工验证摘要（2026-12-22）
 
-被测代码：分支 `codex/feat/search-redesign`，基线 `aa6411c`；前序实现 `ba9081e`、`208b925`，首轮返工 `67bca59`、`f6d0357`，本轮遗留项修复代码提交见 `docs/tasks/SEARCH-REDESIGN-01.md`。
+被测代码：分支 `codex/feat/search-redesign`，基线 `aa6411c`；前序实现 `ba9081e`、`208b925`，首轮返工 `67bca59`、`f6d0357`，本轮遗留项修复提交 `0f1797fca53576a51e9603eec07657fba332fe7f`（本摘要与任务记录随后的 docs 提交）。
 环境：WSL2 Ubuntu 24.04；Go 1.22.2；PostgreSQL 16.16（一次性私有库、私有 socket）；Goose v3.22.1（`/mnt/e/Hnuhole-env/linux/bin/goose`）；Flutter 3.47.5 / Dart 3.13.4；Python PyYAML 6.0.1 + openapi-spec-validator 0.9.0。
 
 ## Go 格式/构建/静态检查/单元与竞态
