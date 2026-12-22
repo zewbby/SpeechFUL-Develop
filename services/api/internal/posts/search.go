@@ -20,6 +20,9 @@ type SearchQuery struct {
 	Cursor        string
 	Limit         int
 	RecordHistory bool
+	// Mode is the optional request mode: "" (omitted, defaults to hybrid),
+	// "hybrid" or "lexical". It never changes existing request semantics.
+	Mode string
 }
 
 type SearchHistory struct {

@@ -228,6 +228,14 @@ func NewCommunityEndpoints(options CommunityOptions) (*Endpoints, error) {
 				b.communityModerationAccessPublic(w, r, options.ModerationAccess, options.Passwords)
 				return
 			}
+			if isSearchAdminPath(r.URL.Path) {
+				if enabled, ok := options.Backend.(interface{ ModerationEnabled() bool }); ok && !enabled.ModerationEnabled() {
+					b.postFail(w, 503, "SERVICE_UNAVAILABLE", 0)
+					return
+				}
+				b.communitySearchAdmin(w, r, options.Backend)
+				return
+			}
 			if isModerationPath(r.URL.Path) {
 				if enabled, ok := options.Backend.(interface{ ModerationEnabled() bool }); ok && !enabled.ModerationEnabled() {
 					b.postFail(w, 503, "SERVICE_UNAVAILABLE", 0)

@@ -1,0 +1,252 @@
+{
+  "docs": 100000,
+  "rounds": 3,
+  "queries": 6,
+  "dimension": 1024,
+  "seed": 20261222,
+  "concurrency": 1,
+  "environment": "synthetic-local-mock+ann-lsh",
+  "completed": true,
+  "cases": [
+    {
+      "category": "exact",
+      "keyword": "二手自行车 周末拼车 0000",
+      "literal": {
+        "count": 3,
+        "p50": 3.822,
+        "p95": 8.401,
+        "p99": 8.401
+      },
+      "hybridCacheHit": {
+        "count": 3,
+        "p50": 11.519,
+        "p95": 11.869,
+        "p99": 11.869
+      },
+      "hybridCacheMiss": {
+        "count": 3,
+        "p50": 11.292,
+        "p95": 20.365,
+        "p99": 20.365
+      },
+      "samplesLiteralMs": [
+        3.822,
+        8.401,
+        3.495
+      ],
+      "samplesCacheHitMs": [
+        11.869,
+        11.519,
+        11.007
+      ],
+      "samplesCacheMissMs": [
+        20.365,
+        11.196,
+        11.292
+      ]
+    },
+    {
+      "category": "identifier",
+      "keyword": "HN-2026-000001",
+      "literal": {
+        "count": 3,
+        "p50": 3.352,
+        "p95": 3.36,
+        "p99": 3.36
+      },
+      "hybridCacheHit": {
+        "count": 3,
+        "p50": 6.884,
+        "p95": 7.068,
+        "p99": 7.068
+      },
+      "hybridCacheMiss": {
+        "count": 3,
+        "p50": 6.582,
+        "p95": 6.741,
+        "p99": 6.741
+      },
+      "samplesLiteralMs": [
+        3.352,
+        3.36,
+        3.175
+      ],
+      "samplesCacheHitMs": [
+        6.884,
+        6.749,
+        7.068
+      ],
+      "samplesCacheMissMs": [
+        6.741,
+        6.58,
+        6.582
+      ]
+    },
+    {
+      "category": "paraphrase",
+      "keyword": "图书馆 自习 复习",
+      "literal": {
+        "count": 3,
+        "p50": 4.358,
+        "p95": 4.656,
+        "p99": 4.656
+      },
+      "hybridCacheHit": {
+        "count": 3,
+        "p50": 18.33,
+        "p95": 19.119,
+        "p99": 19.119
+      },
+      "hybridCacheMiss": {
+        "count": 3,
+        "p50": 17.911,
+        "p95": 18.103,
+        "p99": 18.103
+      },
+      "samplesLiteralMs": [
+        4.656,
+        4.358,
+        4.279
+      ],
+      "samplesCacheHitMs": [
+        18.33,
+        17.598,
+        19.119
+      ],
+      "samplesCacheMissMs": [
+        17.879,
+        18.103,
+        17.911
+      ]
+    },
+    {
+      "category": "colloquial",
+      "keyword": "出个自行车有人要吗",
+      "literal": {
+        "count": 3,
+        "p50": 4.332,
+        "p95": 4.45,
+        "p99": 4.45
+      },
+      "hybridCacheHit": {
+        "count": 3,
+        "p50": 11.465,
+        "p95": 11.731,
+        "p99": 11.731
+      },
+      "hybridCacheMiss": {
+        "count": 3,
+        "p50": 11.673,
+        "p95": 12.001,
+        "p99": 12.001
+      },
+      "samplesLiteralMs": [
+        4.332,
+        4.322,
+        4.45
+      ],
+      "samplesCacheHitMs": [
+        11.465,
+        11.731,
+        11.426
+      ],
+      "samplesCacheMissMs": [
+        12.001,
+        11.673,
+        11.37
+      ]
+    },
+    {
+      "category": "typo_pinyin",
+      "keyword": "tushuguan zixi",
+      "literal": {
+        "count": 3,
+        "p50": 3.266,
+        "p95": 3.769,
+        "p99": 3.769
+      },
+      "hybridCacheHit": {
+        "count": 3,
+        "p50": 29.026,
+        "p95": 30.425,
+        "p99": 30.425
+      },
+      "hybridCacheMiss": {
+        "count": 3,
+        "p50": 29.816,
+        "p95": 31.852,
+        "p99": 31.852
+      },
+      "samplesLiteralMs": [
+        3.769,
+        3.188,
+        3.266
+      ],
+      "samplesCacheHitMs": [
+        26.972,
+        30.425,
+        29.026
+      ],
+      "samplesCacheMissMs": [
+        29.816,
+        29.651,
+        31.852
+      ]
+    },
+    {
+      "category": "garbage",
+      "keyword": "zzzzxxxxyyyy",
+      "literal": {
+        "count": 3,
+        "p50": 3.672,
+        "p95": 4.015,
+        "p99": 4.015
+      },
+      "hybridCacheHit": {
+        "count": 3,
+        "p50": 28.659,
+        "p95": 29.768,
+        "p99": 29.768
+      },
+      "hybridCacheMiss": {
+        "count": 3,
+        "p50": 30.698,
+        "p95": 36.22,
+        "p99": 36.22
+      },
+      "samplesLiteralMs": [
+        3.536,
+        4.015,
+        3.672
+      ],
+      "samplesCacheHitMs": [
+        28.659,
+        28.367,
+        29.768
+      ],
+      "samplesCacheMissMs": [
+        36.22,
+        29.663,
+        30.698
+      ]
+    }
+  ],
+  "totalLiteral": {
+    "count": 18,
+    "p50": 3.769,
+    "p95": 8.401,
+    "p99": 8.401
+  },
+  "totalCacheHit": {
+    "count": 18,
+    "p50": 11.869,
+    "p95": 30.425,
+    "p99": 30.425
+  },
+  "totalCacheMiss": {
+    "count": 18,
+    "p50": 17.879,
+    "p95": 36.22,
+    "p99": 36.22
+  }
+}

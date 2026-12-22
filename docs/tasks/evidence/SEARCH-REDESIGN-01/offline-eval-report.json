@@ -1,0 +1,168 @@
+{
+  "version": "search-eval-v1",
+  "split": "",
+  "params": {
+    "candidatePool": 200,
+    "corpus": 120,
+    "embeddingClient": "mock-local",
+    "embeddingDimension": 1024,
+    "embeddingModel": "BAAI/bge-m3",
+    "exactMatchBoost": 1,
+    "formatVersion": "v1",
+    "lexicalWeight": 1,
+    "maxCosineDistance": 0.55,
+    "paramsVersion": "rrf-v1:f445131317172188",
+    "queries": 150,
+    "rrfK": 60,
+    "semanticTopK": 200,
+    "semanticWeight": 1
+  },
+  "baseline": {
+    "colloquial": {
+      "queries": 25,
+      "ndcgAt10": 0,
+      "ndcgAt20": 0,
+      "recallAt50": 0,
+      "mrrAt10": 0,
+      "zeroResultRate": 1
+    },
+    "exact": {
+      "queries": 25,
+      "ndcgAt10": 1,
+      "ndcgAt20": 1,
+      "recallAt50": 1,
+      "mrrAt10": 1,
+      "zeroResultRate": 0,
+      "exactNonDegraded": 1
+    },
+    "garbage": {
+      "queries": 25,
+      "ndcgAt10": 0,
+      "ndcgAt20": 0,
+      "recallAt50": 0,
+      "mrrAt10": 0,
+      "zeroResultRate": 1
+    },
+    "identifier": {
+      "queries": 25,
+      "ndcgAt10": 1,
+      "ndcgAt20": 1,
+      "recallAt50": 1,
+      "mrrAt10": 1,
+      "zeroResultRate": 0,
+      "exactNonDegraded": 1
+    },
+    "overall": {
+      "queries": 150,
+      "ndcgAt10": 0.3333333333333333,
+      "ndcgAt20": 0.3333333333333333,
+      "recallAt50": 0.3333333333333333,
+      "mrrAt10": 0.3333333333333333,
+      "zeroResultRate": 0.6666666666666666,
+      "exactNonDegraded": 1
+    },
+    "paraphrase": {
+      "queries": 25,
+      "ndcgAt10": 0,
+      "ndcgAt20": 0,
+      "recallAt50": 0,
+      "mrrAt10": 0,
+      "zeroResultRate": 1
+    },
+    "typo_pinyin": {
+      "queries": 25,
+      "ndcgAt10": 0,
+      "ndcgAt20": 0,
+      "recallAt50": 0,
+      "mrrAt10": 0,
+      "zeroResultRate": 1
+    }
+  },
+  "hybrid": {
+    "colloquial": {
+      "queries": 25,
+      "ndcgAt10": 0.39659844935546085,
+      "ndcgAt20": 0.39659844935546085,
+      "recallAt50": 0.72,
+      "mrrAt10": 0.29476190476190484,
+      "zeroResultRate": 0.24,
+      "semCountMean": 5.08
+    },
+    "exact": {
+      "queries": 25,
+      "ndcgAt10": 1,
+      "ndcgAt20": 1,
+      "recallAt50": 1,
+      "mrrAt10": 1,
+      "zeroResultRate": 0,
+      "exactNonDegraded": 1,
+      "semCountMean": 7.52
+    },
+    "garbage": {
+      "queries": 25,
+      "ndcgAt10": 0,
+      "ndcgAt20": 0,
+      "recallAt50": 0,
+      "mrrAt10": 0,
+      "zeroResultRate": 1
+    },
+    "identifier": {
+      "queries": 25,
+      "ndcgAt10": 1,
+      "ndcgAt20": 1,
+      "recallAt50": 1,
+      "mrrAt10": 1,
+      "zeroResultRate": 0,
+      "exactNonDegraded": 1
+    },
+    "overall": {
+      "queries": 150,
+      "ndcgAt10": 0.41363927324971983,
+      "ndcgAt20": 0.41363927324971983,
+      "recallAt50": 0.47333333333333333,
+      "mrrAt10": 0.39468253968253975,
+      "zeroResultRate": 0.5133333333333333,
+      "exactNonDegraded": 1
+    },
+    "paraphrase": {
+      "queries": 25,
+      "ndcgAt10": 0.0852371901428583,
+      "ndcgAt20": 0.0852371901428583,
+      "recallAt50": 0.12,
+      "mrrAt10": 0.07333333333333333,
+      "zeroResultRate": 0.84,
+      "semCountMean": 0.56
+    },
+    "typo_pinyin": {
+      "queries": 25,
+      "ndcgAt10": 0,
+      "ndcgAt20": 0,
+      "recallAt50": 0,
+      "mrrAt10": 0,
+      "zeroResultRate": 1
+    }
+  },
+  "baselineOverall": {
+    "queries": 150,
+    "ndcgAt10": 0.3333333333333333,
+    "ndcgAt20": 0.3333333333333333,
+    "recallAt50": 0.3333333333333333,
+    "mrrAt10": 0.3333333333333333,
+    "zeroResultRate": 0.6666666666666666,
+    "exactNonDegraded": 1
+  },
+  "hybridOverall": {
+    "queries": 150,
+    "ndcgAt10": 0.41363927324971983,
+    "ndcgAt20": 0.41363927324971983,
+    "recallAt50": 0.47333333333333333,
+    "mrrAt10": 0.39468253968253975,
+    "zeroResultRate": 0.5133333333333333,
+    "exactNonDegraded": 1
+  },
+  "semCountDistribution": {
+    "0": 140,
+    "10": 10
+  },
+  "annRecallAt50": 1
+}

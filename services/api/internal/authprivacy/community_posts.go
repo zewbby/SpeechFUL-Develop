@@ -14,6 +14,7 @@ import (
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/postmedia"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/posts"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/readtiming"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/searchrelevance"
 )
 
 // PostConfig 的三份用途密钥独立于认证材料；只在启动时装配。
@@ -23,6 +24,12 @@ type PostConfig struct {
 	PreparedFeedReads, PreparedMediaReads bool
 	LegacyListReads                       bool
 	SearchDocuments                       bool
+	// Search enables phase-one hybrid search. Nil preserves the existing
+	// literal-only contract; Config.Enabled defaults to false.
+	Search          *searchrelevance.Config
+	SearchEmbedding searchrelevance.EmbeddingClient
+	SearchCache     searchrelevance.VectorCache
+	SearchMetrics   *searchrelevance.Metrics
 }
 type postServices struct {
 	homePage                   *homeFeedCache
@@ -34,6 +41,7 @@ type postServices struct {
 	tagsEnabled                bool
 	typedSearchEnabled         bool
 	searchDocuments            bool
+	search                     *searchServices
 	hiddenPostsEnabled         bool
 	preparedFeedReads          bool
 	preparedMediaReads         bool
@@ -44,6 +52,8 @@ type PostResponse struct {
 	Value                 any
 	ExpiresAt, ServerTime time.Time
 	InteractionVersion    string
+	// SearchMode is the X-Search-Mode response header for search responses.
+	SearchMode string
 }
 type PostError struct {
 	Code               string
@@ -86,10 +96,17 @@ func (c *Community) WithPosts(ctx context.Context, config PostConfig) (*Communit
 			return nil, err
 		}
 	}
+	var search *searchServices
+	if config.Search != nil {
+		search, err = c.newSearchServices(ctx, config)
+		if err != nil {
+			return nil, err
+		}
+	}
 	clone := *c
 	clone.posts = &postServices{commands: commands, cursors: cursors,
 		preparedFeedReads: config.PreparedFeedReads, preparedMediaReads: config.PreparedMediaReads,
-		searchDocuments: config.SearchDocuments}
+		searchDocuments: config.SearchDocuments, search: search}
 	if err = c.pool.QueryRow(ctx, `SELECT to_regclass('c_posts.hidden_posts') IS NOT NULL`).Scan(&clone.posts.hiddenPostsEnabled); err != nil {
 		return nil, err
 	}

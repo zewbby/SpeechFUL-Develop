@@ -204,12 +204,22 @@ func (a PublicAuthor) MarshalJSON() ([]byte, error) {
 }
 
 type PublicPostCard struct {
-	Tags        []string     `json:"tags,omitempty"`
-	PostID      string       `json:"postId"`
-	ChannelID   string       `json:"channelId"`
-	Title       string       `json:"title"`
-	Author      PublicAuthor `json:"author"`
-	PublishedAt time.Time    `json:"publishedAt"`
+	Tags        []string           `json:"tags,omitempty"`
+	PostID      string             `json:"postId"`
+	ChannelID   string             `json:"channelId"`
+	Title       string             `json:"title"`
+	Author      PublicAuthor       `json:"author"`
+	PublishedAt time.Time          `json:"publishedAt"`
+	Explanation *SearchExplanation `json:"explanation,omitempty"`
+}
+
+// SearchExplanation is the optional, client-ignorable result explanation.
+// It contains only matched field names and a bounded body snippet; internal
+// route ranks and fused scores are never exposed here.
+type SearchExplanation struct {
+	MatchedFields []string `json:"matchedFields,omitempty"`
+	Snippet       string   `json:"snippet,omitempty"`
+	Semantic      bool     `json:"semantic,omitempty"`
 }
 
 type PublicPost struct {

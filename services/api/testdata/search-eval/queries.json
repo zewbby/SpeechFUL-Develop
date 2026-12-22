@@ -1,0 +1,902 @@
+[
+  {
+    "id": "q-001",
+    "text": "二手自行车转让",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-002",
+    "text": "图书馆自习占座（2号分类）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-003",
+    "text": "高等数学期末复习资料（3号分类）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-004",
+    "text": "宿舍台灯出售（4号分类）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-005",
+    "text": "校园卡丢失招领（5号分类）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-006",
+    "text": "羽毛球拍拼单（6号分类）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-007",
+    "text": "考研英语单词书",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-008",
+    "text": "周末拼车回家（2号分类）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-009",
+    "text": "电风扇低价出（3号分类）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-010",
+    "text": "计算机二级报名（4号分类）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-011",
+    "text": "篮球约球组队（5号分类）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-012",
+    "text": "旧教材回收（6号分类）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-013",
+    "text": "校园网故障报修",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-014",
+    "text": "食堂新窗口推荐（2号分类）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-015",
+    "text": "摄影社团招新（3号分类）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q-016",
+    "text": "兼职家教信息（4号分类）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "q-017",
+    "text": "自行车锁转让（5号分类）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "q-018",
+    "text": "宿舍收纳箱（6号分类）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "q-019",
+    "text": "期末复习占座",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "q-020",
+    "text": "足球比赛观赛（2号分类）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "q-021",
+    "text": "二手自行车转让（3号分类）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "q-022",
+    "text": "图书馆自习占座（4号分类）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "q-023",
+    "text": "高等数学期末复习资料（5号分类）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "q-024",
+    "text": "宿舍台灯出售（6号分类）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "q-025",
+    "text": "校园卡丢失招领",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "q-026",
+    "text": "HN-2026-0001",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-027",
+    "text": "HN-2026-0008",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-028",
+    "text": "HN-2026-0015",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-029",
+    "text": "HN-2026-0022",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-030",
+    "text": "HN-2026-0029",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-031",
+    "text": "HN-2026-0036",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-032",
+    "text": "HN-2026-0037",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-033",
+    "text": "HN-2026-0044",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-034",
+    "text": "HN-2026-0051",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-035",
+    "text": "HN-2026-0058",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-036",
+    "text": "HN-2026-0065",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-037",
+    "text": "HN-2026-0072",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-038",
+    "text": "HN-2026-0073",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-039",
+    "text": "HN-2026-0080",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-040",
+    "text": "HN-2026-0087",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "q-041",
+    "text": "HN-2026-0094",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "q-042",
+    "text": "HN-2026-0101",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "q-043",
+    "text": "HN-2026-0108",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "q-044",
+    "text": "HN-2026-0109",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "q-045",
+    "text": "HN-2026-0116",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "q-046",
+    "text": "HN-2026-0003",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "q-047",
+    "text": "HN-2026-0010",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "q-048",
+    "text": "HN-2026-0017",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "q-049",
+    "text": "HN-2026-0024",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "q-050",
+    "text": "HN-2026-0025",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "q-051",
+    "text": "闲置单车出售",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-052",
+    "text": "阅览室复习位置",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-053",
+    "text": "微积分考试重点",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-054",
+    "text": "寝室照明灯便宜出",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-055",
+    "text": "饭卡遗失认领",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-056",
+    "text": "球拍团购一起买",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-057",
+    "text": "研究生入学考试词汇",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-058",
+    "text": "顺风车去车站",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-059",
+    "text": "小风扇转让",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-060",
+    "text": "计算机等级考试报名",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-061",
+    "text": "找人一起打篮球",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-062",
+    "text": "课本回收再利用",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-063",
+    "text": "网络断网维修",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-064",
+    "text": "餐厅新店测评",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-065",
+    "text": "拍照兴趣小组纳新",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "q-066",
+    "text": "找家教工作",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "q-067",
+    "text": "单车防盗锁出售",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "q-068",
+    "text": "寝室整理箱",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "q-069",
+    "text": "考试周教室座位",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "q-070",
+    "text": "看球赛找搭子",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "q-071",
+    "text": "闲置单车出售",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "q-072",
+    "text": "阅览室复习位置",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "q-073",
+    "text": "微积分考试重点",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "q-074",
+    "text": "寝室照明灯便宜出",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "q-075",
+    "text": "饭卡遗失认领",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "q-076",
+    "text": "出个自行车有人要吗",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-077",
+    "text": "晚上去图书馆学习找座",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-078",
+    "text": "高数期末怎么复习",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-079",
+    "text": "宿舍台灯有人收吗",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-080",
+    "text": "谁丢饭卡了来领",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-081",
+    "text": "有没有人一起拼羽毛球拍",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-082",
+    "text": "考研英语资料转让",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-083",
+    "text": "周五有一起拼车的吗",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-084",
+    "text": "出个小风扇宿舍用",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-085",
+    "text": "计算机二级啥时候报名",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-086",
+    "text": "周末打篮球来人",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-087",
+    "text": "旧书回收有人要吗",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-088",
+    "text": "校园网连不上怎么办",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-089",
+    "text": "食堂新开的窗口好吃吗",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-090",
+    "text": "摄影社招新了",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q-091",
+    "text": "周末家教兼职有吗",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "q-092",
+    "text": "出个自行车锁",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "q-093",
+    "text": "宿舍收纳箱便宜卖",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "q-094",
+    "text": "期末复习找座位",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "q-095",
+    "text": "周六一起看足球吗",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "q-096",
+    "text": "出个自行车有人要吗",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "q-097",
+    "text": "晚上去图书馆学习找座",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "q-098",
+    "text": "高数期末怎么复习",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "q-099",
+    "text": "宿舍台灯有人收吗",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "q-100",
+    "text": "谁丢饭卡了来领",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "q-101",
+    "text": "ershou zixingche",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-102",
+    "text": "tushuguan zixi",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-103",
+    "text": "gaoshu fuxi",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-104",
+    "text": "sushe taideng",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-105",
+    "text": "xiaoyuanka zhaoling",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-106",
+    "text": "yumaoqiu paidan",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-107",
+    "text": "kaoyan yingyu",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-108",
+    "text": "pinche huijia",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-109",
+    "text": "dianfengshan",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-110",
+    "text": "jisuanji erji",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-111",
+    "text": "lanqiu zudui",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-112",
+    "text": "jiucai huishou",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-113",
+    "text": "xiaoyuanwang baoxiu",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-114",
+    "text": "shitang tuijian",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-115",
+    "text": "sheying zhaoxin",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "q-116",
+    "text": "jianzhi jiajiao",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "q-117",
+    "text": "zixingchesuo",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "q-118",
+    "text": "shounaxiang",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "q-119",
+    "text": "qimo zhanzuo",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "q-120",
+    "text": "zuqiu guansai",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "q-121",
+    "text": "ershou zixingche",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "q-122",
+    "text": "tushuguan zixi",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "q-123",
+    "text": "gaoshu fuxi",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "q-124",
+    "text": "sushe taideng",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "q-125",
+    "text": "xiaoyuanka zhaoling",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "q-126",
+    "text": "asdfghjkl qwerty",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-127",
+    "text": "zzzzxxxxyyyy",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-128",
+    "text": "!!!???...",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-129",
+    "text": "1234567890abcdef",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-130",
+    "text": "lorem ipsum dolor",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-131",
+    "text": "xkcd 42",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-132",
+    "text": "~~~^^^\u0026\u0026\u0026",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-133",
+    "text": "😀😀😀😀",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-134",
+    "text": "qqqwwwweee",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-135",
+    "text": "不存在的乱码词甲乙丙",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-136",
+    "text": "null null null",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-137",
+    "text": "0xdeadbeef",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-138",
+    "text": "pppppppp",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-139",
+    "text": "mmmmnnnn",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-140",
+    "text": "abcabcabcabc",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "q-141",
+    "text": "测试乱码一",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "q-142",
+    "text": "测试乱码二",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "q-143",
+    "text": "jkl;jkl;",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "q-144",
+    "text": "random gibberish",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "q-145",
+    "text": "%%%$$$###",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "q-146",
+    "text": "中文乱码不存在",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "q-147",
+    "text": "z9y8x7w6",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "q-148",
+    "text": "foo bar baz qux",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "q-149",
+    "text": "____----____",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "q-150",
+    "text": "final garbage token",
+    "category": "garbage",
+    "split": "holdout"
+  }
+]

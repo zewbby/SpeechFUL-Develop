@@ -47,6 +47,13 @@ type CursorPosition struct {
 	SearchGroup    int       `json:"searchGroup,omitempty"`
 	SearchRank     int       `json:"searchRank,omitempty"`
 	SearchRevision int64     `json:"searchRevision,omitempty"`
+	// Phase-one hybrid search binding. Empty fields preserve legacy lexical
+	// cursors created before the feature existed.
+	SearchMode        string  `json:"searchMode,omitempty"`
+	SearchRequestMode string  `json:"searchRequestMode,omitempty"`
+	SearchBinding     string  `json:"searchBinding,omitempty"`
+	SearchScore       float64 `json:"searchScore,omitempty"`
+	SearchLastID      string  `json:"searchLastId,omitempty"`
 }
 
 type CursorCodec struct {
@@ -179,6 +186,24 @@ func validSearchPosition(position CursorPosition) bool {
 	if position.FilterRevision < 0 || position.SearchRevision < 0 || position.LastOrdinal < 1 || position.LastOrdinal > position.Ceiling ||
 		position.LastID != "" || position.SearchRank < 0 || position.SearchRank > 3 {
 		return false
+	}
+	hybrid := position.SearchMode == "hybrid" || position.SearchMode == "trgm_fallback"
+	if position.SearchMode != "" {
+		if position.SearchMode != "hybrid" && position.SearchMode != "lexical_only" && position.SearchMode != "lexical_fallback" && position.SearchMode != "trgm_fallback" {
+			return false
+		}
+		if position.SearchRequestMode != "hybrid" && position.SearchRequestMode != "lexical" {
+			return false
+		}
+		if position.SearchBinding == "" || len(position.SearchBinding) > 64 {
+			return false
+		}
+		if hybrid && (position.SearchLastID == "" || !validID(position.SearchLastID) || position.SearchScore < 0) {
+			return false
+		}
+		if !hybrid && position.SearchLastID != "" {
+			return false
+		}
 	}
 	digest, err := base64.RawURLEncoding.Strict().DecodeString(position.SearchKey)
 	if err != nil || len(digest) != 32 {

@@ -258,6 +258,11 @@ func (b *boundary) communityPostsPublic(w http.ResponseWriter, r *http.Request, 
 		b.postBad(w, errMalformed)
 		return
 	}
+	if route.kind == postSearchRoute {
+		// Search responses always carry X-Search-Mode, including auth and
+		// validation failures before the backend is reached.
+		w.Header().Set("X-Search-Mode", "lexical_only")
+	}
 	if values := r.Header.Values("X-Post-Tags"); len(values) > 1 || len(values) == 1 && values[0] != "v1" {
 		b.postBad(w, errMalformed)
 		return
@@ -1127,6 +1132,11 @@ func strictPostValue(value any, route postRoute) (any, error) {
 			if (route.kind == authprivacy.PostChannelFeed || (route.kind == postSearchRoute || route.kind == postTagRoute) && route.id != "") && post.ChannelID != route.id || !validPublicPostCard(post) {
 				return nil, errMalformed
 			}
+			if post.Explanation != nil {
+				if route.kind != postSearchRoute || !validSearchExplanation(post.Explanation) {
+					return nil, errMalformed
+				}
+			}
 		}
 		return result, nil
 	case authprivacy.PostDetail:
@@ -1236,4 +1246,28 @@ func stripPostTagFields(value any) {
 			stripPostTagFields(child)
 		}
 	}
+}
+
+// validSearchExplanation bounds the optional explanation to safe, client-safe
+// fields. Internal ranks/scores are not part of the DTO.
+func validSearchExplanation(ex *posts.SearchExplanation) bool {
+	if ex == nil {
+		return true
+	}
+	if len(ex.MatchedFields) > 3 || len([]rune(ex.Snippet)) > 256 {
+		return false
+	}
+	seen := make(map[string]bool, len(ex.MatchedFields))
+	for _, f := range ex.MatchedFields {
+		if (f != "title" && f != "tags" && f != "body") || seen[f] {
+			return false
+		}
+		seen[f] = true
+	}
+	for _, r := range ex.Snippet {
+		if r == 0 || (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f {
+			return false
+		}
+	}
+	return true
 }

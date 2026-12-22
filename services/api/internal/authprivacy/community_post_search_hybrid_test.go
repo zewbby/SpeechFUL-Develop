@@ -1,0 +1,441 @@
+package authprivacy
+
+import (
+	"context"
+	"errors"
+	"os"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/posts"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/searchrelevance"
+)
+
+func enableSearchLab(t *testing.T, l *lab, cfg searchrelevance.Config, client searchrelevance.EmbeddingClient) PostConfig {
+	t.Helper()
+	config := PostConfig{Environment: "text-post-lab", Search: &cfg, SearchEmbedding: client}
+	for _, key := range []*[32]byte{&config.KeyKey, &config.FingerprintKey, &config.CursorKey} {
+		value, err := random32()
+		if err != nil {
+			t.Fatal(err)
+		}
+		*key = value
+	}
+	var err error
+	l.c, err = l.c.WithPosts(context.Background(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return config
+}
+
+func searchPage(t *testing.T, l *lab, token [32]byte, query posts.SearchQuery) (posts.FeedPage, string) {
+	t.Helper()
+	response, err := l.c.SearchPosts(context.Background(), token, query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, ok := response.Value.(posts.FeedPage)
+	if !ok || page.Items == nil {
+		t.Fatal("missing search page")
+	}
+	return page, response.SearchMode
+}
+
+func processAllVectors(t *testing.T, l *lab) int {
+	t.Helper()
+	processed := 0
+	for i := 0; i < 100; i++ {
+		ok, err := l.c.ProcessSearchVectorTask(context.Background(), "test-worker")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+		processed++
+	}
+	return processed
+}
+
+func TestHybridSearchModeFusionAndCursorPostgres(t *testing.T) {
+	l := newLab(t)
+	ctx := context.Background()
+	cfg := searchrelevance.Config{Enabled: true, RolloutPercent: 100, EmbeddingModel: "mock-model", EmbeddingDimension: 16, MaxCosineDistance: 0.55}
+	enableSearchLab(t, l, cfg, nil)
+	owner := sessionTestAccount(t, l, "hybrid_owner")
+	reader := sessionTestAccount(t, l, "hybrid_reader")
+	channels := feedTestChannels(t, l)
+	identity := identityChange(t, l.c, owner.SessionToken, "CREATE", uuid.Nil, "混合作者").IdentityID
+	intent := postTestIntent(t, l, identity)
+	publish := func(channel, title, body string, tags []string) string {
+		t.Helper()
+		intent.ChannelID, intent.Title, intent.Body, intent.Tags = channel, title, body, tags
+		created := postTestCommand(t, l, owner.SessionToken, postTestKey(t), intent)
+		postTestPublish(t, l)
+		return created.PostID
+	}
+	exact := publish(channels[0], "图书馆自习", "安静学习的地方", []string{"图书馆", "自习"})
+	semanticOnly := publish(channels[0], "阅览室安静", "图书馆 自习 氛围", []string{"学习"})
+	bodyHit := publish(channels[1], "晚间安排", "今晚一起去图书馆 自习", nil)
+	hidden := publish(channels[0], "图书馆 自习 隐藏", "不应出现", nil)
+	mustExec(t, l.cp, `UPDATE c_posts.posts SET moderation_hidden=true WHERE post_id=$1`, hidden)
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_vector_tasks WHERE state='pending'`); n < 3 {
+		t.Fatalf("publish did not enqueue vector tasks: %d", n)
+	}
+	processAllVectors(t, l)
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_embeddings WHERE post_id=$1`, hidden); n != 0 {
+		t.Fatal("hidden post kept an embedding")
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_embeddings WHERE post_id IN ($1,$2,$3)`, exact, semanticOnly, bodyHit); n != 3 {
+		t.Fatalf("valid embeddings missing: %d", n)
+	}
+	// Literal exact title remains first; semantic-only content is recalled by a
+	// whitespace-separated query that has no literal substring match.
+	page, mode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Limit: 2})
+	if mode != searchrelevance.ModeHybrid {
+		t.Fatalf("mode = %s", mode)
+	}
+	if len(page.Items) != 2 || page.NextCursor == nil {
+		t.Fatalf("hybrid page: %+v", page)
+	}
+	if page.Items[0].PostID != exact && page.Items[0].PostID != semanticOnly {
+		t.Fatalf("unexpected leading item: %+v", page.Items)
+	}
+	seen := map[string]bool{}
+	for _, item := range page.Items {
+		if item.PostID == hidden {
+			t.Fatal("hidden post leaked into hybrid results")
+		}
+		seen[item.PostID] = true
+		if item.Explanation == nil {
+			t.Fatalf("missing explanation: %+v", item)
+		}
+	}
+	// Follow cursor to completion with no duplicates.
+	cursor := *page.NextCursor
+	for i := 0; i < 10 && cursor != ""; i++ {
+		next, nextMode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Limit: 2, Cursor: cursor})
+		if nextMode != mode {
+			t.Fatalf("continuation mode changed: %s -> %s", mode, nextMode)
+		}
+		for _, item := range next.Items {
+			if seen[item.PostID] {
+				t.Fatalf("duplicate post across pages: %s", item.PostID)
+			}
+			seen[item.PostID] = true
+		}
+		if next.NextCursor == nil {
+			cursor = ""
+		} else {
+			cursor = *next.NextCursor
+		}
+	}
+	if len(seen) != 3 {
+		t.Fatalf("pagination lost or added posts: %v", seen)
+	}
+	// Cursor + inconsistent request mode must be rejected.
+	first, _ := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Limit: 1})
+	if first.NextCursor == nil {
+		t.Fatal("missing fixture cursor")
+	}
+	if _, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Limit: 1, Cursor: *first.NextCursor, Mode: searchrelevance.RequestModeLexical}); !errors.Is(err, posts.ErrCursorInvalid) {
+		t.Fatalf("cursor accepted with changed mode: %v", err)
+	}
+	// Explicit lexical returns the established literal-only behavior.
+	lex, lexMode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Mode: searchrelevance.RequestModeLexical})
+	if lexMode != searchrelevance.ModeLexicalOnly || len(lex.Items) != 2 {
+		t.Fatalf("lexical mode changed literal semantics: %s %+v", lexMode, lex.Items)
+	}
+	for _, item := range lex.Items {
+		if item.Explanation != nil {
+			t.Fatalf("lexical mode exposed explanation: %+v", item)
+		}
+	}
+	// latest bypasses semantic fusion.
+	latest, latestMode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Sort: posts.SearchLatest})
+	if latestMode != searchrelevance.ModeLexicalOnly || len(latest.Items) != 2 {
+		t.Fatalf("latest used hybrid: %s %+v", latestMode, latest.Items)
+	}
+	// Tag-only reorder must not change the canonical hash or enqueue a task.
+	beforeHash := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_embedding_state WHERE post_id=$1 AND content_hash<>''`, exact)
+	_ = beforeHash
+	oldHash := ""
+	if err := l.cp.QueryRow(ctx, `SELECT content_hash FROM c_posts.post_search_embedding_state WHERE post_id=$1`, exact).Scan(&oldHash); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, l.cp, `UPDATE c_posts.posts SET tags=ARRAY['自习','图书馆'] WHERE post_id=$1`, exact)
+	newHash := ""
+	if err := l.cp.QueryRow(ctx, `SELECT content_hash FROM c_posts.post_search_embedding_state WHERE post_id=$1`, exact).Scan(&newHash); err != nil {
+		t.Fatal(err)
+	}
+	if oldHash != newHash {
+		t.Fatal("tag reorder changed canonical content hash")
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_vector_tasks WHERE post_id=$1`, exact); n != 0 {
+		t.Fatal("tag reorder enqueued a vector task")
+	}
+	// Editing content invalidates the old cursor and enqueues a new task.
+	read, err := l.c.ReadPostEdit(ctx, owner.SessionToken, exact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot := read.Value.(posts.EditSnapshot)
+	if _, err := l.c.SavePostEdit(ctx, owner.SessionToken, exact, postTestKey(t), posts.EditInput{
+		Revision: snapshot.Revision, Title: "图书馆自习 新标题", Body: snapshot.Post.Body,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_vector_tasks WHERE post_id=$1`, exact); n != 1 {
+		t.Fatalf("edit did not enqueue exactly one task: %d", n)
+	}
+	if _, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Limit: 1, Cursor: *first.NextCursor}); !errors.Is(err, posts.ErrCursorInvalid) {
+		t.Fatalf("cursor survived content edit: %v", err)
+	}
+}
+
+func TestHybridSearchDegradesAndCursorKeepsFallbackPostgres(t *testing.T) {
+	l := newLab(t)
+	var calls int
+	failing := searchrelevance.NewStubEmbeddingClient("mock-model", 16, func(ctx context.Context, texts []string) ([][]float32, error) {
+		calls++
+		return nil, searchrelevance.ErrEmbeddingTimeout
+	})
+	cfg := searchrelevance.Config{Enabled: true, RolloutPercent: 100, EmbeddingModel: "mock-model", EmbeddingDimension: 16, EmbeddingTimeoutMS: 200}
+	enableSearchLab(t, l, cfg, failing)
+	owner := sessionTestAccount(t, l, "fallback_owner")
+	reader := sessionTestAccount(t, l, "fallback_reader")
+	channel := feedTestChannels(t, l)[0]
+	identity := identityChange(t, l.c, owner.SessionToken, "CREATE", uuid.Nil, "降级作者").IdentityID
+	intent := postTestIntent(t, l, identity)
+	intent.ChannelID, intent.Title, intent.Body = channel, "降级测试", "包含关键词 fallback"
+	postTestCommand(t, l, owner.SessionToken, postTestKey(t), intent)
+	postTestPublish(t, l)
+	page, mode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "fallback", Limit: 1})
+	if mode != searchrelevance.ModeLexicalFallback || len(page.Items) != 1 {
+		t.Fatalf("degraded search: mode=%s page=%+v", mode, page)
+	}
+	firstCalls := calls
+	// Continuation stays in the bound fallback ranking and does not retry the
+	// external embedding service.
+	if page.NextCursor != nil {
+		_, nextMode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "fallback", Limit: 1, Cursor: *page.NextCursor})
+		if nextMode != searchrelevance.ModeLexicalFallback {
+			t.Fatalf("continuation changed mode: %s", nextMode)
+		}
+	}
+	if calls != firstCalls {
+		t.Fatal("fallback continuation retried embedding")
+	}
+	// A new search (no cursor) may retry hybrid, still degrading cleanly.
+	_, mode2 := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "fallback"})
+	if mode2 != searchrelevance.ModeLexicalFallback || calls == firstCalls {
+		t.Fatal("new search did not retry hybrid")
+	}
+	// Global switch off forces lexical_only even when hybrid is requested.
+	if err := l.c.SetSearchRuntime(false, 100, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, mode3 := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "fallback", Mode: searchrelevance.RequestModeHybrid})
+	if mode3 != searchrelevance.ModeLexicalOnly {
+		t.Fatalf("global off mode: %s", mode3)
+	}
+}
+
+func TestHybridVectorTaskLifecyclePostgres(t *testing.T) {
+	l := newLab(t)
+	ctx := context.Background()
+	cfg := searchrelevance.Config{Enabled: true, RolloutPercent: 100, EmbeddingModel: "mock-model", EmbeddingDimension: 16, WorkerMaxAttempts: 2, WorkerRetryInitialMS: 1, WorkerRetryJitter: 0.0001, WorkerLeaseSeconds: 1}
+	enableSearchLab(t, l, cfg, nil)
+	owner := sessionTestAccount(t, l, "task_owner")
+	channel := feedTestChannels(t, l)[0]
+	identity := identityChange(t, l.c, owner.SessionToken, "CREATE", uuid.Nil, "任务作者").IdentityID
+	intent := postTestIntent(t, l, identity)
+	intent.ChannelID, intent.Title, intent.Body = channel, "任务 A", "内容 A"
+	created := postTestCommand(t, l, owner.SessionToken, postTestKey(t), intent)
+	postTestPublish(t, l)
+	postID := created.PostID
+	// Claim task A, then edit content to B before the worker finishes.
+	taskA, err := l.c.ClaimSearchVectorTask(ctx, "worker-a")
+	if err != nil || taskA == nil || taskA.PostID != postID {
+		t.Fatalf("claim A: %+v %v", taskA, err)
+	}
+	read, err := l.c.ReadPostEdit(ctx, owner.SessionToken, postID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot := read.Value.(posts.EditSnapshot)
+	if _, err := l.c.SavePostEdit(ctx, owner.SessionToken, postID, postTestKey(t), posts.EditInput{
+		Revision: snapshot.Revision, Title: "任务 B", Body: "内容 B",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Stale task A must not commit or overwrite B.
+	vec, _ := searchrelevance.NewMockEmbeddingClient("mock-model", 16).Embed(ctx, []string{"任务 B"})
+	raw, _ := searchrelevance.EncodeVector(vec[0], 16)
+	var committed bool
+	if err := l.cp.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding($1,$2,$3,$4,$5,$6,$7,$8)`,
+		taskA.PostID, taskA.ContentHash, taskA.EmbeddingModel, taskA.Dimension, taskA.FormatVersion,
+		"worker-a", taskA.Attempts, raw).Scan(&committed); err != nil {
+		t.Fatal(err)
+	}
+	if committed {
+		t.Fatal("stale task A committed after content changed")
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_embeddings WHERE post_id=$1`, postID); n != 0 {
+		t.Fatal("stale vector was written")
+	}
+	// Task B is pending and can be processed normally.
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_vector_tasks WHERE post_id=$1 AND state='pending'`, postID); n != 1 {
+		t.Fatalf("task B missing: %d", n)
+	}
+	processAllVectors(t, l)
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_embeddings WHERE post_id=$1`, postID); n != 1 {
+		t.Fatal("task B did not write embedding")
+	}
+	// Zombie lease reclaim: force an expired processing task.
+	mustExec(t, l.cp, `DELETE FROM c_posts.post_search_embeddings WHERE post_id=$1`, postID)
+	mustExec(t, l.cp, `INSERT INTO c_posts.post_search_vector_tasks(post_id,content_hash,embedding_model,dimension,format_version,state,attempts,lease_owner,lease_expires_at)
+ SELECT s.post_id,s.content_hash,settings.embedding_model,settings.dimension,settings.format_version,'processing',1,'zombie',now()-interval '1 minute'
+ FROM c_posts.post_search_embedding_state s CROSS JOIN c_posts.post_search_vector_settings settings WHERE s.post_id=$1
+ ON CONFLICT (post_id,content_hash,embedding_model,dimension) DO UPDATE SET state='processing',attempts=1,lease_owner='zombie',lease_expires_at=now()-interval '1 minute'`, postID)
+	reclaimed, dead, err := l.c.ReclaimExpiredSearchVectorTasks(ctx)
+	if err != nil || reclaimed != 1 || dead != 0 {
+		t.Fatalf("reclaim: %d %d %v", reclaimed, dead, err)
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_vector_tasks WHERE post_id=$1 AND state='retry'`, postID); n != 1 {
+		t.Fatal("zombie task not moved to retry")
+	}
+	// Dead task listing and requeue.
+	mustExec(t, l.cp, `UPDATE c_posts.post_search_vector_tasks SET state='dead', attempts=2 WHERE post_id=$1`, postID)
+	deadTasks, err := l.c.ListSearchVectorTasks(ctx, "dead", 10)
+	if err != nil || len(deadTasks) != 1 {
+		t.Fatalf("list dead: %+v %v", deadTasks, err)
+	}
+	requeued, err := l.c.RequeueDeadSearchVectorTasks(ctx, 10)
+	if err != nil || requeued != 1 {
+		t.Fatalf("requeue dead: %d %v", requeued, err)
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_vector_tasks WHERE post_id=$1 AND state='pending' AND attempts=0`, postID); n != 1 {
+		t.Fatal("dead task not requeued with fresh attempts")
+	}
+	// Unpublish/delete invalidates vectors and tasks immediately.
+	postTestCommand(t, l, owner.SessionToken, postTestKey(t), posts.Intent{Operation: posts.DeletePost, PostID: postID})
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_embeddings WHERE post_id=$1`, postID); n != 0 {
+		t.Fatal("deleted post kept embedding")
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_vector_tasks WHERE post_id=$1`, postID); n != 0 {
+		t.Fatal("deleted post kept vector task")
+	}
+}
+
+func TestHybridBackfillAndTaskDeadPostgres(t *testing.T) {
+	l := newLab(t)
+	ctx := context.Background()
+	cfg := searchrelevance.Config{Enabled: true, RolloutPercent: 100, EmbeddingModel: "mock-model", EmbeddingDimension: 16}
+	enableSearchLab(t, l, cfg, nil)
+	owner := sessionTestAccount(t, l, "backfill_owner")
+	channel := feedTestChannels(t, l)[0]
+	identity := identityChange(t, l.c, owner.SessionToken, "CREATE", uuid.Nil, "回填作者").IdentityID
+	intent := postTestIntent(t, l, identity)
+	intent.ChannelID, intent.Title, intent.Body = channel, "回填标题", "回填正文"
+	created := postTestCommand(t, l, owner.SessionToken, postTestKey(t), intent)
+	postTestPublish(t, l)
+	postID := created.PostID
+	// Simulate a post missing its task and vector (e.g. pre-feature data).
+	mustExec(t, l.cp, `DELETE FROM c_posts.post_search_vector_tasks WHERE post_id=$1`, postID)
+	mustExec(t, l.cp, `DELETE FROM c_posts.post_search_embeddings WHERE post_id=$1`, postID)
+	dry, err := l.c.BackfillSearchVectors(ctx, SearchBackfillOptions{BatchSize: 10, QPS: 0, DryRun: true})
+	if err != nil || dry.Scanned != 1 || dry.Enqueued != 1 || dry.Skipped != 0 || !dry.DryRun {
+		t.Fatalf("dry backfill: %+v %v", dry, err)
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_vector_tasks WHERE post_id=$1`, postID); n != 0 {
+		t.Fatal("dry-run enqueued task")
+	}
+	run, err := l.c.BackfillSearchVectors(ctx, SearchBackfillOptions{BatchSize: 10, QPS: 0})
+	if err != nil || run.Enqueued != 1 || run.Scanned != 1 {
+		t.Fatalf("backfill: %+v %v", run, err)
+	}
+	again, err := l.c.BackfillSearchVectors(ctx, SearchBackfillOptions{BatchSize: 10, QPS: 0})
+	if err != nil || again.Enqueued != 0 || again.Skipped != 1 {
+		t.Fatalf("idempotent backfill: %+v %v", again, err)
+	}
+	processAllVectors(t, l)
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_embeddings WHERE post_id=$1`, postID); n != 1 {
+		t.Fatal("backfilled task did not produce vector")
+	}
+	// Cursor resume: after-id skips earlier posts.
+	after, err := l.c.BackfillSearchVectors(ctx, SearchBackfillOptions{BatchSize: 10, QPS: 0, AfterID: postID})
+	if err != nil || after.Scanned != 0 || !after.Done {
+		t.Fatalf("after-id resume: %+v %v", after, err)
+	}
+}
+
+func TestHybridSearchVectorSchemaAndPrivilegesPostgres(t *testing.T) {
+	l := newLab(t)
+	ctx := context.Background()
+	cfg := searchrelevance.Config{Enabled: true, EmbeddingModel: "mock-model", EmbeddingDimension: 16}
+	enableSearchLab(t, l, cfg, nil)
+	grant, err := os.ReadFile("../../../../infra/postgres/grant-community.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, l.cp, `CREATE TABLE IF NOT EXISTS public.goose_db_version(version_id bigint,is_applied boolean); REVOKE CREATE,TEMP ON DATABASE hnuhole_c FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business`)
+	mustExec(t, l.cp, string(grant))
+	pool, err := pgxpool.New(ctx, os.Getenv("AUTHLAB_POSTS_RUNTIME_DSN"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	runtime := *l.c
+	runtime.pool = pool
+	if err := runtime.checkPostSearchVectorSchema(ctx); err != nil {
+		t.Fatalf("runtime vector schema/privileges rejected: %v", err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO c_posts.post_search_embeddings(post_id,content_hash,embedding_model,dimension,embedding) VALUES(gen_random_uuid(),repeat('a',64),'m',1,'\x00000000'::bytea)`,
+		`UPDATE c_posts.post_search_embeddings SET updated_at=now()`,
+		`DELETE FROM c_posts.post_search_embeddings`,
+		`UPDATE c_posts.post_search_vector_settings SET dimension=1`,
+		`SELECT c_posts.refresh_post_search_embedding_state(gen_random_uuid())`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err == nil {
+			t.Fatalf("runtime mutation permitted: %s", statement)
+		}
+	}
+	var ok bool
+	if err := pool.QueryRow(ctx, `SELECT c_posts.commit_post_search_embedding(gen_random_uuid(),repeat('a',64),'m',16,'v1','w',1,'\x00000000'::bytea)`).Scan(&ok); err != nil || ok {
+		t.Fatalf("runtime commit accepted invalid tuple: %v %v", ok, err)
+	}
+	// Configure is executable by runtime but unchanged values are a no-op.
+	if err := pool.QueryRow(ctx, `SELECT c_posts.configure_post_search_vectors('v1','mock-model',16,2000)`).Scan(&ok); err != nil || ok {
+		t.Fatalf("unchanged configure was not a no-op: %v %v", ok, err)
+	}
+}
+
+func TestHybridSearchTrgmFallbackPostgres(t *testing.T) {
+	l := newLab(t)
+	cfg := searchrelevance.Config{Enabled: true, RolloutPercent: 100, EmbeddingModel: "mock-model", EmbeddingDimension: 16}
+	enableSearchLab(t, l, cfg, nil)
+	l.c.posts.searchDocuments = true
+	mustExec(t, l.cp, `UPDATE c_posts.post_search_document_state SET ready=false`)
+	owner := sessionTestAccount(t, l, "trgm_owner")
+	reader := sessionTestAccount(t, l, "trgm_reader")
+	channel := feedTestChannels(t, l)[0]
+	identity := identityChange(t, l.c, owner.SessionToken, "CREATE", uuid.Nil, "回退作者").IdentityID
+	intent := postTestIntent(t, l, identity)
+	intent.ChannelID, intent.Title, intent.Body = channel, "回退标题", "包含关键词 trgmfallback"
+	postTestCommand(t, l, owner.SessionToken, postTestKey(t), intent)
+	postTestPublish(t, l)
+	page, mode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "trgmfallback"})
+	if mode != searchrelevance.ModeTrgmFallback || len(page.Items) != 1 {
+		t.Fatalf("trgm fallback: mode=%s items=%+v", mode, page.Items)
+	}
+	// Explicit lexical mode also falls back to the full literal scan and
+	// reports trgm_fallback rather than failing.
+	lex, lexMode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "trgmfallback", Mode: searchrelevance.RequestModeLexical})
+	if lexMode != searchrelevance.ModeTrgmFallback || len(lex.Items) != 1 {
+		t.Fatalf("lexical trgm fallback: mode=%s items=%+v", lexMode, lex.Items)
+	}
+}

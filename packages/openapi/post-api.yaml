@@ -875,7 +875,7 @@ paths:
               $ref: '#/components/schemas/PostSearchInput'
       responses:
         '200':
-          $ref: '#/components/responses/FeedRead'
+          $ref: '#/components/responses/PostSearchRead'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1144,6 +1144,12 @@ components:
         type: integer
         minimum: 1
         maximum: 86400
+    SearchMode:
+      required: true
+      description: Effective search mode for this response. hybrid uses semantic fusion; lexical_only is literal-only; lexical_fallback indicates hybrid was requested but semantic retrieval degraded to literal; trgm_fallback indicates the literal candidate path fell back to trigram/full literal scan.
+      schema:
+        type: string
+        enum: [hybrid, lexical_only, lexical_fallback, trgm_fallback]
     ServerTime:
       required: true
       description: Final C Gate trusted UTC time for this committed response; not an access capability.
@@ -1195,6 +1201,10 @@ components:
           type: boolean
           default: false
           description: Explicit first-page submission only.
+        mode:
+          type: string
+          enum: [hybrid, lexical]
+          description: Optional search mode. Omitted follows the configured default (hybrid only when globally enabled and eligible, otherwise lexical). lexical always forces literal-only behavior and can be used for A/B or manual rollback.
       not:
         required: [cursor, recordHistory]
         properties:
@@ -1776,6 +1786,25 @@ components:
           $ref: '#/components/schemas/PublicAuthor'
         publishedAt:
           $ref: '#/components/schemas/UTCDateTime'
+        explanation:
+          $ref: '#/components/schemas/PostSearchExplanation'
+    PostSearchExplanation:
+      type: object
+      additionalProperties: false
+      description: Optional, client-ignorable match explanation. Contains only matched field names and a bounded sanitized body snippet; internal ranks and fused scores are never exposed.
+      properties:
+        matchedFields:
+          type: array
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: string
+            enum: [title, tags, body]
+        snippet:
+          type: string
+          maxLength: 256
+        semantic:
+          type: boolean
     PublicPost:
       type: object
       additionalProperties: false
@@ -2217,6 +2246,23 @@ components:
           $ref: '#/components/headers/NoStore'
         Server-Time:
           $ref: '#/components/headers/ServerTime'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FeedPage'
+    PostSearchRead:
+      description: Final-authorized visible title cards for one search page. All search responses carry X-Search-Mode.
+      headers:
+        Session-Expires-At:
+          $ref: '#/components/headers/SessionExpiresAt'
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        Server-Time:
+          $ref: '#/components/headers/ServerTime'
+        X-Search-Mode:
+          $ref: '#/components/headers/SearchMode'
       content:
         application/json:
           schema:

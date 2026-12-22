@@ -8,15 +8,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/readtiming"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
+	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authcaptcha"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy/protocol"
@@ -26,7 +28,8 @@ import (
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/postmedia"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/postthumbnailcache"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/ratelimit"
-	"net/netip"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/readtiming"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/searchrelevance"
 )
 
 // CheckDatabase rejects a wrong database, missing formal schema, privileged
@@ -356,6 +359,7 @@ func Run(ctx context.Context, c Config, service authprivacyhttp.Service) error {
 	var runRankings func(context.Context)
 	var runThumbnails func(context.Context)
 	var runThumbnailCache func(context.Context)
+	var runSearchWorker func(context.Context)
 	if service == authprivacyhttp.CommunityService {
 		request, err := c.Key32(c.RequestKeyFile)
 		if err != nil {
@@ -378,9 +382,51 @@ func Run(ctx context.Context, c Config, service authprivacyhttp.Service) error {
 			if e != nil {
 				return e
 			}
-			community, err = community.WithPosts(ctx, authprivacy.PostConfig{Environment: c.PublicOrigin, KeyKey: commandKey, FingerprintKey: fingerprintKey, CursorKey: cursorKey, PreparedFeedReads: c.Posts.PreparedFeedReads, PreparedMediaReads: c.Posts.PreparedMediaReads, LegacyListReads: c.Posts.LegacyListReads, SearchDocuments: c.Posts.SearchDocuments})
+			postConfig := authprivacy.PostConfig{Environment: c.PublicOrigin, KeyKey: commandKey, FingerprintKey: fingerprintKey, CursorKey: cursorKey, PreparedFeedReads: c.Posts.PreparedFeedReads, PreparedMediaReads: c.Posts.PreparedMediaReads, LegacyListReads: c.Posts.LegacyListReads, SearchDocuments: c.Posts.SearchDocuments}
+			if c.Search != nil {
+				searchCfg := c.Search.Effective()
+				keyFile := searchCfg.EmbeddingAPIKeyFile
+				if keyFile == "" {
+					keyFile = os.Getenv("HNUHOLE_SEARCH_EMBEDDING_API_KEY_FILE")
+				}
+				if keyFile != "" && searchCfg.EmbeddingClient == "http" {
+					raw, e := c.Read(keyFile, true, 4096)
+					if e != nil {
+						return errors.New("search embedding key file unavailable")
+					}
+					searchCfg.EmbeddingAPIKey = strings.TrimSpace(string(raw))
+				}
+				postConfig.Search = &searchCfg
+				if c.SearchRedis != nil {
+					password, e := c.Read(c.SearchRedis.PasswordFile, true, 1024)
+					if e != nil {
+						return errors.New("search redis credentials unavailable")
+					}
+					client := redis.NewClient(&redis.Options{
+						Addr: c.SearchRedis.Address, Username: c.SearchRedis.Username,
+						Password: strings.TrimSpace(string(password)), DB: c.SearchRedis.Database,
+						MaxRetries: -1, PoolSize: 2, ContextTimeoutEnabled: true,
+						DialTimeout: time.Second, ReadTimeout: time.Second, WriteTimeout: time.Second,
+					})
+					probe, cancelProbe := context.WithTimeout(ctx, 2*time.Second)
+					e = client.Ping(probe).Err()
+					cancelProbe()
+					if e != nil {
+						_ = client.Close()
+						return errors.New("search redis unavailable")
+					}
+					defer client.Close()
+					postConfig.SearchCache = searchrelevance.NewCachedVectorCache(
+						searchrelevance.NewRedisVectorCache(client, searchCfg.EmbeddingDimension),
+						searchrelevance.NewLRUVectorCache(searchCfg.CacheCapacity))
+				}
+			}
+			community, err = community.WithPosts(ctx, postConfig)
 			if err != nil {
 				return err
+			}
+			if c.Search != nil {
+				runSearchWorker = community.RunSearchVectorWorker
 			}
 		}
 		community, err = c.installRecommendation(ctx, community)
@@ -697,6 +743,10 @@ func Run(ctx context.Context, c Config, service authprivacyhttp.Service) error {
 	if runThumbnailCache != nil {
 		wg.Add(1)
 		go func() { defer wg.Done(); runThumbnailCache(runCtx) }()
+	}
+	if runSearchWorker != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); runSearchWorker(runCtx) }()
 	}
 	slog.Info("development runtime listening", "service", service, "public", c.PublicListen, "internal", c.InternalListen, "worker_batch", workerConfig.BatchSize, "worker_concurrency", workerConfig.Concurrency, "worker_task_seconds", workerConfig.TaskTimeout.Seconds(), "receipt_lease_seconds", workerConfig.ReceiptLease.Seconds())
 	var result error
