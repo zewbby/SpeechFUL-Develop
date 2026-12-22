@@ -81,12 +81,12 @@
   "hybrid": {
     "colloquial": {
       "queries": 25,
-      "ndcgAt10": 0.39659844935546085,
-      "ndcgAt20": 0.39659844935546085,
+      "ndcgAt10": 0.3921429722111342,
+      "ndcgAt20": 0.3921429722111342,
       "recallAt50": 0.72,
-      "mrrAt10": 0.29476190476190484,
-      "zeroResultRate": 0.24,
-      "semCountMean": 5.08
+      "mrrAt10": 0.2886666666666666,
+      "zeroResultRate": 0.2,
+      "semCountMean": 4.92
     },
     "exact": {
       "queries": 25,
@@ -96,7 +96,7 @@
       "mrrAt10": 1,
       "zeroResultRate": 0,
       "exactNonDegraded": 1,
-      "semCountMean": 7.52
+      "semCountMean": 7.4
     },
     "garbage": {
       "queries": 25,
@@ -117,21 +117,21 @@
     },
     "overall": {
       "queries": 150,
-      "ndcgAt10": 0.41363927324971983,
-      "ndcgAt20": 0.41363927324971983,
-      "recallAt50": 0.47333333333333333,
-      "mrrAt10": 0.39468253968253975,
-      "zeroResultRate": 0.5133333333333333,
+      "ndcgAt10": 0.40126951408341927,
+      "ndcgAt20": 0.40126951408341927,
+      "recallAt50": 0.46,
+      "mrrAt10": 0.3827777777777779,
+      "zeroResultRate": 0.52,
       "exactNonDegraded": 1
     },
     "paraphrase": {
       "queries": 25,
-      "ndcgAt10": 0.0852371901428583,
-      "ndcgAt20": 0.0852371901428583,
-      "recallAt50": 0.12,
-      "mrrAt10": 0.07333333333333333,
-      "zeroResultRate": 0.84,
-      "semCountMean": 0.56
+      "ndcgAt10": 0.015474112289381664,
+      "ndcgAt20": 0.015474112289381664,
+      "recallAt50": 0.04,
+      "mrrAt10": 0.008,
+      "zeroResultRate": 0.92,
+      "semCountMean": 0.28
     },
     "typo_pinyin": {
       "queries": 25,
@@ -153,16 +153,18 @@
   },
   "hybridOverall": {
     "queries": 150,
-    "ndcgAt10": 0.41363927324971983,
-    "ndcgAt20": 0.41363927324971983,
-    "recallAt50": 0.47333333333333333,
-    "mrrAt10": 0.39468253968253975,
-    "zeroResultRate": 0.5133333333333333,
+    "ndcgAt10": 0.40126951408341927,
+    "ndcgAt20": 0.40126951408341927,
+    "recallAt50": 0.46,
+    "mrrAt10": 0.3827777777777779,
+    "zeroResultRate": 0.52,
     "exactNonDegraded": 1
   },
   "semCountDistribution": {
-    "0": 140,
-    "10": 10
+    "0": 143,
+    "10": 7
   },
-  "annRecallAt50": 1
+  "annRecallAt50": 0.9998666666666668,
+  "annRecallAt50Large": 0.9516666666666667,
+  "annDocsLarge": 100000
 }
