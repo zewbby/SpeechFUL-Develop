@@ -32,7 +32,6 @@ func TestHybridContentHashParityPostgres(t *testing.T) {
 		{"turkish_dotted_I", "\u0130STANBUL", "\u0130", []string{"\u0130tag"}, 2000},
 		{"greek_final_sigma", "\u039f\u03a3", "\u0391\u03a3 \u03a3\u03a4\u039f\u03a3", []string{"\u03a3"}, 2000},
 		{"german_sharp_s", "Ma\u00df", "GRO\u00df", nil, 2000},
-
 	}
 	for _, tc := range cases {
 		var sqlHash string
