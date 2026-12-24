@@ -1,65 +1,57 @@
-# SEARCH-REDESIGN-01 复核返工与本地 bge-m3 真实模型验证摘要（2026-12-24）
+# SEARCH-REDESIGN-01 验证摘要（含 PR #57 CI / pr-review 修复，2026-12-24）
 
-被测代码：分支 `codex/feat/search-redesign`，基线 `aa6411c`；前序实现 `ba9081e`、`208b925`，首轮返工 `67bca59`、`f6d0357`，本轮遗留项修复提交 `0f1797fca53576a51e9603eec07657fba332fe7f`；本地 bge-m3 真实模型评测/端到端提交 `57dbfaf55a6f2917a59bd00b189a84889889e159`（本摘要与任务记录随后的 docs 提交）。
-环境：WSL2 Ubuntu 24.04；Go 1.22.2；PostgreSQL 16.16（一次性私有库、私有 socket）；Goose v3.22.1（`/mnt/e/Hnuhole-env/linux/bin/goose`）；Flutter 3.47.5 / Dart 3.13.4；Python PyYAML 6.0.1 + openapi-spec-validator 0.9.0。
+被测代码：分支 `codex/feat/search-redesign`，基线 `aa6411c`；前序实现 `ba9081e`、`208b925`、返工 `67bca59`、`f6d0357`、`0f1797f`、`57dbfaf`；本轮 PR #57（head `d20690d`）CI/pr-review 修复提交 `ebb4b0915850f2e9abfbfdbf3cc89ba3d4c8d721`（本摘要与任务记录随后的 docs 提交）。
+环境：WSL2 Ubuntu 24.04；Go 1.22.2；PostgreSQL 16.16（一次性私有库、私有 socket）；Goose v3.22.1；Flutter 3.47.5 / Dart 3.13.4；本地 Ollama 0.40.25 + `bge-m3:latest`（1024 维）；PyYAML 6.0.1 + openapi-spec-validator 0.9.0。
 
 ## Go 格式/构建/静态检查/单元与竞态
 
-- 修改/新增 Go 文件 `gofmt -l`：无输出（PASS）。
-- `go build ./...`、`go vet ./...`：PASS。
+- 修改/新增 Go 文件 `gofmt`：PASS（无格式差异）；`go build ./...`、`go vet ./...`：PASS。
 - `go test ./... -count=1`（WSL，无 DSN；PG 集成测试按既有机制跳过）：PASS。
-- `go test -race ./internal/searchrelevance ./internal/posts -count=1`：PASS。
-- 新增单测：`TestEmbeddingServiceClearCacheSameQueryMiss`、`TestSignIndexCoarseTopIDsAndFallback`、`TestHybridPerfAcceptanceGate`、`TestValidateForEnvironmentAndWorkerGate`（更新为非 dev/test 拒绝 mock 残留）、`TestEvalEmbeddingCacheBatchingAndQueryReuse` PASS；`57dbfaf` 后 `go test ./... -count=1` PASS。
+- `go test -race ./internal/searchrelevance ./internal/posts ./internal/authprivacy -count=1`：PASS（含新增 `TestSearchServicesEffectiveConfigConcurrentRace`）。
+- 新增/更新单测包括：`TestConfigDefaultsAndModePriority`（显式 0% 不提升）、`TestFusionDeterministicExactPriorityTieBreakAndGrouping`（exact boost 分数与排序）、`TestMetricsVectorDeadIsGauge`、`TestEvalEmbeddingCacheBatchingAndQueryReuse`、`TestOptionalSearchCacheRedisStartupFailureFallsBackToLRU`、HTTP opt-in/CORS/429/admin 409 测试等。
 
 ## 真实 PostgreSQL 搜索/模式/权限回归
 
-命令（在 `services/api`，WSL，PATH 含 `/usr/lib/postgresql/16/bin` 与 `/usr/lib/go-1.22/bin`）：
+- 聚焦回归（`run-feed-isolated.sh`，`FEED_TEST_PATTERN='^(TestHybrid.*|TestPostSchema.*|TestModerationLifecycleCommonCStartupWithoutFeaturesPostgres)$'`，默认 `-race`）：**35 顶层 PASS / 0 FAIL / 2 SKIP**（SKIP 为 opt-in 性能测试与真实 HTTP e2e 默认跳过；后者用 env 单独 3/3 PASS）。本轮新增通过：`TestHybridAdminDebugLexicalBypassesEmbeddingPostgres`、`TestHybridLexicalFallbackWithTrgmFallbackCursorPostgres`、`TestHybridWorkerBudgetDeferralDoesNotConsumeAttemptsPostgres`、`TestHybridRuntimeZeroRolloutAndPrewarmGuardPostgres`、`TestHybridEmbeddingSettingsMismatchDegradesLexicalPostgres`、`TestHybridDeletePostAdvancesRevisionAndSnapshotExcludesPostgres`、`TestHybridDocumentQueryFailureFallsBackToLiteralPostgres`、`TestHybridDeadTaskMetricIsClearedAfterRequeuePostgres`、`TestHybridContentHashParityPostgres`（新增 `İSTANBUL`/希腊 final sigma/德语 ß）、全部 `TestPostSchema*`、`TestModerationLifecycleCommonCStartupWithoutFeaturesPostgres`（旧 schema 清理完整移除 0060 对象）。
+- 无角色库迁移验证：仅创建 `hnuhole_c`/`hnuhole_v` 角色的一次性 PG 集群运行 `TestPrivacyDatabaseDiagnosticsPostgres`：**PASS**（0060 可选角色动态 REVOKE；不再因缺少 `hnuhole_c_runtime` 失败）。
+- 证据：`review-fix-verification.md`、`verification-summary.md`、`real-http-e2e-report.json`。
 
-```sh
-FEED_GOOSE=/mnt/e/Hnuhole-env/linux/bin/goose \
-FEED_TEST_PATTERN='^(TestHybrid.*|TestPostSchema.*|TestFeedPostSearch.*|TestRealHTTPSPostSearch.*)$' \
-sh authlab/run-feed-isolated.sh
-```
+## 角色审计与 Goose 全量迁移
 
-结果：**44 个顶层测试 PASS / 0 FAIL / 4 SKIP**（含子测试共 74 PASS；`run-feed-isolated.sh` 默认 `FEED_TEST_RACE=1`，启用 `-race`）。SKIP 为 2 个 opt-in 性能测试（`TestHybridSearchPerformancePostgres`、`TestFeedPostSearchDocumentsPerformancePostgres`）与 2 个未编译 Dart 探针（`TestRealHTTPSPostSearchDartPostgres`、`TestRealHTTPSPostSearchDocumentsDartPostgres`）。
-覆盖新增：`TestHybridRuntimeEnableRejectsMockOutsideDevPostgres`（启动拒绝 mock 残留；运行时 `SetSearchRuntime`/`SetSearchRuntimeAudited` 拒绝 mock 且不修改开关、不配置向量表、不写审计）、`TestHybridFaultInjectionAndRollbackDrillsPostgres`（7 个演练子测试全部 PASS）、全部既有 `TestHybrid*`/`TestPostSchema*`/`TestFeedPostSearch*`/`TestRealHTTPSPostSearch*`。
-证据：`drill-report.json`（本地故障注入/回滚演练结果）。
-
-## 角色审计与正式 Goose 全量迁移
-
-- `goose -dir migrations postgres <disposable-dsn> up`（Goose v3.22.1）：59 个迁移文件全部 up，`goose_db_version` 计数 59，PASS。
-- `psql ... -f infra/postgres/grant-community.sql`：PASS。
-- `psql ... -v party=c -f authlab/privacy-role-audit.sql`：退出码 0（无异常；含新增 5 表、任务列级 UPDATE、2 个序列、私有/可执行函数清单），PASS。
+- `goose -dir migrations postgres <disposable-dsn> up`（Goose v3.22.1）：59 个迁移全量 up PASS。
+- `infra/postgres/grant-community.sql`：PASS；`authlab/privacy-role-audit.sql -v party=c`：退出 0 PASS（含 0060 表/列/序列/函数与最小权限）。
 
 ## OpenAPI 与契约
 
-- `PYTHONPATH=<pinned-python-validation> python3 packages/openapi/check-specs.py`：13 份 `*-api.yaml` 全部 **OpenAPI/contract passed**。
-- `PYTHONPATH=<pinned-python-validation> python3 tools/check-community-text-contract.py`：**PASS（29 protected operations）**。
+- `PYTHONPATH=<pinned-python-validation> python3 packages/openapi/check-specs.py`：13 份 `*-api.yaml` 全部 **OpenAPI/contract passed**（新增 `X-Search-Explanation` 参数、rollout 0 说明、search-debug 路由说明、409 `SEARCH_NOT_PREWARMED`）。
+- `python3 tools/check-community-text-contract.py`：**PASS（29 protected operations）**。
 
 ## Flutter/Dart
 
-- `flutter pub get --enforce-lockfile` / 基线 worktree `flutter pub get --offline`：PASS。
 - `flutter analyze --no-pub`：PASS（No issues found）。
-- `flutter test --no-pub test/post_models_test.dart test/post_search_test.dart`：**31 项 PASS**。
-- 完整套件 `flutter test --no-pub`：**FAIL**；当前分支 **1244 passed / 4 skipped / 172 failed**；同环境基线 `aa6411c` **1242 passed / 4 skipped / 173 failed**（同属存储不可用/夹具超时环境失败）。详见 `flutter-full-suite-comparison.md`。完整套件仍需在具备完整存储/设备环境的主机复验。
+- `flutter test --no-pub test/post_models_test.dart test/post_search_test.dart test/post_api_test.dart`：**75 项 PASS**（含新增 `X-Search-Explanation` opt-in 头发送断言与 explanation 解析/拒绝测试）。
+- 完整套件未在本轮重跑；此前同环境基线与分支均因存储/夹具环境失败（详见 `flutter-full-suite-comparison.md`）。
 
-## 离线评测、合成性能工具与真实 PostgreSQL 100k 性能
+## 真实 bge-m3 离线评测与 v2 资产
 
-- `go run ./cmd/search-eval -assets testdata/search-eval -out ...`：PASS（本地 mock 稠密向量）。总体 nDCG@10 `0.3333→0.4013`，Recall@50 `0.3333→0.4600`，MRR@10 `0.3333→0.3828`，exact/identifier 精确不退化率 `1.0`，garbage 零结果率 `1.0`；ANN Recall@50：小语料 `0.9999`、100k 合成语料 `0.9517`（≥0.95）。报告：`offline-eval-report.json`。
-- `go run ./cmd/search-perf -docs 100000 -rounds 3 -dim 1024 -out ...`：工具口径 PASS；字面 p95 `6.91ms`，缓存命中 p95 `50.56ms`，冷缓存 p95 `53.20ms`，ANN Recall@50 `0.9517`（固定 100k 合成召回查询集）。报告：`perf-100k-report.json`。仅合成内存工具，不代表真实 SQL。
-- 真实 PostgreSQL 100k 三轮 20 样本/轮（`SEARCH_HYBRID_PERF=1 SEARCH_HYBRID_PERF_ROWS=100000 SEARCH_HYBRID_PERF_OUTPUT=...hybrid-perf-100k-report.json`，真实 `SearchPosts`+C Gate，mock 稠密向量）：**accepted=true，PASS**；同查询缓存命中/冷缓存（每个冷样本前清空进程内查询向量缓存，关键字不变）均达标，详见 `hybrid-perf-100k-report.json` 与任务记录表格。
+- 旧 v1 资产 calibration/holdout 有 15 条归一化重复查询（paraphrase/colloquial/typo_pinyin 各 5 条）；已归档于 `search-eval-assets-v1/`。新 `search-eval-v2` 用同主题不同措辞替换 15 条 holdout 查询，生成器增加同/跨 split 重叠检测；语料未改，calibration 90 / holdout 60 跨 split 重叠 **0**；manifest `queriesSha256=abe4f474c3384685249acee815586a7afe52338aa171e5591febde0de3f4a815`。
+- 新资产上重新校准（仅 calibration）冻结 Dmax=0.45、RRF k=60、等权；新 holdout 验收：总体 nDCG@10 `0.3333→0.4858`、nDCG@20 `0.3333→0.5041`、Recall@50 `0.3333→0.6667`、MRR@10 `0.3333→0.4503`、零结果率 `0.667→0.333`；paraphrase/colloquial nDCG@10 `0→0.4971/0.4174`、Recall@50 `0→1.0/1.0`；exact/identifier nDCG@10/Recall@50 `1.0` 且不退化率 `1.0`；garbage 无关率 `0`；semCount 均值 `5.53`；typo_pinyin 仍 `0`（阶段二范围）。真实模型小语料 ANN Recall@50 `0.999867`（真实 HTTP bge-m3）；100k ANN `0.951667`（明确标记 `mock-local-approximation`，非真实模型大语料测量）。
+- mock 模式回归与既有 `offline-eval-report.json` 一致（不覆盖）。
+- 证据：`real-bge-m3-calibration-sweep.json`、`real-bge-m3-calibration.json`、`real-bge-m3-holdout.json`、`real-bge-m3-calibration-record.md`、`real-bge-m3-ollama-install.md`、`real-bge-m3-http-latency.json`。
 
-## 本地 bge-m3 真实模型验收（2026-12-24）
+## 真实 HTTP 端到端
 
-- 本地 Ollama v0.40.25（WSL 非 root，`/home/hnuhole/.local/ollama/bin/ollama`，PID 138514，`127.0.0.1:11434`）加载 `bge-m3:latest`（RTX 2060 SUPER GPU，VRAM 664MB）；OpenAI 兼容端点 `POST /v1/embeddings` 返回 **1024 维**、范数约 1 的向量；原始响应检查无敏感信息。证据：`real-bge-m3-ollama-install.md`、`real-bge-m3-http-latency.json`。首次冷加载约 43.9s；预热后 20 次单查询 p50 11.28ms / p95 25.17ms，16 条批量 157–175ms。
-- `cmd/search-eval` 支持 `-embedding-client http|mock`、`-embedding-endpoint`、`-embedding-model`、`-embedding-dimension` 及融合参数覆盖；评估缓存批量预加载文档/查询；真实 HTTP 模式下 100k 合成大语料 ANN 使用 mock 近似并显式标记 `mock-local-approximation`，不逐条调用 Ollama；mock 模式回归结果与既有 `offline-eval-report.json` 完全一致。
-- 真实模型校准（仅 calibration 90 查询）：`maxCosineDistance` 扫参 0.25–0.80，冻结 `D_max=0.45`（校准集总体 nDCG@10 最高 0.5106，exact/identifier 不退化=1，garbageBadRate=0，Recall@50=0.6444 > 基线 0.3333）；权重/RRF k 扫参保留默认等权/`k=60`。证据：`real-bge-m3-calibration-sweep.json`、`real-bge-m3-calibration.json`、`real-bge-m3-calibration-record.md`。
-- 冻结参数后留出集 60 查询验收：总体 nDCG@10 `0.3333→0.4767`、nDCG@20 `0.3333→0.4997`、Recall@50 `0.3333→0.6500`、MRR@10 `0.3333→0.4484`；paraphrase/colloquial nDCG@10 `0→0.4707/0.3895`、Recall@50 `0→0.90/1.0`；exact/identifier nDCG@10/Recall@50 均 1.0、不退化率 1.0；garbageBadRate=0；零结果率 0.667→0.35；semCount 均值 5.52；typo_pinyin 仍为 0（阶段二范围）。真实模型小语料 ANN Recall@50 `0.999867`（HTTP 真实 bge-m3，120 文档/150 固定查询）；大语料 `0.951667` 明确标记为 mock 近似。证据：`real-bge-m3-holdout.json`。
-- 真实 HTTP PostgreSQL 端到端（`TestHybridRealHTTPEmbeddingEndToEndPostgres`）：3 个 worker HTTP 向量任务写回，embedding/i8/i16/sign 字节数 4096/1024/2048/128 正确，`SearchPosts` 返回 `hybrid`、语义候选 1、语义命中 1 条，约 38ms；不可达端口 `lexical_fallback/embedding_error`、慢 stub 超时 `lexical_fallback/embedding_timeout` 全部 PASS。证据：`real-http-e2e-report.json`。
+- `TestHybridRealHTTPEmbeddingEndToEndPostgres`（env `SEARCH_REAL_HTTP_E2E=1`，一次性 PostgreSQL + 本地 Ollama bge-m3 HTTP）：3/3 场景 PASS；worker 写回 3 条 1024 维向量（4096/1024/2048/128 字节），`SearchPosts` 返回 `hybrid` 且语义命中，约 38ms；不可达端口 `embedding_error`、超时 `embedding_timeout` 均 `lexical_fallback`。证据：`real-http-e2e-report.json`。
 
-## 未执行 / 阻塞
+## 历史性能与故障演练（前序轮已记录）
 
-- 本地 bge-m3 真实模型验收：**PASS**（本地 Ollama + 1024 维；校准/留出/真实 HTTP 端到端）；注意冷加载约 43.9s 超过配置最大超时 5s，启用前需预热/保持 keep-alive；100k 真实模型逐条 embedding 未执行（性能路径按要求使用 mock 稠密向量）。
-- 外部托管 Embedding 供应商合规/外部供应商故障演练：**不适用、未执行**（2026-12-24 用户决定改用本地 Ollama；未配置/未访问外部托管 API，未使用桌面 OpenCode Key）。本地 stub 7 项演练与本地 Ollama HTTP 失败降级均已 PASS（`drill-report.json`、`real-http-e2e-report.json`）。
-- 完整 Flutter 套件：**FAIL（基线同样失败，环境/既有存储问题）**，需在具备完整存储/设备环境的主机复验。
-- 生产部署、合并、推送：NOT_RUN（按授权边界仅本地提交）。
+- 真实 PostgreSQL 100k 三轮性能（mock 稠密向量）：`accepted=true` PASS（`hybrid-perf-100k-report.json`）；`search-eval` mock 报告与 `search-perf` 报告（`offline-eval-report.json`、`perf-100k-report.json`）保持可用。
+- 本地 stub 故障注入/回滚演练 7/7 PASS（`drill-report.json`）；本地 Ollama 真实 HTTP 降级 2 场景 PASS。
+
+## 未执行 / 限制
+
+- 外部托管 Embedding 供应商合规与外部供应商故障演练：不适用/未执行（本地 Ollama 验收；未使用桌面 OpenCode Key，未配置外部 API）。
+- 本地 Ollama 冷加载约 43.9s，超过配置最大超时 5s；启用前需预热/保持 keep-alive。
+- 真实生产硬件/真实模型 100k 性能未验证；100k 性能仍按 mock 稠密向量验收；100k 真实模型逐条调用按要求未执行。
+- 运行时开关/灰度仅进程内存（多实例需协调）；后台 sign+i8 快照刷新节流 5s（显式 Refresh 强制；最终元数据/可见性查询过滤旧候选）；完整 Flutter 套件未重跑（既有环境失败，聚焦 75 项通过）。
+- 生产部署/合并/推送：NOT_RUN（用户要求本地提交，主 Session 复核后再 update PR #57）。
