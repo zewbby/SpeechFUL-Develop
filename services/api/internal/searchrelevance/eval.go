@@ -227,15 +227,103 @@ func LiteralBaseline(docs []EvalDocument, keyword, channelID, sortMode string) [
 }
 
 // EvalEmbeddingCache computes document embeddings keyed by canonical content
-// hash. Only canonical visible document text is sent to the client.
+// hash and query embeddings keyed by normalized query text. Only canonical
+// visible document text and normalized queries are sent to the client.
 type EvalEmbeddingCache struct {
 	client  EmbeddingClient
 	cfg     Config
 	vectors map[string][]float32
+	queries map[string][]float32
 }
 
 func NewEvalEmbeddingCache(client EmbeddingClient, cfg Config) *EvalEmbeddingCache {
-	return &EvalEmbeddingCache{client: client, cfg: cfg.Effective(), vectors: make(map[string][]float32)}
+	return &EvalEmbeddingCache{client: client, cfg: cfg.Effective(), vectors: make(map[string][]float32), queries: make(map[string][]float32)}
+}
+
+func (e *EvalEmbeddingCache) batchSize() int {
+	n := e.cfg.EmbeddingMaxBatch
+	if n <= 0 {
+		n = 32
+	}
+	return n
+}
+
+func (e *EvalEmbeddingCache) embedBatch(ctx context.Context, texts []string) ([][]float32, error) {
+	out := make([][]float32, 0, len(texts))
+	for start := 0; start < len(texts); start += e.batchSize() {
+		end := start + e.batchSize()
+		if end > len(texts) {
+			end = len(texts)
+		}
+		vs, err := e.client.Embed(ctx, texts[start:end])
+		if err != nil {
+			return nil, fmt.Errorf("embed batch at %d: %w", start, err)
+		}
+		if len(vs) != end-start {
+			return nil, ErrEmbeddingInvalid
+		}
+		for _, v := range vs {
+			if err := ValidateVector(v, e.cfg.EmbeddingDimension); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, vs...)
+	}
+	return out, nil
+}
+
+// preloadDocuments embeds all missing canonical document texts in bounded
+// batches. It is a latency optimization for HTTP clients and preserves the
+// exact same cache keys used by documentVector.
+func (e *EvalEmbeddingCache) preloadDocuments(ctx context.Context, docs []EvalDocument) error {
+	texts := make([]string, 0, len(docs))
+	hashes := make([]string, 0, len(docs))
+	seen := make(map[string]bool, len(docs))
+	for _, d := range docs {
+		text, hash := CanonicalDocument(d.Title, d.Body, d.Tags, e.cfg.FormatVersion, e.cfg.MaxDocumentCodePoints)
+		if _, ok := e.vectors[hash]; ok || seen[hash] {
+			continue
+		}
+		seen[hash] = true
+		hashes = append(hashes, hash)
+		texts = append(texts, text)
+	}
+	if len(texts) == 0 {
+		return nil
+	}
+	vs, err := e.embedBatch(ctx, texts)
+	if err != nil {
+		return fmt.Errorf("preload documents: %w", err)
+	}
+	for i, hash := range hashes {
+		e.vectors[hash] = vs[i]
+	}
+	return nil
+}
+
+// preloadQueries embeds normalized queries in bounded batches.
+func (e *EvalEmbeddingCache) preloadQueries(ctx context.Context, queries []EvalQuery) error {
+	texts := make([]string, 0, len(queries))
+	seen := make(map[string]bool, len(queries))
+	for _, q := range queries {
+		text := NormalizeQuery(q.Text)
+		if _, ok := e.queries[text]; ok || seen[text] {
+			continue
+		}
+		seen[text] = true
+		texts = append(texts, text)
+	}
+	if len(texts) == 0 {
+		return nil
+	}
+	vs, err := e.embedBatch(ctx, texts)
+	if err != nil {
+		return fmt.Errorf("preload queries: %w", err)
+	}
+	for i, text := range texts {
+		e.queries[text] = vs[i]
+	}
+	return nil
 }
 
 func (e *EvalEmbeddingCache) documentVector(ctx context.Context, d EvalDocument) ([]float32, error) {
@@ -254,6 +342,24 @@ func (e *EvalEmbeddingCache) documentVector(ctx context.Context, d EvalDocument)
 		return nil, err
 	}
 	e.vectors[hash] = vs[0]
+	return vs[0], nil
+}
+
+func (e *EvalEmbeddingCache) queryVector(ctx context.Context, text string) ([]float32, error) {
+	if v, ok := e.queries[text]; ok {
+		return v, nil
+	}
+	vs, err := e.client.Embed(ctx, []string{text})
+	if err != nil {
+		return nil, err
+	}
+	if len(vs) != 1 {
+		return nil, ErrEmbeddingInvalid
+	}
+	if err := ValidateVector(vs[0], e.cfg.EmbeddingDimension); err != nil {
+		return nil, err
+	}
+	e.queries[text] = vs[0]
 	return vs[0], nil
 }
 
@@ -311,14 +417,10 @@ func HybridOffline(ctx context.Context, docs []EvalDocument, keyword, channelID 
 		})
 	}
 	res.LexCount = len(literal)
-	qvecs, err := cache.client.Embed(ctx, []string{NormalizeQuery(keyword)})
+	qvec, err := cache.queryVector(ctx, NormalizeQuery(keyword))
 	if err != nil {
 		return res, err
 	}
-	if len(qvecs) != 1 || ValidateVector(qvecs[0], e.EmbeddingDimension) != nil {
-		return res, ErrEmbeddingInvalid
-	}
-	qvec := qvecs[0]
 	var semantic []SemanticCandidate
 	for _, d := range docs {
 		if channelID != "" && d.ChannelID != channelID {
@@ -459,21 +561,37 @@ type CategoryMetrics struct {
 }
 
 type EvalRunReport struct {
-	Version              string                     `json:"version"`
-	Split                string                     `json:"split"`
-	Params               map[string]any             `json:"params"`
-	Baseline             map[string]CategoryMetrics `json:"baseline"`
-	Hybrid               map[string]CategoryMetrics `json:"hybrid"`
-	BaselineOverall      CategoryMetrics            `json:"baselineOverall"`
-	HybridOverall        CategoryMetrics            `json:"hybridOverall"`
-	SemCountDistribution map[string]int             `json:"semCountDistribution,omitempty"`
-	ANNRecallAt50        float64                    `json:"annRecallAt50"`
-	ANNRecallAt50Large   float64                    `json:"annRecallAt50Large,omitempty"`
-	ANNDocsLarge         int                        `json:"annDocsLarge,omitempty"`
+	Version                  string                     `json:"version"`
+	Split                    string                     `json:"split"`
+	Params                   map[string]any             `json:"params"`
+	Baseline                 map[string]CategoryMetrics `json:"baseline"`
+	Hybrid                   map[string]CategoryMetrics `json:"hybrid"`
+	BaselineOverall          CategoryMetrics            `json:"baselineOverall"`
+	HybridOverall            CategoryMetrics            `json:"hybridOverall"`
+	SemCountDistribution     map[string]int             `json:"semCountDistribution,omitempty"`
+	EmbeddingClient          string                     `json:"embeddingClient,omitempty"`
+	EmbeddingEndpoint        string                     `json:"embeddingEndpoint,omitempty"`
+	ANNRecallAt50            float64                    `json:"annRecallAt50"`
+	ANNRecallAt50Source      string                     `json:"annRecallAt50Source,omitempty"`
+	ANNRecallAt50Large       float64                    `json:"annRecallAt50Large,omitempty"`
+	ANNDocsLarge             int                        `json:"annDocsLarge,omitempty"`
+	ANNRecallAt50LargeSource string                     `json:"annRecallAt50LargeSource,omitempty"`
+	ANNRecallAt50LargeNote   string                     `json:"annRecallAt50LargeNote,omitempty"`
 }
 
-// RunEval evaluates baseline and hybrid models on one split (or all if split="").
+// RunEval evaluates baseline and hybrid models on one split (or all if split="")
+// and includes small-corpus ANN recall. Existing callers keep this behavior.
 func RunEval(ctx context.Context, assets EvalAssets, client EmbeddingClient, cfg Config, split string) (EvalRunReport, error) {
+	cache := NewEvalEmbeddingCache(client, cfg)
+	return RunEvalWithCache(ctx, assets, cache, cfg, split, true)
+}
+
+// RunEvalWithCache evaluates baseline and hybrid models using a caller-owned
+// embedding cache. Reusing the cache across parameter sweeps avoids repeated
+// HTTP embedding calls while keeping evaluation inputs identical. When
+// includeANN is false the report leaves ANNRecallAt50 at zero so callers can
+// compute it once separately.
+func RunEvalWithCache(ctx context.Context, assets EvalAssets, cache *EvalEmbeddingCache, cfg Config, split string, includeANN bool) (EvalRunReport, error) {
 	e := cfg.Effective()
 	report := EvalRunReport{
 		Version: assets.Manifest.Version, Split: split,
@@ -493,7 +611,18 @@ func RunEval(ctx context.Context, assets EvalAssets, client EmbeddingClient, cfg
 		}
 		qrelsByQuery[j.QueryID][j.PostID] = j.Grade
 	}
-	cache := NewEvalEmbeddingCache(client, e)
+	if err := cache.preloadDocuments(ctx, assets.Corpus); err != nil {
+		return report, err
+	}
+	var splitQueries []EvalQuery
+	for _, q := range assets.Queries {
+		if split == "" || q.Split == split {
+			splitQueries = append(splitQueries, q)
+		}
+	}
+	if err := cache.preloadQueries(ctx, splitQueries); err != nil {
+		return report, err
+	}
 	type accum struct {
 		n, ndcg10, ndcg20, recall50, mrr10                        float64
 		zero, nonDegraded, exactN, garbageBad, garbageN, semCount float64
@@ -579,7 +708,7 @@ func RunEval(ctx context.Context, assets EvalAssets, client EmbeddingClient, cfg
 			if a.garbageN > 0 {
 				cm.GarbageBadRate = a.garbageBad / a.garbageN
 			}
-			if k != "overall" && a.semCount > 0 {
+			if a.semCount > 0 {
 				cm.SemCountMean = a.semCount / a.n
 			}
 			out[k] = cm
@@ -590,11 +719,13 @@ func RunEval(ctx context.Context, assets EvalAssets, client EmbeddingClient, cfg
 	report.Hybrid = convert(hybAcc)
 	report.BaselineOverall = report.Baseline["overall"]
 	report.HybridOverall = report.Hybrid["overall"]
-	annRecall, err := EvaluateANNRecall(ctx, assets, client, e)
-	if err != nil {
-		return report, err
+	if includeANN {
+		annRecall, err := EvaluateANNRecallWithCache(ctx, assets, cache, e)
+		if err != nil {
+			return report, err
+		}
+		report.ANNRecallAt50 = annRecall
 	}
-	report.ANNRecallAt50 = annRecall
 	return report, nil
 }
 
@@ -634,8 +765,19 @@ func ExactTopK(query []float32, vectors [][]float32, k int) ([]int, error) {
 // EvaluateANNRecall computes mean ANN Recall@50 over the fixed query set using
 // the production LSH projection (ANNIndex.TopK has no full-scan fallback).
 func EvaluateANNRecall(ctx context.Context, assets EvalAssets, client EmbeddingClient, cfg Config) (float64, error) {
-	e := cfg.Effective()
-	cache := NewEvalEmbeddingCache(client, e)
+	cache := NewEvalEmbeddingCache(client, cfg)
+	return EvaluateANNRecallWithCache(ctx, assets, cache, cfg)
+}
+
+// EvaluateANNRecallWithCache reuses cached document/query embeddings. The
+// corpus and query text are identical to EvaluateANNRecall.
+func EvaluateANNRecallWithCache(ctx context.Context, assets EvalAssets, cache *EvalEmbeddingCache, cfg Config) (float64, error) {
+	if err := cache.preloadDocuments(ctx, assets.Corpus); err != nil {
+		return 0, err
+	}
+	if err := cache.preloadQueries(ctx, assets.Queries); err != nil {
+		return 0, err
+	}
 	vectors := make([][]float32, 0, len(assets.Corpus))
 	ids := make([]string, 0, len(assets.Corpus))
 	for _, d := range assets.Corpus {
@@ -647,7 +789,9 @@ func EvaluateANNRecall(ctx context.Context, assets EvalAssets, client EmbeddingC
 		ids = append(ids, d.PostID)
 	}
 	index := BuildANNIndex(ids, vectors)
-	return annRecallForQueries(ctx, client, e, index, vectors, queryTexts(assets.Queries))
+	return annRecallForQueries(ctx, func(ctx context.Context, text string) ([]float32, error) {
+		return cache.queryVector(ctx, text)
+	}, index, vectors, queryTexts(assets.Queries))
 }
 
 func queryTexts(queries []EvalQuery) []string {
@@ -658,7 +802,7 @@ func queryTexts(queries []EvalQuery) []string {
 	return out
 }
 
-func annRecallForQueries(ctx context.Context, client EmbeddingClient, cfg Config, index *ANNIndex, vectors [][]float32, queries []string) (float64, error) {
+func annRecallForQueries(ctx context.Context, queryVector func(context.Context, string) ([]float32, error), index *ANNIndex, vectors [][]float32, queries []string) (float64, error) {
 	if len(vectors) == 0 || len(queries) == 0 {
 		return 0, nil
 	}
@@ -673,14 +817,10 @@ func annRecallForQueries(ctx context.Context, client EmbeddingClient, cfg Config
 	var sum float64
 	n := 0
 	for _, query := range queries {
-		vs, err := client.Embed(ctx, []string{query})
-		if err != nil || len(vs) != 1 {
-			if err != nil {
-				return 0, err
-			}
-			return 0, ErrEmbeddingInvalid
+		qvec, err := queryVector(ctx, query)
+		if err != nil {
+			return 0, err
 		}
-		qvec := vs[0]
 		exact := exactTopKFast(qvec, vectors, norms, 50)
 		if len(exact) == 0 {
 			continue
@@ -796,7 +936,16 @@ func EvaluateANNRecallLarge(ctx context.Context, client EmbeddingClient, cfg Con
 		}
 	}
 	index := BuildANNIndex(ids, vectors)
-	recall, err := annRecallForQueries(ctx, client, e, index, vectors, syntheticRecallQueries(corpus, queryCount))
+	recall, err := annRecallForQueries(ctx, func(ctx context.Context, text string) ([]float32, error) {
+		vs, err := client.Embed(ctx, []string{text})
+		if err != nil {
+			return nil, err
+		}
+		if len(vs) != 1 {
+			return nil, ErrEmbeddingInvalid
+		}
+		return vs[0], nil
+	}, index, vectors, syntheticRecallQueries(corpus, queryCount))
 	return recall, docs, err
 }
 

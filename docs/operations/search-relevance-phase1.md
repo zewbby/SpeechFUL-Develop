@@ -10,6 +10,7 @@
 - `search.workerEnabled` 默认 `false`，是独立的向量预热开关。`enabled=false` 且 `workerEnabled=false` 时不调用 `configure_post_search_vectors`、不为存量/新帖入队、Worker 不抢占任务；需要先回填/预热向量但暂不开放读路径时显式设置 `workerEnabled: true`。
 - `search.embeddingClient` 默认 `mock`（本地确定性 stub，不访问网络）；`http` 时必须配置 `embeddingEndpoint`（HTTPS，或本机回环 HTTP 仅用于本地 stub），模型/维度默认 `BAAI/bge-m3` / `1024`。**非 dev/test 环境禁止 mock 配置残留（即使 `enabled=false` 启动也会被拒绝）**；运行时通过管理员接口开启 hybrid 时会再次按启动环境与实际 Embedding 客户端校验，失败返回 `400 SEARCH_CONFIGURATION_INVALID`，不修改开关、不配置向量表、不写审计。开发/测试环境可使用 mock。
 - `embeddingApiKeyFile` 指向权限为 `0600` 的独立密钥文件（也支持环境变量 `HNUHOLE_SEARCH_EMBEDDING_API_KEY_FILE`），密钥不写入仓库、配置、日志或数据库。
+- **本地 self-hosted Ollama（已用于阶段一真实模型验收）**：使用现有 HTTP Embedding 客户端，配置 `embeddingClient: "http"`、`embeddingEndpoint: "http://127.0.0.1:11434/v1"`（客户端会追加 `/embeddings`，对应 Ollama OpenAI 兼容端点 `/v1/embeddings`）、`embeddingModel: "bge-m3"`、`embeddingDimension: 1024`。本机回环 HTTP 仅用于本地 Ollama；远程端点仍要求 HTTPS。本地 Ollama 需预先启动并预热模型（首次冷加载实测约 44s，超过配置最大超时 5s 与默认 200ms）；预热后单条查询实测 p50 约 11ms、p95 约 25ms，16 条批量约 157–175ms。默认 keep-alive 5 分钟后模型可能卸载，空闲后的首个查询会按设计降级为字面结果并在后续请求恢复；生产使用时应保持 Ollama 服务/模型预热（或由向量回填先行加载）。本地模型实测参数：`maxCosineDistance: 0.45`、`rrfK: 60`、`lexicalWeight: 1`、`semanticWeight: 1`（仅校准集选择，留出集验收）。
 - `searchRedis` 可选；未配置时使用进程内有界 LRU 查询向量缓存（Redis 故障按未命中处理）。
 - 候选池：字面路与语义路初始各 200（`candidatePool`/`semanticTopK`，可配置），按 `postId` 去重后融合；精确字面保护、融合权重、RRF `k=60`、距离阈值 `0.55` 均可配置并在启动时校验。
 - 其余阈值（查询 Embedding 硬超时 200ms、单查询缓存 TTL 24h、熔断/预算/Worker 重试参数）见 `internal/searchrelevance/config.go` 的默认值。
@@ -46,4 +47,6 @@
 - 文档索引状态不可用：字面路回退全量扫描，`X-Search-Mode: trgm_fallback` 并输出 `post_search_trgm_fallback` 警告。
 - Redis 故障：按未命中处理并回退进程内 LRU，不导致搜索失败。
 - 删除/下架/隐藏/擦除：触发器立即删除向量与未完成任务；Worker 写回前再次校验可见性，条件写回失败即丢弃旧结果。
-- 已在一次性 PostgreSQL + 本地 httptest stub/本地 mock 上执行超时、500、网络失败、缓存故障、预算耗尽、全局关闭与请求级回退演练，结果见 `docs/tasks/evidence/SEARCH-REDESIGN-01/drill-report.json`；真实外部供应商演练仍为 BLOCKED（未配置、未访问）。
+- 已在一次性 PostgreSQL + 本地 httptest stub/本地 mock 上执行超时、500、网络失败、缓存故障、预算耗尽、全局关闭与请求级回退演练，结果见 `docs/tasks/evidence/SEARCH-REDESIGN-01/drill-report.json`。
+- 已用本地 Ollama `bge-m3` 真实 HTTP 端点执行一次性 PostgreSQL + `SearchPosts` 小规模端到端（worker 通过 HTTP 写回 1024 维向量、hybrid 语义候选与 `X-Search-Mode: hybrid`），并验证不可达端口/HTTP 超时下 `lexical_fallback`；证据见 `docs/tasks/evidence/SEARCH-REDESIGN-01/real-http-e2e-report.json`。真实模型离线校准/留出报告见 `real-bge-m3-calibration-sweep.json`、`real-bge-m3-calibration.json`、`real-bge-m3-holdout.json`、`real-bge-m3-calibration-record.md`；安装与维度验证见 `real-bge-m3-ollama-install.md`。
+- 外部托管 Embedding 供应商未使用（未配置外部端点/密钥）；外部供应商数据合规与外部供应商故障演练不适用于本次本地 Ollama 验收，未执行。

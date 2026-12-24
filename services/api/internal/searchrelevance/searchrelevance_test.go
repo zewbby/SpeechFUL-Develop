@@ -591,3 +591,43 @@ func TestSignIndexCoarseTopIDsAndFallback(t *testing.T) {
 		t.Fatal("malformed int8 snapshot must report coarse unavailable")
 	}
 }
+
+func TestEvalEmbeddingCacheBatchingAndQueryReuse(t *testing.T) {
+	cfg := Config{EmbeddingModel: "m", EmbeddingDimension: 2, EmbeddingMaxBatch: 2}
+	var calls int32
+	client := NewStubEmbeddingClient("m", 2, func(ctx context.Context, texts []string) ([][]float32, error) {
+		atomic.AddInt32(&calls, 1)
+		out := make([][]float32, len(texts))
+		for i := range out {
+			out[i] = []float32{1, 0}
+		}
+		return out, nil
+	})
+	cache := NewEvalEmbeddingCache(client, cfg)
+	docs := []EvalDocument{
+		{PostID: "1", Title: "a", Body: "b"},
+		{PostID: "2", Title: "c", Body: "d"},
+		{PostID: "3", Title: "e", Body: "f"},
+	}
+	if err := cache.preloadDocuments(context.Background(), docs); err != nil {
+		t.Fatal(err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Fatalf("batched document calls = %d want 2", got)
+	}
+	if err := cache.preloadDocuments(context.Background(), docs); err != nil {
+		t.Fatal(err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Fatalf("repeat preload called client: %d", got)
+	}
+	if _, err := cache.queryVector(context.Background(), "same"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cache.queryVector(context.Background(), "same"); err != nil {
+		t.Fatal(err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 3 {
+		t.Fatalf("query cache calls = %d want 3", got)
+	}
+}

@@ -426,7 +426,16 @@ func RunPerf(ctx context.Context, opts PerfOptions) (PerfReport, error) {
 	report.ANNDocs = len(docs)
 	recallQueries := syntheticRecallQueries(docs, 12)
 	report.ANNRecallScope = "fixed_100k_synthetic_recall_queries"
-	if recall, err := annRecallForQueries(ctx, client, cfg, index, vectors, recallQueries); err == nil {
+	if recall, err := annRecallForQueries(ctx, func(ctx context.Context, text string) ([]float32, error) {
+		vs, err := client.Embed(ctx, []string{text})
+		if err != nil {
+			return nil, err
+		}
+		if len(vs) != 1 {
+			return nil, ErrEmbeddingInvalid
+		}
+		return vs[0], nil
+	}, index, vectors, recallQueries); err == nil {
 		report.ANNRecallAt50 = recall
 	}
 	return report, nil
