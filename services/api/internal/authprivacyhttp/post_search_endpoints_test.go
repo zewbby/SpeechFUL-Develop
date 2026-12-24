@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/posts"
@@ -137,23 +138,88 @@ func TestPostSearchHTTPModeHeaderAndExplanation(t *testing.T) {
 	if w.Code != 200 || backend.search.Mode != "lexical" {
 		t.Fatalf("lexical mode not forwarded: %d %+v", w.Code, backend.search)
 	}
-	// Explanation fields are validated and passed through.
+	// Explanation is opt-in: the default response omits the new field so legacy
+	// strict DTO clients remain compatible even if a backend emits it.
 	card := postHTTPCard()
 	card.Explanation = &posts.SearchExplanation{MatchedFields: []string{"title", "body"}, Snippet: "片段", Semantic: true}
 	backend.value = posts.FeedPage{Items: []posts.PublicPostCard{card}}
 	w = postHTTPRequest(handler, http.MethodPost, postSearchPath, `{"keyword":"自习"}`, postHTTPHeaders(false))
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"explanation"`) || !strings.Contains(w.Body.String(), `"matchedFields"`) {
-		t.Fatalf("explanation not returned: %d %s", w.Code, w.Body.String())
+	if w.Code != 200 || strings.Contains(w.Body.String(), `"explanation"`) || backend.search.IncludeExplanation {
+		t.Fatalf("default response leaked explanation: code=%d body=%s include=%v", w.Code, w.Body.String(), backend.search.IncludeExplanation)
 	}
-	// Invalid explanation field is rejected by the closed DTO.
+	explainHeaders := postHTTPHeaders(false)
+	explainHeaders.Set("X-Search-Explanation", "v1")
+	w = postHTTPRequest(handler, http.MethodPost, postSearchPath, `{"keyword":"自习"}`, explainHeaders)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"explanation"`) || !strings.Contains(w.Body.String(), `"matchedFields"`) || !backend.search.IncludeExplanation {
+		t.Fatalf("opt-in explanation not returned: code=%d body=%s include=%v", w.Code, w.Body.String(), backend.search.IncludeExplanation)
+	}
+	badHeaders := postHTTPHeaders(false)
+	badHeaders.Set("X-Search-Explanation", "v2")
+	w = postHTTPRequest(handler, http.MethodPost, postSearchPath, `{"keyword":"自习"}`, badHeaders)
+	postHTTPCheckError(t, w, 400, "MALFORMED_REQUEST")
+	// Invalid explanation field is rejected by the closed DTO when opted in.
 	bad := postHTTPCard()
 	bad.Explanation = &posts.SearchExplanation{MatchedFields: []string{"body", "secret"}}
 	backend.value = posts.FeedPage{Items: []posts.PublicPostCard{bad}}
-	w = postHTTPRequest(handler, http.MethodPost, postSearchPath, `{"keyword":"自习"}`, postHTTPHeaders(false))
+	w = postHTTPRequest(handler, http.MethodPost, postSearchPath, `{"keyword":"自习"}`, explainHeaders)
 	postHTTPCheckError(t, w, 503, "SERVICE_UNAVAILABLE")
 	// Invalid backend mode header is rejected.
 	backend.value = posts.FeedPage{Items: []posts.PublicPostCard{postHTTPCard()}}
 	backend.searchMode = "unexpected"
 	w = postHTTPRequest(handler, http.MethodPost, postSearchPath, `{"keyword":"自习"}`, postHTTPHeaders(false))
 	postHTTPCheckError(t, w, 503, "SERVICE_UNAVAILABLE")
+}
+
+func TestPostSearchCORSExposeAndOptInPreflight(t *testing.T) {
+	pki := newHTTPTestPKI(t)
+	community := &httpTestCommunity{}
+	backend := &searchHTTPBackend{}
+	backend.searchMode = "hybrid"
+	endpoints, err := NewCommunityEndpoints(CommunityOptions{
+		Posts: backend, Backend: community, Passwords: httpTestPasswords{backend: community}, Limits: httpTestLimits(),
+		AllowedOrigins: []string{"https://client.example"},
+		InternalPeer:   PeerIdentity{Environment: "lab", Service: VerifierService, Roots: pki.roots},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers := postHTTPHeaders(false)
+	headers.Set("Origin", "https://client.example")
+	headers.Set("X-Search-Explanation", "v1")
+	w := postHTTPRequest(endpoints.Public, http.MethodPost, postSearchPath, `{"keyword":"自习"}`, headers)
+	if w.Code != 200 || !strings.Contains(w.Header().Get("Access-Control-Expose-Headers"), "X-Search-Mode") ||
+		w.Header().Get("Access-Control-Allow-Origin") != "https://client.example" {
+		t.Fatalf("search CORS/headers: %d %v", w.Code, w.Header())
+	}
+	preflight := http.Header{
+		"Origin":                         {"https://client.example"},
+		"Access-Control-Request-Method":  {"POST"},
+		"Access-Control-Request-Headers": {"authorization, content-type, x-search-explanation"},
+	}
+	w = postHTTPRequest(endpoints.Public, http.MethodOptions, postSearchPath, "", preflight)
+	if w.Code != http.StatusNoContent || !strings.Contains(w.Header().Get("Access-Control-Allow-Headers"), "x-search-explanation") {
+		t.Fatalf("search opt-in preflight rejected: %d %v", w.Code, w.Header())
+	}
+}
+
+func TestPostSearchRateLimitedCarriesModeHeader(t *testing.T) {
+	pki := newHTTPTestPKI(t)
+	community := &httpTestCommunity{}
+	backend := &searchHTTPBackend{}
+	limits := NetworkLimits{Key: [32]byte{17}, MutationCapacity: 1, QueryCapacity: 1, Window: time.Minute, MaxEntries: 10}
+	endpoints, err := NewCommunityEndpoints(CommunityOptions{
+		Posts: backend, Backend: community, Passwords: httpTestPasswords{backend: community}, Limits: limits,
+		InternalPeer: PeerIdentity{Environment: "lab", Service: VerifierService, Roots: pki.roots},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := postHTTPRequest(endpoints.Public, http.MethodPost, postSearchPath, `{"keyword":"自习"}`, postHTTPHeaders(false))
+	if w.Code != 200 {
+		t.Fatalf("first request: %d %s", w.Code, w.Body.String())
+	}
+	w = postHTTPRequest(endpoints.Public, http.MethodPost, postSearchPath, `{"keyword":"自习"}`, postHTTPHeaders(false))
+	if w.Code != 429 || w.Header().Get("X-Search-Mode") != "lexical_only" {
+		t.Fatalf("rate-limited search missing mode header: %d %v", w.Code, w.Header())
+	}
 }

@@ -32,6 +32,8 @@ type searchServices struct {
 
 	signMu       sync.RWMutex
 	signKey      string
+	signRevision int64
+	signLoadedAt time.Time
 	signSnapshot *searchrelevance.SignIndex
 }
 
@@ -114,10 +116,11 @@ func (s *searchServices) effectiveConfig() searchrelevance.Config {
 	cfg := s.cfg
 	cfg.Enabled = s.enabled
 	cfg.RolloutPercent = s.rolloutPercent
-	cfg.RolloutAccountIDs = cfg.RolloutAccountIDs[:0]
+	ids := make([]string, 0, len(s.rolloutAccounts))
 	for id := range s.rolloutAccounts {
-		cfg.RolloutAccountIDs = append(cfg.RolloutAccountIDs, id)
+		ids = append(ids, id)
 	}
+	cfg.RolloutAccountIDs = ids
 	return cfg
 }
 
@@ -162,6 +165,36 @@ func (c *Community) ClearSearchQueryCache() {
 		return
 	}
 	c.posts.search.embedding.ClearCache()
+}
+
+// matchesVectorSettings verifies that this process's embedding client matches
+// the database task/vector settings. A mismatch must not emit or consume
+// vectors under the wrong model/dimension.
+func (s *searchServices) matchesVectorSettings(model string, dimension int) bool {
+	if s == nil || s.embedding == nil {
+		return false
+	}
+	client := s.embedding.Client()
+	return client != nil && client.Model() == model && client.Dimension() == dimension
+}
+
+// verifySearchVectorsPrewarmed rejects runtime enable when the database vector
+// settings were not configured for this exact client/model configuration.
+// Callers must prewarm/configure (e.g. startup with enabled/workerEnabled or
+// the backfill CLI) before switching a live instance in the admin API; this
+// avoids running a potentially long configure transaction inside the C Gate.
+func (c *Community) verifySearchVectorsPrewarmed(ctx context.Context, cfg searchrelevance.Config) error {
+	settings, err := ReadSearchVectorSettingsPool(ctx, c.pool)
+	if err != nil {
+		return err
+	}
+	e := cfg.Effective()
+	if !settings.configured || settings.formatVersion != e.FormatVersion || settings.embeddingModel != e.EmbeddingModel ||
+		settings.dimension != e.EmbeddingDimension || settings.maxCodePoints != e.MaxDocumentCodePoints ||
+		!c.posts.search.matchesVectorSettings(settings.embeddingModel, settings.dimension) {
+		return postError("SEARCH_NOT_PREWARMED", 409)
+	}
+	return nil
 }
 
 // SetSearchRuntime updates the global switch/rollout for new searches without
@@ -248,7 +281,7 @@ func (c *Community) RefreshSearchVectorMetrics(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	c.posts.search.metrics.RecordVectorTask(backlog, oldest, 0, 0, dead, 0)
+	c.posts.search.metrics.RecordVectorTaskGauge(backlog, oldest, dead)
 	snap := c.posts.search.metrics.Snapshot()
 	for _, alert := range searchrelevance.EvaluateAlerts(c.posts.search.cfg, snap) {
 		slog.Warn("post_search_alert", "code", alert.Code, "value", alert.Value, "threshold", alert.Threshold)
@@ -317,12 +350,45 @@ func (c *Community) DebugSearch(ctx context.Context, bearer [32]byte, query post
 		}); err != nil {
 			return nil, err
 		}
+		// Lexical debug, sort=latest and postId bypass semantic retrieval and
+		// must never call the external embedding client. Hybrid debug only runs
+		// for relevance-sorted queries without postId.
+		if mode != searchrelevance.RequestModeHybrid || query.Sort != posts.SearchRelevance || query.PostID != "" {
+			return c.preparePostSearchLexicalDebug(ctx, tx, account, query, final.TrustedAt)
+		}
 		prepared, err := c.preparePostSearchHybridDebug(ctx, tx, account, query, final.TrustedAt)
 		if err != nil {
 			return nil, err
 		}
 		return prepared, nil
 	})
+}
+
+// preparePostSearchLexicalDebug runs only the literal path for administrator
+// diagnostics and never touches the embedding client.
+func (c *Community) preparePostSearchLexicalDebug(ctx context.Context, _ pgx.Tx, account uuid.UUID, query posts.SearchQuery, at time.Time) (any, error) {
+	start := time.Now()
+	prepared, err := c.preparePostSearchBound(ctx, account, query, at, searchPrepareBinding{mode: searchrelevance.ModeLexicalOnly, requestMode: searchrelevance.RequestModeLexical})
+	if err != nil {
+		return nil, err
+	}
+	cfg := c.posts.search.effectiveConfig()
+	mode := prepared.mode
+	if mode == "" {
+		mode = searchrelevance.ModeLexicalOnly
+	}
+	lexMS := float64(time.Since(start).Microseconds()) / 1000
+	return &HybridSearchDebug{
+		Mode: mode, Degraded: prepared.degraded, Reason: prepared.degradedReason,
+		LexCount: len(prepared.candidates), FusedCount: len(prepared.candidates),
+		Params: map[string]any{
+			"rrfK": cfg.RRFK, "lexicalWeight": cfg.LexicalWeight, "semanticWeight": cfg.SemanticWeight,
+			"candidatePool": cfg.CandidatePool, "semanticTopK": cfg.SemanticTopK,
+			"maxCosineDistance": cfg.MaxCosineDistance, "paramsVersion": cfg.FusionParamsVersion(),
+			"route": "lexical", "sort": query.Sort, "postIdFiltered": query.PostID != "",
+		},
+		StagesMS: map[string]float64{"lexical": lexMS, "embedding": 0, "semantic": 0, "fusion": 0, "rerank": 0},
+	}, nil
 }
 
 func (c *Community) SetSearchRuntimeAudited(ctx context.Context, bearer [32]byte, enabled bool, rolloutPercent int, accounts []string) (PostResponse, error) {
@@ -356,23 +422,14 @@ func (c *Community) SetSearchRuntimeAudited(ctx context.Context, bearer [32]byte
 			if err := s.validateRuntimeEnable(cfg); err != nil {
 				return nil, searchConfigurationInvalid()
 			}
+			if err := c.verifySearchVectorsPrewarmed(ctx, cfg); err != nil {
+				return nil, err
+			}
 		}
 		if err := c.auditSearchDebug(ctx, tx, account, "", "set_rollout", map[string]any{
 			"enabled": enabled, "rolloutPercent": rolloutPercent, "accounts": len(accounts),
 		}); err != nil {
 			return nil, err
-		}
-		if enabled {
-			cfg := s.cfg
-			cfg.Enabled = true
-			cfg.RolloutPercent = rolloutPercent
-			cfg.RolloutAccountIDs = accounts
-			e := cfg.Effective()
-			var changed bool
-			if err := tx.QueryRow(ctx, `SELECT c_posts.configure_post_search_vectors($1,$2,$3,$4)`,
-				e.FormatVersion, e.EmbeddingModel, e.EmbeddingDimension, e.MaxDocumentCodePoints).Scan(&changed); err != nil {
-				return nil, err
-			}
 		}
 		s.mu.Lock()
 		s.enabled = enabled
@@ -417,13 +474,22 @@ func (c *Community) ReadSearchAdminMetrics(ctx context.Context, bearer [32]byte)
 }
 
 func signCacheKey(settings searchVectorSettings) string {
-	return fmt.Sprintf("%s|%s|%d|%d", settings.formatVersion, settings.embeddingModel, settings.dimension, settings.indexRevision)
+	return fmt.Sprintf("%s|%s|%d", settings.formatVersion, settings.embeddingModel, settings.dimension)
 }
+
+const signIndexRefreshMinInterval = 5 * time.Second
 
 // RefreshSignIndex loads the compact persisted sign codes into memory. It is
 // invoked by the background vector worker (and explicit ops warm-up), never by
 // the request path, and is keyed by the index revision.
 func (c *Community) RefreshSignIndex(ctx context.Context) error {
+	return c.refreshSignIndex(ctx, true)
+}
+
+// refreshSignIndex loads the compact snapshot. Background worker ticks pass
+// force=false so a bulk backfill cannot trigger a full 100k snapshot reload on
+// every revision bump; explicit/ops calls force a refresh.
+func (c *Community) refreshSignIndex(ctx context.Context, force bool) error {
 	if c == nil || c.posts == nil || c.posts.search == nil {
 		return nil
 	}
@@ -431,7 +497,17 @@ func (c *Community) RefreshSignIndex(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if snapshot := c.posts.search.currentSignSnapshot(settings); snapshot != nil {
+	s := c.posts.search
+	key := signCacheKey(settings)
+	s.signMu.RLock()
+	sameSnapshot := s.signSnapshot != nil && s.signKey == key
+	sameRevision := sameSnapshot && s.signRevision == settings.indexRevision
+	loadedAt := s.signLoadedAt
+	s.signMu.RUnlock()
+	if sameRevision {
+		return nil
+	}
+	if sameSnapshot && !force && time.Since(loadedAt) < signIndexRefreshMinInterval {
 		return nil
 	}
 	rows, err := c.pool.Query(ctx, `SELECT e.post_id, e.sign_bits, e.embedding_i8
@@ -463,10 +539,12 @@ func (c *Community) RefreshSignIndex(ctx context.Context) error {
 		return err
 	}
 	snapshot := searchrelevance.BuildSignIndexWithInt8(ids, codes, i8, settings.dimension)
-	c.posts.search.signMu.Lock()
-	c.posts.search.signKey = signCacheKey(settings)
-	c.posts.search.signSnapshot = snapshot
-	c.posts.search.signMu.Unlock()
+	s.signMu.Lock()
+	s.signKey = key
+	s.signRevision = settings.indexRevision
+	s.signLoadedAt = time.Now()
+	s.signSnapshot = snapshot
+	s.signMu.Unlock()
 	return nil
 }
 

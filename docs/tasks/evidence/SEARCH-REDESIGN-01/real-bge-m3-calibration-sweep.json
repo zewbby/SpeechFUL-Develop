@@ -8,11 +8,11 @@
   "queries": 90,
   "corpus": 120,
   "assetManifest": {
-    "version": "search-eval-v1",
-    "description": "Fixed synthetic phase-one offline evaluation set",
+    "version": "search-eval-v2",
+    "description": "Fixed synthetic phase-one offline evaluation set with disjoint calibration/holdout query texts",
     "source": "Deterministic synthetic corpus and queries; no personal or production data",
     "corpusSha256": "45f258aea90ef41dab4dd0288011917ac05788cd650629118ff43d5102265468",
-    "queriesSha256": "7cca2f72f955c5b5881e78f182c3543eba019fed15b61e0d41e3461c9c5b9175",
+    "queriesSha256": "abe4f474c3384685249acee815586a7afe52338aa171e5591febde0de3f4a815",
     "qrelsSha256": "47afd8ad8a7c530d54da189f8452c2d776152d38f07317064bd96737ddda8c50"
   },
   "selectionRule": "On calibration split only: require hybridOverall.ndcgAt10 >= baseline, recallAt50 >= baseline, exact/identifier exactNonDegraded == 1, garbage garbageBadRate == 0; among candidates satisfying all constraints choose the maximum hybridOverall.ndcgAt10 (tie-break: higher recallAt50, then lower maxCosineDistance). Lexical/semantic weights and RRF k were checked on calibration at Dmax=0.45 and retained at defaults (1/1, k=60) because they did not change calibration metrics; holdout was not used for selection.",
@@ -45,7 +45,8 @@
         "recallAt50": 0.34444444444444444,
         "mrrAt10": 0.33555555555555555,
         "zeroResultRate": 0.6333333333333333,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 0.5
       },
       "baselineOverall": {
         "queries": 90,
@@ -100,7 +101,8 @@
           "recallAt50": 0.34444444444444444,
           "mrrAt10": 0.33555555555555555,
           "zeroResultRate": 0.6333333333333333,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 0.5
         },
         "paraphrase": {
           "queries": 15,
@@ -129,7 +131,8 @@
         "recallAt50": 0.4111111111111111,
         "mrrAt10": 0.3611111111111111,
         "zeroResultRate": 0.5444444444444444,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 1.4222222222222223
       },
       "baselineOverall": {
         "queries": 90,
@@ -184,7 +187,8 @@
           "recallAt50": 0.4111111111111111,
           "mrrAt10": 0.3611111111111111,
           "zeroResultRate": 0.5444444444444444,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 1.4222222222222223
         },
         "paraphrase": {
           "queries": 15,
@@ -214,7 +218,8 @@
         "recallAt50": 0.5333333333333333,
         "mrrAt10": 0.412777777777778,
         "zeroResultRate": 0.45555555555555555,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 2.311111111111111
       },
       "baselineOverall": {
         "queries": 90,
@@ -269,7 +274,8 @@
           "recallAt50": 0.5333333333333333,
           "mrrAt10": 0.412777777777778,
           "zeroResultRate": 0.45555555555555555,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 2.311111111111111
         },
         "paraphrase": {
           "queries": 15,
@@ -299,7 +305,8 @@
         "recallAt50": 0.5888888888888889,
         "mrrAt10": 0.44388888888888933,
         "zeroResultRate": 0.4111111111111111,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 2.888888888888889
       },
       "baselineOverall": {
         "queries": 90,
@@ -354,7 +361,8 @@
           "recallAt50": 0.5888888888888889,
           "mrrAt10": 0.44388888888888933,
           "zeroResultRate": 0.4111111111111111,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 2.888888888888889
         },
         "paraphrase": {
           "queries": 15,
@@ -384,7 +392,8 @@
         "recallAt50": 0.6444444444444445,
         "mrrAt10": 0.4719444444444448,
         "zeroResultRate": 0.34444444444444444,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
       },
       "baselineOverall": {
         "queries": 90,
@@ -439,7 +448,8 @@
           "recallAt50": 0.6444444444444445,
           "mrrAt10": 0.4719444444444448,
           "zeroResultRate": 0.34444444444444444,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
         },
         "paraphrase": {
           "queries": 15,
@@ -469,7 +479,8 @@
         "recallAt50": 0.6666666666666666,
         "mrrAt10": 0.461988536155203,
         "zeroResultRate": 0.3333333333333333,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 7.588888888888889
       },
       "baselineOverall": {
         "queries": 90,
@@ -525,7 +536,8 @@
           "recallAt50": 0.6666666666666666,
           "mrrAt10": 0.461988536155203,
           "zeroResultRate": 0.3333333333333333,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 7.588888888888889
         },
         "paraphrase": {
           "queries": 15,
@@ -555,7 +567,8 @@
         "recallAt50": 0.6666666666666666,
         "mrrAt10": 0.4448589065255734,
         "zeroResultRate": 0.32222222222222224,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 17.011111111111113
       },
       "baselineOverall": {
         "queries": 90,
@@ -612,7 +625,8 @@
           "recallAt50": 0.6666666666666666,
           "mrrAt10": 0.4448589065255734,
           "zeroResultRate": 0.32222222222222224,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 17.011111111111113
         },
         "paraphrase": {
           "queries": 15,
@@ -643,7 +657,8 @@
         "mrrAt10": 0.42172839506172854,
         "zeroResultRate": 0.25555555555555554,
         "exactNonDegraded": 1,
-        "garbageBadRate": 0.4
+        "garbageBadRate": 0.4,
+        "semCountMean": 45.94444444444444
       },
       "baselineOverall": {
         "queries": 90,
@@ -702,7 +717,8 @@
           "mrrAt10": 0.42172839506172854,
           "zeroResultRate": 0.25555555555555554,
           "exactNonDegraded": 1,
-          "garbageBadRate": 0.4
+          "garbageBadRate": 0.4,
+          "semCountMean": 45.94444444444444
         },
         "paraphrase": {
           "queries": 15,
@@ -733,7 +749,8 @@
         "mrrAt10": 0.4155555555555556,
         "zeroResultRate": 0.011111111111111112,
         "exactNonDegraded": 1,
-        "garbageBadRate": 1
+        "garbageBadRate": 1,
+        "semCountMean": 99.47777777777777
       },
       "baselineOverall": {
         "queries": 90,
@@ -792,7 +809,8 @@
           "mrrAt10": 0.4155555555555556,
           "zeroResultRate": 0.011111111111111112,
           "exactNonDegraded": 1,
-          "garbageBadRate": 1
+          "garbageBadRate": 1,
+          "semCountMean": 99.47777777777777
         },
         "paraphrase": {
           "queries": 15,
@@ -824,7 +842,8 @@
         "mrrAt10": 0.4155555555555556,
         "zeroResultRate": 0,
         "exactNonDegraded": 1,
-        "garbageBadRate": 1
+        "garbageBadRate": 1,
+        "semCountMean": 119.88888888888889
       },
       "baselineOverall": {
         "queries": 90,
@@ -883,7 +902,8 @@
           "mrrAt10": 0.4155555555555556,
           "zeroResultRate": 0,
           "exactNonDegraded": 1,
-          "garbageBadRate": 1
+          "garbageBadRate": 1,
+          "semCountMean": 119.88888888888889
         },
         "paraphrase": {
           "queries": 15,
@@ -918,7 +938,8 @@
         "recallAt50": 0.6444444444444445,
         "mrrAt10": 0.4719444444444448,
         "zeroResultRate": 0.34444444444444444,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
       },
       "categories": {
         "colloquial": {
@@ -964,7 +985,8 @@
           "recallAt50": 0.6444444444444445,
           "mrrAt10": 0.4719444444444448,
           "zeroResultRate": 0.34444444444444444,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
         },
         "paraphrase": {
           "queries": 15,
@@ -996,7 +1018,8 @@
         "recallAt50": 0.6444444444444445,
         "mrrAt10": 0.4719444444444448,
         "zeroResultRate": 0.34444444444444444,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
       },
       "categories": {
         "colloquial": {
@@ -1042,7 +1065,8 @@
           "recallAt50": 0.6444444444444445,
           "mrrAt10": 0.4719444444444448,
           "zeroResultRate": 0.34444444444444444,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
         },
         "paraphrase": {
           "queries": 15,
@@ -1074,7 +1098,8 @@
         "recallAt50": 0.6444444444444445,
         "mrrAt10": 0.4719444444444448,
         "zeroResultRate": 0.34444444444444444,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
       },
       "categories": {
         "colloquial": {
@@ -1120,7 +1145,8 @@
           "recallAt50": 0.6444444444444445,
           "mrrAt10": 0.4719444444444448,
           "zeroResultRate": 0.34444444444444444,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
         },
         "paraphrase": {
           "queries": 15,
@@ -1152,7 +1178,8 @@
         "recallAt50": 0.6444444444444445,
         "mrrAt10": 0.4719444444444448,
         "zeroResultRate": 0.34444444444444444,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
       },
       "categories": {
         "colloquial": {
@@ -1198,7 +1225,8 @@
           "recallAt50": 0.6444444444444445,
           "mrrAt10": 0.4719444444444448,
           "zeroResultRate": 0.34444444444444444,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
         },
         "paraphrase": {
           "queries": 15,
@@ -1232,7 +1260,8 @@
         "recallAt50": 0.6444444444444445,
         "mrrAt10": 0.4719444444444448,
         "zeroResultRate": 0.34444444444444444,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
       },
       "categories": {
         "colloquial": {
@@ -1278,7 +1307,8 @@
           "recallAt50": 0.6444444444444445,
           "mrrAt10": 0.4719444444444448,
           "zeroResultRate": 0.34444444444444444,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
         },
         "paraphrase": {
           "queries": 15,
@@ -1310,7 +1340,8 @@
         "recallAt50": 0.6444444444444445,
         "mrrAt10": 0.4719444444444448,
         "zeroResultRate": 0.34444444444444444,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
       },
       "categories": {
         "colloquial": {
@@ -1356,7 +1387,8 @@
           "recallAt50": 0.6444444444444445,
           "mrrAt10": 0.4719444444444448,
           "zeroResultRate": 0.34444444444444444,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
         },
         "paraphrase": {
           "queries": 15,
@@ -1388,7 +1420,8 @@
         "recallAt50": 0.6444444444444445,
         "mrrAt10": 0.4719444444444448,
         "zeroResultRate": 0.34444444444444444,
-        "exactNonDegraded": 1
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
       },
       "categories": {
         "colloquial": {
@@ -1434,7 +1467,8 @@
           "recallAt50": 0.6444444444444445,
           "mrrAt10": 0.4719444444444448,
           "zeroResultRate": 0.34444444444444444,
-          "exactNonDegraded": 1
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
         },
         "paraphrase": {
           "queries": 15,
@@ -1456,5 +1490,6 @@
       }
     }
   ],
-  "holdoutUsedForTuning": false
+  "holdoutUsedForTuning": false,
+  "assetVersion": "search-eval-v2 (calibration/holdout query texts disjoint after normalization; v1 archived under search-eval-assets-v1/)"
 }

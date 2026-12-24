@@ -99,6 +99,10 @@ func TestSearchAdminHTTPContract(t *testing.T) {
 	admin.rolloutErr = &authprivacy.PostError{Code: "SEARCH_CONFIGURATION_INVALID", Status: 400}
 	w = postHTTPRequest(handler, http.MethodPost, searchRolloutPath, `{"enabled":true,"rolloutPercent":5}`, postHTTPHeaders(false))
 	postHTTPCheckError(t, w, 400, "SEARCH_CONFIGURATION_INVALID")
+	// Enabling before vector prewarm returns 409 rather than running configure inside the Gate.
+	admin.rolloutErr = &authprivacy.PostError{Code: "SEARCH_NOT_PREWARMED", Status: 409}
+	w = postHTTPRequest(handler, http.MethodPost, searchRolloutPath, `{"enabled":true,"rolloutPercent":5}`, postHTTPHeaders(false))
+	postHTTPCheckError(t, w, 409, "SEARCH_NOT_PREWARMED")
 	admin.rolloutErr = nil
 	// Metrics read.
 	w = postHTTPRequest(handler, http.MethodPost, searchMetricsPath, `{}`, postHTTPHeaders(false))

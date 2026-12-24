@@ -29,6 +29,10 @@ func TestHybridContentHashParityPostgres(t *testing.T) {
 		{"case_and_tags", "MiXeD Case", "Body TEXT", []string{"Zeta", "alpha", "BETA"}, 2000},
 		{"empty_tags", "Title", "Body", nil, 2000},
 		{"leading_trailing_unicode_space", "\u00a0标题\u00a0", "\u3000正文\u3000", []string{"\u00a0标签\u00a0"}, 2000},
+		{"turkish_dotted_I", "\u0130STANBUL", "\u0130", []string{"\u0130tag"}, 2000},
+		{"greek_final_sigma", "\u039f\u03a3", "\u0391\u03a3 \u03a3\u03a4\u039f\u03a3", []string{"\u03a3"}, 2000},
+		{"german_sharp_s", "Ma\u00df", "GRO\u00df", nil, 2000},
+
 	}
 	for _, tc := range cases {
 		var sqlHash string

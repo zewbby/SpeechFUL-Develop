@@ -196,15 +196,30 @@ func (m *Metrics) RecordSearch(mode string, degraded bool, reason string, cacheH
 	m.latencies = append(m.latencies, latencySample{ms: latencyMS, mode: mode, cache: cacheHit, degraded: degraded})
 }
 
-func (m *Metrics) RecordVectorTask(backlog int64, oldestAge time.Duration, success, failed, dead, reclaimed int64) {
+// RecordVectorTaskGauge updates the current queue gauges. dead is the current
+// database count, never a cumulative counter, so alerts clear after requeue.
+func (m *Metrics) RecordVectorTaskGauge(backlog int64, oldestAge time.Duration, dead int64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.taskBacklog = backlog
 	m.taskOldestAgeSec = oldestAge.Seconds()
+	m.taskDead = dead
+}
+
+// RecordVectorTaskEvent accumulates transition counters.
+func (m *Metrics) RecordVectorTaskEvent(success, failed, reclaimed int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.taskSuccess += success
 	m.taskFailed += failed
-	m.taskDead += dead
 	m.taskReclaimed += reclaimed
+}
+
+// RecordVectorTask is kept for compatibility: dead is treated as a gauge and
+// success/failed/reclaimed as transition counters.
+func (m *Metrics) RecordVectorTask(backlog int64, oldestAge time.Duration, success, failed, dead, reclaimed int64) {
+	m.RecordVectorTaskGauge(backlog, oldestAge, dead)
+	m.RecordVectorTaskEvent(success, failed, reclaimed)
 }
 func (m *Metrics) RecordVectorLag(lag time.Duration) {
 	m.mu.Lock()

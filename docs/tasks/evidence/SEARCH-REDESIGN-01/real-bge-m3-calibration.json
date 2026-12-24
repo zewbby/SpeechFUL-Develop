@@ -1,5 +1,5 @@
 {
-  "version": "search-eval-v1",
+  "version": "search-eval-v2",
   "split": "calibration",
   "params": {
     "candidatePool": 200,

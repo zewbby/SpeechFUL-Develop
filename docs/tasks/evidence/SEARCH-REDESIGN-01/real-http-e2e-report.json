@@ -17,7 +17,7 @@
       "mode": "hybrid",
       "resultCount": 1,
       "semCandidates": 1,
-      "latencyMs": 38.465,
+      "latencyMs": 35.658,
       "passed": true,
       "detail": "worker_tasks=3 embedding_rows=3 semantic_item=true"
     },

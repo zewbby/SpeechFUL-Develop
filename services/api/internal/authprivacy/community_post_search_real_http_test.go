@@ -148,7 +148,7 @@ func TestHybridRealHTTPEmbeddingEndToEndPostgres(t *testing.T) {
 		}
 		report.WorkerTasks = processed
 		start := time.Now()
-		response, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆自习", Limit: 20})
+		response, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆自习", Limit: 20, IncludeExplanation: true})
 		latency := float64(time.Since(start).Microseconds()) / 1000
 		if err != nil {
 			t.Fatalf("real HTTP hybrid search failed: %v", err)

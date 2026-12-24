@@ -48,6 +48,20 @@ var topics = []topic{
 	{"足球比赛观赛", "周六晚上足球比赛一起看直播", []string{"足球", "观赛"}, "看球赛找搭子", "周六一起看足球吗", "zuqiu guansai"},
 }
 
+// altQueries supplies distinct wording for the fifth query of the first five
+// topics so that calibration and holdout texts never collide after
+// normalization. Every alternative keeps the same topic/target semantics as
+// the primary query for that topic.
+var altQueries = map[int]struct {
+	paraphrase, colloquial, typoPinyin string
+}{
+	0: {"不用的山地自行车想转手", "有辆闲置自行车想出手，有人要吗", "ershou zixingche chushou"},
+	1: {"图书馆安静自习座位", "想去图书馆复习找空位", "tushuguan zixi zuowei"},
+	2: {"微积分期末重点笔记", "高数期末复习资料谁有", "gaoshu qimo fuxi"},
+	3: {"宿舍护眼台灯转让", "宿舍台灯便宜出有人要吗", "sushe taideng chushou"},
+	4: {"校园卡丢失认领", "饭卡丢了去哪里领", "xiaoyuanka diushi renling"},
+}
+
 func docID(n int) string     { return fmt.Sprintf("10000000-0000-4000-8000-%012d", n) }
 func channelID(n int) string { return fmt.Sprintf("20000000-0000-4000-8000-%012d", n+1) }
 
@@ -121,25 +135,64 @@ func main() {
 	}
 	for i := 0; i < 25; i++ {
 		tp := topics[i%len(topics)]
+		text := tp.paraphrase
+		if i >= len(topics) {
+			text = altQueries[i-len(topics)].paraphrase
+		}
 		docIdx := (i%len(topics))*6 + (i % 6) + 1
 		target := docID(docIdx)
-		addQuery("paraphrase", tp.paraphrase, map[string]int{target: 3})
+		addQuery("paraphrase", text, map[string]int{target: 3})
 	}
 	for i := 0; i < 25; i++ {
 		tp := topics[i%len(topics)]
+		text := tp.colloquial
+		if i >= len(topics) {
+			text = altQueries[i-len(topics)].colloquial
+		}
 		docIdx := (i%len(topics))*6 + (i % 6) + 1
 		target := docID(docIdx)
-		addQuery("colloquial", tp.colloquial, map[string]int{target: 3})
+		addQuery("colloquial", text, map[string]int{target: 3})
 	}
 	for i := 0; i < 25; i++ {
 		tp := topics[i%len(topics)]
+		text := tp.typoPinyin
+		if i >= len(topics) {
+			text = altQueries[i-len(topics)].typoPinyin
+		}
 		docIdx := (i%len(topics))*6 + (i % 6) + 1
 		target := docID(docIdx)
-		addQuery("typo_pinyin", tp.typoPinyin, map[string]int{target: 3})
+		addQuery("typo_pinyin", text, map[string]int{target: 3})
 	}
 	garbage := []string{"asdfghjkl qwerty", "zzzzxxxxyyyy", "!!!???...", "1234567890abcdef", "lorem ipsum dolor", "xkcd 42", "~~~^^^&&&", "😀😀😀😀", "qqqwwwweee", "不存在的乱码词甲乙丙", "null null null", "0xdeadbeef", "pppppppp", "mmmmnnnn", "abcabcabcabc", "测试乱码一", "测试乱码二", "jkl;jkl;", "random gibberish", "%%%$$$###", "中文乱码不存在", "z9y8x7w6", "foo bar baz qux", "____----____", "final garbage token"}
 	for _, g := range garbage {
 		addQuery("garbage", g, map[string]int{})
+	}
+	// Enforce disjoint split vocabulary after the same normalization used by
+	// evaluation and online queries. A duplicate across calibration and holdout
+	// would leak holdout queries into calibration.
+	calTexts := make(map[string]string)
+	holdTexts := make(map[string]string)
+	for _, q := range queries {
+		norm := searchrelevance.NormalizeQuery(q.Text)
+		if q.Split == "calibration" {
+			if prev, ok := calTexts[norm]; ok {
+				fmt.Fprintf(os.Stderr, "duplicate calibration query text: %s and %s\n", prev, q.ID)
+				os.Exit(1)
+			}
+			calTexts[norm] = q.ID
+		} else {
+			if prev, ok := holdTexts[norm]; ok {
+				fmt.Fprintf(os.Stderr, "duplicate holdout query text: %s and %s\n", prev, q.ID)
+				os.Exit(1)
+			}
+			holdTexts[norm] = q.ID
+		}
+	}
+	for norm, qid := range holdTexts {
+		if prev, ok := calTexts[norm]; ok {
+			fmt.Fprintf(os.Stderr, "calibration/holdout query text overlap: %s (%s/%s)\n", norm, prev, qid)
+			os.Exit(1)
+		}
 	}
 	write := func(name string, value any) string {
 		raw, err := json.MarshalIndent(value, "", "  ")
@@ -159,7 +212,7 @@ func main() {
 	queriesHash := write("queries.json", queries)
 	qrelsHash := write("qrels.json", qrels)
 	manifest := searchrelevance.EvalManifest{
-		Version: "search-eval-v1", Description: "Fixed synthetic phase-one offline evaluation set",
+		Version: "search-eval-v2", Description: "Fixed synthetic phase-one offline evaluation set with disjoint calibration/holdout query texts",
 		Source:       "Deterministic synthetic corpus and queries; no personal or production data",
 		CorpusSHA256: corpusHash, QueriesSHA256: queriesHash, QrelsSHA256: qrelsHash,
 	}

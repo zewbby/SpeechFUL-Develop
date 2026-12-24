@@ -238,6 +238,10 @@ func (c *Community) loadHybridLiteralCandidates(ctx context.Context, tx pgx.Tx, 
 			trgmFallback = true
 		}
 	}
+	baseSQL := hybridLiteralCandidatesSQL
+	if c.posts.typedSearchEnabled {
+		baseSQL = hybridTypedLiteralCandidatesSQL
+	}
 	if useDocument {
 		if c.posts.typedSearchEnabled {
 			sql = hybridDocumentTypedLiteralCandidatesSQL
@@ -262,16 +266,30 @@ func (c *Community) loadHybridLiteralCandidates(ctx context.Context, tx pgx.Tx, 
 	}
 	args := []any{query.Keyword, ceiling, nullablePostID(query.ChannelID), effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs),
 		account, cfg.TitleExactWeight, cfg.TitleContainsWeight, cfg.BodyTagWeight, cfg.CandidatePool}
-	if c.posts.hiddenPostsEnabled {
-		sql = strings.Replace(sql, "AND NOT c_posts.accounts_blocked($5,p.owner_account_id)",
-			"AND NOT c_posts.accounts_blocked($5,p.owner_account_id) AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$5 AND hp.post_id=p.post_id AND hp.hidden)", 1)
+	applyHidden := func(statement string) string {
+		if c.posts.hiddenPostsEnabled {
+			return strings.Replace(statement, "AND NOT c_posts.accounts_blocked($5,p.owner_account_id)",
+				"AND NOT c_posts.accounts_blocked($5,p.owner_account_id) AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$5 AND hp.post_id=p.post_id AND hp.hidden)", 1)
+		}
+		return statement
+	}
+	sql = applyHidden(sql)
+	fallbackSQL := applyHidden(baseSQL)
+	if useDocument {
+		if _, err := tx.Exec(ctx, `SAVEPOINT search_hybrid_literal_fallback`); err != nil {
+			return nil, false, err
+		}
 	}
 	rows, err := tx.Query(ctx, sql, args...)
-	if err != nil {
-		if trgmFallback && !useDocument {
-			// Main literal path failed; retry with the full literal scan.
-			return c.loadHybridLiteralCandidatesFallback(ctx, tx, query, account, ceiling, preferences, cfg)
+	if err != nil && useDocument && cfg.TrgmFallbackEnabled {
+		if _, rbErr := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT search_hybrid_literal_fallback`); rbErr != nil {
+			return nil, false, err
 		}
+		trgmFallback = true
+		sql = fallbackSQL
+		rows, err = tx.Query(ctx, sql, args...)
+	}
+	if err != nil {
 		return nil, false, err
 	}
 	defer rows.Close()
@@ -609,6 +627,16 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 	cfg := c.posts.search.effectiveConfig()
 	cfg.EmbeddingModel, cfg.EmbeddingDimension = settings.embeddingModel, settings.dimension
 	cfg.FormatVersion, cfg.MaxDocumentCodePoints = settings.formatVersion, settings.maxCodePoints
+	if !c.posts.search.matchesVectorSettings(settings.embeddingModel, settings.dimension) {
+		_ = tx.Rollback(ctx)
+		fallback, ferr := c.preparePostSearchBound(ctx, account, query, at, searchPrepareBinding{mode: searchrelevance.ModeLexicalFallback, requestMode: requestMode, bind: true})
+		if ferr != nil {
+			return fallback, ferr
+		}
+		fallback.degraded = true
+		fallback.degradedReason = "embedding_config_mismatch"
+		return fallback, nil
+	}
 	currentBinding := cfg.SearchBindingDigest(settings.indexRevision)
 	if err := requirePostSearchChannel(ctx, tx, query.ChannelID); err != nil {
 		return prepared, err
@@ -969,7 +997,7 @@ func (c *Community) finishPostSearchHybrid(ctx context.Context, tx pgx.Tx, accou
 			} else if ex.Semantic {
 				ex.Snippet = searchrelevance.Snippet(body, "", searchrelevance.DefaultSnippetRunes)
 			}
-			if len(ex.MatchedFields) > 0 || ex.Snippet != "" || ex.Semantic {
+			if query.IncludeExplanation && (len(ex.MatchedFields) > 0 || ex.Snippet != "" || ex.Semantic) {
 				card.Explanation = ex
 			}
 			page.Items = append(page.Items, card)

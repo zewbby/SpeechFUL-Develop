@@ -7,8 +7,15 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 	"golang.org/x/text/unicode/norm"
 )
+
+// unicodeLower is the full Unicode lowercase mapping (including context-sensitive
+// final sigma and U+0130's multi-code-point mapping), matching the SQL
+// lower(... COLLATE pg_catalog."und-x-icu") used by migration 0060.
+var unicodeLower = cases.Lower(language.Und)
 
 // NormalizeText applies Unicode NFC normalization, trims edges, collapses all
 // whitespace runs to one ASCII space and case-folds using Unicode lower.
@@ -17,7 +24,7 @@ func NormalizeText(s string) string {
 	s = norm.NFC.String(s)
 	s = strings.TrimSpace(s)
 	s = strings.Join(strings.Fields(s), " ")
-	return strings.ToLower(s)
+	return unicodeLower.String(s)
 }
 
 // NormalizeQuery is the canonical form used for embedding and cache keys.

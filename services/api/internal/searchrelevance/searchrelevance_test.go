@@ -34,6 +34,16 @@ func TestConfigDefaultsAndModePriority(t *testing.T) {
 	if got := ResolveHeaderMode(on, RequestModeHybrid, "acct"); got != ModeHybrid {
 		t.Fatalf("eligible hybrid: %s", got)
 	}
+	// Explicit zero percent is not promoted to 100%; only the allowlist (when
+	// present) can be eligible.
+	zero := Config{Enabled: true, RolloutPercent: 0}
+	if EligibleForHybrid(zero, "acct") || ResolveHeaderMode(zero, RequestModeHybrid, "acct") != ModeLexicalOnly {
+		t.Fatal("explicit zero rollout must not enable hybrid")
+	}
+	zeroAllow := Config{Enabled: true, RolloutPercent: 0, RolloutAccountIDs: []string{"only-me"}}
+	if !EligibleForHybrid(zeroAllow, "only-me") || EligibleForHybrid(zeroAllow, "other") {
+		t.Fatal("zero rollout should only allow explicit accounts")
+	}
 	if got := ResolveHeaderMode(off, RequestModeHybrid, "acct"); got != ModeLexicalOnly {
 		t.Fatalf("global off must win: %s", got)
 	}
@@ -356,6 +366,22 @@ func TestFusionDeterministicExactPriorityTieBreakAndGrouping(t *testing.T) {
 			t.Fatal("fusion not deterministic")
 		}
 	}
+	// Exact boost must be actually reflected in the score/order, even when the
+	// exact literal hit arrives behind a non-exact literal hit and a
+	// semantic-only candidate starts with the top semantic rank.
+	exactBoost := Fuse([]LiteralCandidate{
+		{PostID: "non-exact-first", ChannelID: "c", PublishedAt: t0, Ordinal: 2},
+		{PostID: "exact-later", ChannelID: "c", PublishedAt: t0.Add(-time.Hour), Ordinal: 1, Exact: true},
+	}, []SemanticCandidate{
+		{PostID: "semantic-only", ChannelID: "c", PublishedAt: t0.Add(time.Hour), Ordinal: 3, Distance: 0.01},
+	}, FusionConfig{K: 60, LexicalWeight: 1, SemanticWeight: 1, ExactMatchBoost: 0.001})
+	if len(exactBoost) != 3 || exactBoost[0].PostID != "exact-later" || !exactBoost[0].Exact {
+		t.Fatalf("exact priority boost not applied: %+v", exactBoost)
+	}
+	wantExactScore := 1.0/(60.0+2.0) + 0.001
+	if math.Abs(exactBoost[0].FusedScore-wantExactScore) > 1e-12 {
+		t.Fatalf("exact fused score = %v want %v", exactBoost[0].FusedScore, wantExactScore)
+	}
 	// Tie-break: score equal -> published desc -> ordinal desc -> postId desc.
 	tie := Fuse(nil, []SemanticCandidate{
 		{PostID: "x1", ChannelID: "c", PublishedAt: t0, Ordinal: 1, Distance: 0.2},
@@ -629,5 +655,28 @@ func TestEvalEmbeddingCacheBatchingAndQueryReuse(t *testing.T) {
 	}
 	if got := atomic.LoadInt32(&calls); got != 3 {
 		t.Fatalf("query cache calls = %d want 3", got)
+	}
+}
+
+func TestMetricsVectorDeadIsGauge(t *testing.T) {
+	m := NewMetrics()
+	m.RecordVectorTaskGauge(3, time.Second, 2)
+	m.RecordVectorTaskGauge(3, time.Second, 2)
+	s := m.Snapshot()
+	if s.TaskDead != 2 || s.TaskBacklog != 3 {
+		t.Fatalf("dead gauge accumulated: %+v", s)
+	}
+	if alerts := EvaluateAlerts(Config{Enabled: true}, s); len(alerts) != 1 || alerts[0].Code != "dead_tasks" {
+		t.Fatalf("dead alert missing: %+v", alerts)
+	}
+	m.RecordVectorTaskGauge(0, 0, 0)
+	s = m.Snapshot()
+	if s.TaskDead != 0 {
+		t.Fatalf("dead gauge did not clear: %+v", s)
+	}
+	for _, alert := range EvaluateAlerts(Config{Enabled: true}, s) {
+		if alert.Code == "dead_tasks" {
+			t.Fatalf("dead alert persisted after requeue: %+v", alert)
+		}
 	}
 }

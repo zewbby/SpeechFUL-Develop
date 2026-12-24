@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -93,9 +95,19 @@ func TestHybridSearchModeFusionAndCursorPostgres(t *testing.T) {
 	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_embeddings WHERE post_id IN ($1,$2,$3)`, exact, semanticOnly, bodyHit); n != 3 {
 		t.Fatalf("valid embeddings missing: %d", n)
 	}
+	// Legacy clients receive the response shape without explanation by default.
+	legacyPage, legacyMode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Limit: 2})
+	if legacyMode != searchrelevance.ModeHybrid || len(legacyPage.Items) == 0 {
+		t.Fatalf("legacy hybrid page: mode=%s items=%+v", legacyMode, legacyPage.Items)
+	}
+	for _, item := range legacyPage.Items {
+		if item.Explanation != nil {
+			t.Fatalf("default search exposed opt-in explanation: %+v", item)
+		}
+	}
 	// Literal exact title remains first; semantic-only content is recalled by a
 	// whitespace-separated query that has no literal substring match.
-	page, mode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Limit: 2})
+	page, mode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Limit: 2, IncludeExplanation: true})
 	if mode != searchrelevance.ModeHybrid {
 		t.Fatalf("mode = %s", mode)
 	}
@@ -146,7 +158,7 @@ func TestHybridSearchModeFusionAndCursorPostgres(t *testing.T) {
 		t.Fatalf("cursor accepted with changed mode: %v", err)
 	}
 	// Explicit lexical returns the established literal-only behavior.
-	lex, lexMode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Mode: searchrelevance.RequestModeLexical})
+	lex, lexMode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "图书馆 自习", Mode: searchrelevance.RequestModeLexical, IncludeExplanation: true})
 	if lexMode != searchrelevance.ModeLexicalOnly || len(lex.Items) != 1 {
 		t.Fatalf("lexical mode changed literal semantics: %s %+v", lexMode, lex.Items)
 	}
@@ -633,5 +645,111 @@ func TestHybridIndexRevisionInitializationPostgres(t *testing.T) {
 	}
 	if after.indexRevision <= configured.indexRevision {
 		t.Fatalf("vector commit did not advance index revision: %d -> %d", configured.indexRevision, after.indexRevision)
+	}
+}
+
+func TestSearchServicesEffectiveConfigConcurrentRace(t *testing.T) {
+	s := &searchServices{
+		cfg:             searchrelevance.Config{Enabled: true, RolloutPercent: 5, RolloutAccountIDs: []string{"seed-a", "seed-b"}},
+		enabled:         true,
+		rolloutPercent:  10,
+		rolloutAccounts: map[string]bool{"acct-1": true, "acct-2": true, "acct-3": true},
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				cfg := s.effectiveConfig()
+				if !cfg.Enabled || cfg.RolloutPercent != 10 || len(cfg.RolloutAccountIDs) != 3 {
+					t.Errorf("effective config corrupted: %+v", cfg)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestHybridAdminDebugLexicalBypassesEmbeddingPostgres(t *testing.T) {
+	l := newLab(t)
+	ctx := context.Background()
+	cfg := searchrelevance.Config{Enabled: true, RolloutPercent: 100, EmbeddingModel: "mock-model", EmbeddingDimension: 16}
+	var calls int32
+	client := searchrelevance.NewStubEmbeddingClient("mock-model", 16, func(ctx context.Context, texts []string) ([][]float32, error) {
+		atomic.AddInt32(&calls, 1)
+		out := make([][]float32, len(texts))
+		for i := range out {
+			out[i] = []float32{1, 0}
+		}
+		return out, nil
+	})
+	enableSearchLab(t, l, cfg, client)
+	var err error
+	l.c, err = l.c.WithModeration(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := moderationActor(t, l, "debug_lexical_admin", "ADMIN")
+	postID := "11111111-1111-4111-8111-111111111111"
+	for _, tc := range []struct {
+		name  string
+		query posts.SearchQuery
+		mode  string
+	}{
+		{"mode_lexical", posts.SearchQuery{Keyword: "关键词"}, searchrelevance.RequestModeLexical},
+		{"sort_latest", posts.SearchQuery{Keyword: "关键词", Sort: posts.SearchLatest}, searchrelevance.RequestModeHybrid},
+		{"post_id", posts.SearchQuery{Keyword: "关键词", PostID: postID}, searchrelevance.RequestModeHybrid},
+	} {
+		response, err := l.c.DebugSearch(ctx, admin.SessionToken, tc.query, tc.mode)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		debug, ok := response.Value.(*HybridSearchDebug)
+		if !ok || debug == nil || debug.Mode != searchrelevance.ModeLexicalOnly || debug.Params["route"] != "lexical" {
+			t.Fatalf("%s: unexpected lexical debug: %#v", tc.name, response.Value)
+		}
+	}
+	if got := atomic.LoadInt32(&calls); got != 0 {
+		t.Fatalf("lexical debug called embedding client %d times", got)
+	}
+}
+
+func TestHybridLexicalFallbackWithTrgmFallbackCursorPostgres(t *testing.T) {
+	l := newLab(t)
+	var calls int
+	failing := searchrelevance.NewStubEmbeddingClient("mock-model", 16, func(ctx context.Context, texts []string) ([][]float32, error) {
+		calls++
+		return nil, searchrelevance.ErrEmbeddingTimeout
+	})
+	cfg := searchrelevance.Config{Enabled: true, RolloutPercent: 100, EmbeddingModel: "mock-model", EmbeddingDimension: 16, EmbeddingTimeoutMS: 200}
+	enableSearchLab(t, l, cfg, failing)
+	l.c.posts.searchDocuments = true
+	mustExec(t, l.cp, `UPDATE c_posts.post_search_document_state SET ready=false`)
+	owner := sessionTestAccount(t, l, "fallback_trgm_owner")
+	reader := sessionTestAccount(t, l, "fallback_trgm_reader")
+	channel := feedTestChannels(t, l)[0]
+	identity := identityChange(t, l.c, owner.SessionToken, "CREATE", uuid.Nil, "组合回退").IdentityID
+	intent := postTestIntent(t, l, identity)
+	for i := 0; i < 2; i++ {
+		intent.ChannelID, intent.Title, intent.Body = channel, "组合回退", "包含关键词 fallbacktrgm"
+		postTestCommand(t, l, owner.SessionToken, postTestKey(t), intent)
+	}
+	postTestPublish(t, l)
+	page, mode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "fallbacktrgm", Limit: 1})
+	if mode != searchrelevance.ModeLexicalFallback || len(page.Items) != 1 || page.NextCursor == nil {
+		t.Fatalf("combined fallback first page: mode=%s page=%+v", mode, page)
+	}
+	firstCalls := calls
+	next, nextMode := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "fallbacktrgm", Limit: 1, Cursor: *page.NextCursor})
+	if nextMode != searchrelevance.ModeLexicalFallback {
+		t.Fatalf("combined fallback continuation changed ranking mode: %s", nextMode)
+	}
+	if len(next.Items) != 1 {
+		t.Fatalf("combined fallback continuation lost items: %+v", next.Items)
+	}
+	if calls != firstCalls {
+		t.Fatalf("combined fallback continuation retried embedding: %d -> %d", firstCalls, calls)
 	}
 }

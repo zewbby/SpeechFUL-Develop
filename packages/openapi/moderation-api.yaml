@@ -1190,7 +1190,8 @@ paths:
       summary: Inspect hybrid search diagnostics
       description: Ordinary ADMIN role required. Accepts the same keyword/channelId/postId/sort/limit/mode fields as
         post search and returns bounded diagnostics (mode, degradation, candidate counts, route ranks/scores, parameters
-        and stage timings) without post bodies or the raw keyword. Access is written to the search audit table with only
+        and stage timings) without post bodies or the raw keyword. mode=lexical, sort=latest and postId run the literal
+        path only and never call the external embedding client. Access is written to the search audit table with only
         the query SHA-256. Never available to REVIEWER or ordinary accounts.
       security:
       - bearerAuth: []
@@ -1234,7 +1235,10 @@ paths:
       operationId: setSearchRollout
       summary: Update the live hybrid-search switch and rollout
       description: Ordinary ADMIN role required. Changes apply to new searches immediately and are audited. Ongoing
-        hybrid cursors are invalidated rather than silently switching ranking systems.
+        hybrid cursors are invalidated rather than silently switching ranking systems. rolloutPercent=0 is an explicit
+        zero-percent rollout (only accountIds, if any, are eligible) and is never promoted to 100. Enabling requires the
+        database vector settings to be prewarmed/configured for the instance client model/dimension; otherwise 409
+        SEARCH_NOT_PREWARMED is returned. This runtime switch is process-local (single-instance or coordinated rollout constraint).
       security:
       - bearerAuth: []
       requestBody:
@@ -1268,6 +1272,8 @@ paths:
           $ref: '#/components/responses/Error403'
         '405':
           $ref: '#/components/responses/Error405'
+        '409':
+          $ref: '#/components/responses/Error409'
         '429':
           $ref: '#/components/responses/Error429'
         '503':
@@ -1575,6 +1581,7 @@ components:
           type: integer
           minimum: 0
           maximum: 100
+          description: Explicit rollout percentage. 0 means no percentage rollout; accountIds allowlist, if present, is still eligible. Never inferred from omission.
         accountIds:
           type: array
           maxItems: 1000

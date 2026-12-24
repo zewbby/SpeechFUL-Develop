@@ -421,31 +421,31 @@
   },
   {
     "id": "q-071",
-    "text": "闲置单车出售",
+    "text": "不用的山地自行车想转手",
     "category": "paraphrase",
     "split": "holdout"
   },
   {
     "id": "q-072",
-    "text": "阅览室复习位置",
+    "text": "图书馆安静自习座位",
     "category": "paraphrase",
     "split": "holdout"
   },
   {
     "id": "q-073",
-    "text": "微积分考试重点",
+    "text": "微积分期末重点笔记",
     "category": "paraphrase",
     "split": "holdout"
   },
   {
     "id": "q-074",
-    "text": "寝室照明灯便宜出",
+    "text": "宿舍护眼台灯转让",
     "category": "paraphrase",
     "split": "holdout"
   },
   {
     "id": "q-075",
-    "text": "饭卡遗失认领",
+    "text": "校园卡丢失认领",
     "category": "paraphrase",
     "split": "holdout"
   },
@@ -571,31 +571,31 @@
   },
   {
     "id": "q-096",
-    "text": "出个自行车有人要吗",
+    "text": "有辆闲置自行车想出手，有人要吗",
     "category": "colloquial",
     "split": "holdout"
   },
   {
     "id": "q-097",
-    "text": "晚上去图书馆学习找座",
+    "text": "想去图书馆复习找空位",
     "category": "colloquial",
     "split": "holdout"
   },
   {
     "id": "q-098",
-    "text": "高数期末怎么复习",
+    "text": "高数期末复习资料谁有",
     "category": "colloquial",
     "split": "holdout"
   },
   {
     "id": "q-099",
-    "text": "宿舍台灯有人收吗",
+    "text": "宿舍台灯便宜出有人要吗",
     "category": "colloquial",
     "split": "holdout"
   },
   {
     "id": "q-100",
-    "text": "谁丢饭卡了来领",
+    "text": "饭卡丢了去哪里领",
     "category": "colloquial",
     "split": "holdout"
   },
@@ -721,31 +721,31 @@
   },
   {
     "id": "q-121",
-    "text": "ershou zixingche",
+    "text": "ershou zixingche chushou",
     "category": "typo_pinyin",
     "split": "holdout"
   },
   {
     "id": "q-122",
-    "text": "tushuguan zixi",
+    "text": "tushuguan zixi zuowei",
     "category": "typo_pinyin",
     "split": "holdout"
   },
   {
     "id": "q-123",
-    "text": "gaoshu fuxi",
+    "text": "gaoshu qimo fuxi",
     "category": "typo_pinyin",
     "split": "holdout"
   },
   {
     "id": "q-124",
-    "text": "sushe taideng",
+    "text": "sushe taideng chushou",
     "category": "typo_pinyin",
     "split": "holdout"
   },
   {
     "id": "q-125",
-    "text": "xiaoyuanka zhaoling",
+    "text": "xiaoyuanka diushi renling",
     "category": "typo_pinyin",
     "split": "holdout"
   },

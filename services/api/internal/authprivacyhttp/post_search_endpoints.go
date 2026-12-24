@@ -50,6 +50,7 @@ func (b *boundary) communityPostSearch(w http.ResponseWriter, r *http.Request, b
 			b.postBad(w, err)
 			return
 		}
+		query.IncludeExplanation = route.includeExplanation
 		route.id, route.limit = query.ChannelID, query.Limit
 		response, err = search.SearchPosts(r.Context(), bearer, query)
 	case r.Method == http.MethodGet:
@@ -79,6 +80,11 @@ func (b *boundary) communityPostSearch(w http.ResponseWriter, r *http.Request, b
 			return
 		}
 		w.Header().Set("X-Search-Mode", response.SearchMode)
+	}
+	if route.kind == postSearchRoute && !route.includeExplanation {
+		// Legacy clients reject unknown DTO keys. Explanations are opt-in via
+		// X-Search-Explanation: v1; strip defensively even if a backend emits one.
+		response.Value = stripSearchExplanations(response.Value)
 	}
 	b.writePostResponse(w, response, route, false)
 }
@@ -221,4 +227,31 @@ func strictPostSearchHistory(value any) (posts.SearchHistory, error) {
 		seen[key] = true
 	}
 	return history, nil
+}
+
+func stripSearchExplanations(value any) any {
+	switch page := value.(type) {
+	case posts.FeedPage:
+		items := make([]posts.PublicPostCard, len(page.Items))
+		copy(items, page.Items)
+		for i := range items {
+			items[i].Explanation = nil
+		}
+		page.Items = items
+		return page
+	case *posts.FeedPage:
+		if page == nil {
+			return page
+		}
+		cp := *page
+		items := make([]posts.PublicPostCard, len(cp.Items))
+		copy(items, cp.Items)
+		for i := range items {
+			items[i].Explanation = nil
+		}
+		cp.Items = items
+		return cp
+	default:
+		return value
+	}
 }

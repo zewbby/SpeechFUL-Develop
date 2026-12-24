@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/redis/go-redis/v9"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authcaptcha"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy/protocol"
@@ -29,7 +28,6 @@ import (
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/postthumbnailcache"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/ratelimit"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/readtiming"
-	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/searchrelevance"
 )
 
 // CheckDatabase rejects a wrong database, missing formal schema, privileged
@@ -402,23 +400,11 @@ func Run(ctx context.Context, c Config, service authprivacyhttp.Service) error {
 					if e != nil {
 						return errors.New("search redis credentials unavailable")
 					}
-					client := redis.NewClient(&redis.Options{
-						Addr: c.SearchRedis.Address, Username: c.SearchRedis.Username,
-						Password: strings.TrimSpace(string(password)), DB: c.SearchRedis.Database,
-						MaxRetries: -1, PoolSize: 2, ContextTimeoutEnabled: true,
-						DialTimeout: time.Second, ReadTimeout: time.Second, WriteTimeout: time.Second,
-					})
-					probe, cancelProbe := context.WithTimeout(ctx, 2*time.Second)
-					e = client.Ping(probe).Err()
-					cancelProbe()
-					if e != nil {
-						_ = client.Close()
-						return errors.New("search redis unavailable")
+					cache, closeCache := optionalSearchCache(ctx, c.SearchRedis, strings.TrimSpace(string(password)), searchCfg.EmbeddingDimension, searchCfg.CacheCapacity)
+					if closeCache != nil {
+						defer closeCache()
 					}
-					defer client.Close()
-					postConfig.SearchCache = searchrelevance.NewCachedVectorCache(
-						searchrelevance.NewRedisVectorCache(client, searchCfg.EmbeddingDimension),
-						searchrelevance.NewLRUVectorCache(searchCfg.CacheCapacity))
+					postConfig.SearchCache = cache
 				}
 			}
 			community, err = community.WithPosts(ctx, postConfig)

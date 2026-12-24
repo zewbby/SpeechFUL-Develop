@@ -307,6 +307,9 @@ func (b *boundary) wrap(internal bool, next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		if b.service == CommunityService && r.URL.Path == postSearchPath {
+			w.Header().Set("X-Search-Mode", "lexical_only")
+		}
 		var requestID [16]byte
 		if _, err := rand.Read(requestID[:]); err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -380,6 +383,9 @@ func (b *boundary) wrap(internal bool, next http.HandlerFunc) http.Handler {
 				if route, e := parsePostRoute(r.URL.Path); b.service == CommunityService && e == nil && (route.kind == authprivacy.PostDetail || route.kind == postLinkResolveRoute) {
 					w.Header().Set("Access-Control-Expose-Headers", "Session-Expires-At, Server-Time, X-Request-ID, Retry-After, Post-Edited-At")
 				}
+				if b.service == CommunityService && r.URL.Path == postSearchPath {
+					w.Header().Set("Access-Control-Expose-Headers", "Session-Expires-At, Server-Time, X-Request-ID, Retry-After, X-Search-Mode")
+				}
 				w.Header().Set("Vary", "Origin")
 			}
 		}
@@ -419,6 +425,9 @@ func (b *boundary) preflight(w http.ResponseWriter, r *http.Request) {
 	allowed := map[string]bool{"content-type": true, "idempotency-key": true}
 	if method == http.MethodPost && captchaAction(b.service, r.URL.Path) {
 		allowed["captcha-token"] = true
+	}
+	if b.service == CommunityService && r.URL.Path == postSearchPath {
+		allowed["x-search-explanation"] = true
 	}
 	if b.service == VerifierService {
 		allowed["v-installation-id"] = true

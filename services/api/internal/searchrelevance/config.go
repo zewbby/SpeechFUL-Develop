@@ -204,7 +204,10 @@ func (c Config) Effective() Config {
 		c.WorkerRetryJitter = 0.2
 	}
 	if c.WorkerBatch == 0 {
-		c.WorkerBatch = 16
+		// Keep the default tick within the default 10 QPS vector-worker budget;
+		// larger explicit batches are safe too (budget rejections are deferred
+		// without consuming task attempts).
+		c.WorkerBatch = 8
 	}
 	if c.WorkerIntervalMS == 0 {
 		c.WorkerIntervalMS = 1000
@@ -232,11 +235,6 @@ func (c Config) Effective() Config {
 	}
 	if !c.DisableTrgmFallback {
 		c.TrgmFallbackEnabled = true
-	}
-	if c.Enabled && c.RolloutPercent == 0 && len(c.RolloutAccountIDs) == 0 {
-		// An operator who explicitly enables the feature without narrowing the
-		// rollout expects it to be active; the default Config still has Enabled=false.
-		c.RolloutPercent = 100
 	}
 	return c
 }

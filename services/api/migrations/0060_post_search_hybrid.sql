@@ -119,10 +119,11 @@ BEGIN
     IF NOT FOUND THEN
         DELETE FROM c_posts.post_search_embeddings WHERE post_id=selected;
         DELETE FROM c_posts.post_search_vector_tasks WHERE post_id=selected;
-        IF EXISTS (SELECT 1 FROM c_posts.post_search_embedding_state WHERE post_id=selected) THEN
-            DELETE FROM c_posts.post_search_embedding_state WHERE post_id=selected;
-            PERFORM nextval('c_posts.post_search_index_revision_seq');
-        END IF;
+        DELETE FROM c_posts.post_search_embedding_state WHERE post_id=selected;
+        -- ON DELETE CASCADE may already have removed state/embedding rows before
+        -- this AFTER DELETE trigger runs. Always bump revision so a cached sign
+        -- snapshot cannot retain the deleted post ID.
+        PERFORM nextval('c_posts.post_search_index_revision_seq');
         RETURN;
     END IF;
     visible := source.visibility='PUBLISHED' AND NOT source.moderation_hidden AND source.erased_at IS NULL;
@@ -283,14 +284,25 @@ $$;
 
 REVOKE ALL ON c_posts.post_search_vector_settings,c_posts.post_search_embedding_state,
     c_posts.post_search_embeddings,c_posts.post_search_vector_tasks,c_posts.post_search_debug_audit
-    FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
-REVOKE ALL ON SEQUENCE c_posts.post_search_index_revision_seq FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+    FROM PUBLIC;
+REVOKE ALL ON SEQUENCE c_posts.post_search_index_revision_seq FROM PUBLIC;
 REVOKE ALL ON FUNCTION c_posts.post_search_vector_text(text,text,text[],text,integer),
     c_posts.post_search_content_hash(text,text,text[],text,integer),
     c_posts.refresh_post_search_embedding_state(uuid),c_posts.sync_post_search_embedding_state(),
     c_posts.configure_post_search_vectors(text,text,integer,integer),
     c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea)
-    FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+    FROM PUBLIC;
+DO $$
+DECLARE role_name text;
+BEGIN
+    FOREACH role_name IN ARRAY ARRAY['hnuhole_c_runtime','hnuhole_c_recovery','hnuhole_business'] LOOP
+        IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname=role_name) THEN
+            EXECUTE format('REVOKE ALL ON c_posts.post_search_vector_settings,c_posts.post_search_embedding_state,c_posts.post_search_embeddings,c_posts.post_search_vector_tasks,c_posts.post_search_debug_audit FROM %I', role_name);
+            EXECUTE format('REVOKE ALL ON SEQUENCE c_posts.post_search_index_revision_seq FROM %I', role_name);
+            EXECUTE format('REVOKE ALL ON FUNCTION c_posts.post_search_vector_text(text,text,text[],text,integer),c_posts.post_search_content_hash(text,text,text[],text,integer),c_posts.refresh_post_search_embedding_state(uuid),c_posts.sync_post_search_embedding_state(),c_posts.configure_post_search_vectors(text,text,integer,integer),c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea) FROM %I', role_name);
+        END IF;
+    END LOOP;
+END $$;
 DO $$ BEGIN
     IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hnuhole_c_runtime') THEN
         GRANT SELECT ON c_posts.post_search_vector_settings,c_posts.post_search_embedding_state,c_posts.post_search_embeddings TO hnuhole_c_runtime;

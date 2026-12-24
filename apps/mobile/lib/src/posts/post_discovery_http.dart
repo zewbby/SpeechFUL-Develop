@@ -40,6 +40,7 @@ class HttpPostDiscoveryApi
         'limit': limit,
         if (recordHistory) 'recordHistory': true,
       },
+      headers: const {'X-Search-Explanation': 'v1'},
       maxRequestBytes: 2048,
       maxResponseBytes: 384 * 1024,
       decode: (raw) {

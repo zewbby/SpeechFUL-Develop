@@ -135,6 +135,14 @@ func (c *Community) ProcessSearchVectorTask(ctx context.Context, workerID string
 		_ = c.cancelSearchVectorTask(ctx, task, workerID)
 		return true, nil
 	}
+	if !c.posts.search.matchesVectorSettings(model, dimension) {
+		// Multi-instance/rolling-upgrade safety: never write vectors produced
+		// by a client whose model/dimension differs from the DB task settings.
+		if deferErr := c.deferSearchVectorTask(ctx, task, workerID, "embedding_config_mismatch"); deferErr != nil {
+			return true, deferErr
+		}
+		return true, nil
+	}
 	text, hash := searchrelevance.CanonicalDocument(title, body, tags, formatVersion, cfg.MaxDocumentCodePoints)
 	if hash != task.ContentHash {
 		_ = c.cancelSearchVectorTask(ctx, task, workerID)
@@ -142,6 +150,15 @@ func (c *Community) ProcessSearchVectorTask(ctx context.Context, workerID string
 	}
 	vec, embedErr := c.posts.search.embedding.EmbedDocument(ctx, text)
 	if embedErr != nil {
+		if errors.Is(embedErr, searchrelevance.ErrEmbeddingBudget) || errors.Is(embedErr, searchrelevance.ErrEmbeddingCircuit) {
+			// Quota/circuit rejection is not a failed embedding attempt. Return
+			// the task to pending without consuming attempts so a batch fill or
+			// initial backfill does not exhaust attempts and mark tasks dead.
+			if deferErr := c.deferSearchVectorTask(ctx, task, workerID, vectorErrorCode(embedErr)); deferErr != nil {
+				return true, deferErr
+			}
+			return true, nil
+		}
 		if failErr := c.failSearchVectorTask(ctx, task, workerID, embedErr, cfg); failErr != nil {
 			return true, failErr
 		}
@@ -216,6 +233,22 @@ func retryDelay(cfg searchrelevance.Config, attempts int) time.Duration {
 	return time.Duration(delay)
 }
 
+// deferSearchVectorTask returns a claimed task to pending without consuming an
+// attempt when budget or circuit protection rejects an external call.
+func (c *Community) deferSearchVectorTask(ctx context.Context, task *SearchVectorTask, workerID, code string) error {
+	_, err := c.pool.Exec(ctx, `UPDATE c_posts.post_search_vector_tasks
+ SET state='pending', attempts=attempts-1, available_at=now() + interval '250 milliseconds',
+     lease_owner=NULL, lease_expires_at=NULL, last_error=$6, updated_at=now()
+ WHERE post_id=$1 AND content_hash=$2 AND embedding_model=$3 AND dimension=$4 AND format_version=$5
+   AND state='processing' AND lease_owner=$7 AND attempts=$8`,
+		task.PostID, task.ContentHash, task.EmbeddingModel, task.Dimension, task.FormatVersion,
+		code, workerID, task.Attempts)
+	if err == nil {
+		slog.Info("post_search_vector_task", "result", "deferred", "reason", code, "attempts", task.Attempts-1)
+	}
+	return err
+}
+
 func (c *Community) failSearchVectorTask(ctx context.Context, task *SearchVectorTask, workerID string, cause error, cfg searchrelevance.Config) error {
 	code := vectorErrorCode(cause)
 	maxAttempts := cfg.WorkerMaxAttempts
@@ -226,7 +259,7 @@ func (c *Community) failSearchVectorTask(ctx context.Context, task *SearchVector
    AND state='processing' AND lease_owner=$7 AND attempts=$8`,
 			task.PostID, task.ContentHash, task.EmbeddingModel, task.Dimension, task.FormatVersion, code, workerID, task.Attempts)
 		if err == nil {
-			c.posts.search.metrics.RecordVectorTask(0, 0, 0, 1, 1, 0)
+			c.posts.search.metrics.RecordVectorTaskEvent(0, 1, 0)
 			slog.Warn("post_search_vector_task", "result", "dead", "reason", code, "attempts", task.Attempts)
 		}
 		return err
@@ -240,7 +273,7 @@ func (c *Community) failSearchVectorTask(ctx context.Context, task *SearchVector
 		task.PostID, task.ContentHash, task.EmbeddingModel, task.Dimension, task.FormatVersion,
 		delay.Seconds(), code, workerID, task.Attempts)
 	if err == nil {
-		c.posts.search.metrics.RecordVectorTask(0, 0, 0, 1, 0, 0)
+		c.posts.search.metrics.RecordVectorTaskEvent(0, 1, 0)
 		slog.Warn("post_search_vector_task", "result", "retry", "reason", code, "attempts", task.Attempts)
 	}
 	return err
@@ -279,7 +312,7 @@ func (c *Community) ReclaimExpiredSearchVectorTasks(ctx context.Context) (reclai
 		return 0, 0, err
 	}
 	if reclaimed+dead > 0 {
-		c.posts.search.metrics.RecordVectorTask(0, 0, 0, 0, dead, reclaimed)
+		c.posts.search.metrics.RecordVectorTaskEvent(0, 0, reclaimed)
 	}
 	return reclaimed, dead, nil
 }
@@ -306,7 +339,7 @@ func (c *Community) RunSearchVectorWorker(ctx context.Context) {
 				continue
 			}
 			stepCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			if err := c.RefreshSignIndex(stepCtx); err != nil {
+			if err := c.refreshSignIndex(stepCtx, false); err != nil {
 				slog.Warn("post_search_sign_index_refresh_failed")
 			}
 			_, _, _ = c.ReclaimExpiredSearchVectorTasks(stepCtx)
@@ -465,9 +498,9 @@ func BackfillSearchVectorsPool(ctx context.Context, pool *pgxpool.Pool, opts Sea
 
 func ReadSearchVectorSettingsPool(ctx context.Context, pool *pgxpool.Pool) (searchVectorSettings, error) {
 	var s searchVectorSettings
-	err := pool.QueryRow(ctx, `SELECT s.format_version,s.embedding_model,s.dimension,s.max_code_points,
+	err := pool.QueryRow(ctx, `SELECT s.format_version,s.embedding_model,s.dimension,s.max_code_points,s.configured,
  COALESCE((SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM c_posts.post_search_index_revision_seq),0)
- FROM c_posts.post_search_vector_settings s WHERE s.singleton`).Scan(&s.formatVersion, &s.embeddingModel, &s.dimension, &s.maxCodePoints, &s.indexRevision)
+ FROM c_posts.post_search_vector_settings s WHERE s.singleton`).Scan(&s.formatVersion, &s.embeddingModel, &s.dimension, &s.maxCodePoints, &s.configured, &s.indexRevision)
 	return s, err
 }
 

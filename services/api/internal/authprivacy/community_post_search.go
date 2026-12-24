@@ -277,14 +277,15 @@ type searchVectorSettings struct {
 	embeddingModel string
 	dimension      int
 	maxCodePoints  int
+	configured     bool
 	indexRevision  int64
 }
 
 func (c *Community) readSearchVectorSettings(ctx context.Context, tx pgx.Tx) (searchVectorSettings, error) {
 	var s searchVectorSettings
-	err := tx.QueryRow(ctx, `SELECT s.format_version,s.embedding_model,s.dimension,s.max_code_points,
+	err := tx.QueryRow(ctx, `SELECT s.format_version,s.embedding_model,s.dimension,s.max_code_points,s.configured,
  COALESCE((SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM c_posts.post_search_index_revision_seq),0)
- FROM c_posts.post_search_vector_settings s WHERE s.singleton`).Scan(&s.formatVersion, &s.embeddingModel, &s.dimension, &s.maxCodePoints, &s.indexRevision)
+ FROM c_posts.post_search_vector_settings s WHERE s.singleton`).Scan(&s.formatVersion, &s.embeddingModel, &s.dimension, &s.maxCodePoints, &s.configured, &s.indexRevision)
 	return s, err
 }
 
@@ -333,6 +334,11 @@ func (c *Community) preparePostSearchBound(ctx context.Context, account uuid.UUI
 		actualMode = searchrelevance.ModeLexicalOnly
 	}
 	trgmFallback := false
+	// A lexical_fallback session (embedding failed) must keep its lexical
+	// ranking mode even when the literal document route also degrades to the
+	// full scan. Otherwise the cursor would be labelled trgm_fallback and a
+	// continuation could be mistaken for a hybrid session and re-enter fusion.
+	preserveLexicalFallback := binding.mode == searchrelevance.ModeLexicalFallback
 	fallbackAllowed := c.posts.search == nil || c.posts.search.effectiveConfig().TrgmFallbackEnabled
 	if c.posts.searchDocuments && query.PostID == "" {
 		var ready bool
@@ -344,7 +350,9 @@ func (c *Community) preparePostSearchBound(ctx context.Context, account uuid.UUI
 			// Literal main path unavailable: fall back to the full literal scan
 			// and surface trgm_fallback + an operational warning.
 			trgmFallback = true
-			actualMode = searchrelevance.ModeTrgmFallback
+			if !preserveLexicalFallback {
+				actualMode = searchrelevance.ModeTrgmFallback
+			}
 			prepared.degraded = true
 			prepared.degradedReason = "trgm_fallback"
 			slog.Warn("post_search_trgm_fallback", "reason", "document_index_unavailable")
@@ -449,33 +457,78 @@ func (c *Community) preparePostSearchBound(ctx context.Context, account uuid.UUI
 		}
 	}
 	if trgmFallback {
-		prepared.mode = searchrelevance.ModeTrgmFallback
+		if preserveLexicalFallback {
+			prepared.mode = searchrelevance.ModeLexicalFallback
+		} else {
+			prepared.mode = searchrelevance.ModeTrgmFallback
+		}
 		prepared.degraded = true
 		prepared.degradedReason = "trgm_fallback"
 	}
 	position.SearchRevision = contentRevision
 	defer readtiming.Span(ctx, "search_candidate_query")()
-	candidateSQL := searchCandidatesSQL
+	baseSQL := searchCandidatesSQL
 	if c.posts.typedSearchEnabled {
-		candidateSQL = typedSearchCandidatesSQL
+		baseSQL = typedSearchCandidatesSQL
 	}
 	if useDocumentIndex {
-		candidateSQL = indexedDocumentSearchCandidatesSQL
+		baseSQL = indexedDocumentSearchCandidatesSQL
 	} else if useDocumentScan {
-		candidateSQL = documentSearchCandidatesSQL
+		baseSQL = documentSearchCandidatesSQL
 	}
 	args := []any{query.Sort == posts.SearchRelevance, query.Keyword, position.Ceiling,
 		nullablePostID(query.ChannelID), effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs), groups, lastAt,
 		position.SearchGroup, position.SearchRank, position.LastOrdinal, query.Limit + 1, account}
 	if c.posts.hiddenPostsEnabled {
-		candidateSQL = strings.Replace(candidateSQL, "AND NOT c_posts.accounts_blocked($12,p.owner_account_id)", "AND NOT c_posts.accounts_blocked($12,p.owner_account_id) AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$13 AND hp.post_id=p.post_id AND hp.hidden)", 1)
 		args = append(args, account)
 	}
 	if query.PostID != "" {
 		args = append(args, query.PostID)
-		candidateSQL = strings.Replace(candidateSQL, "AND p.publication_ordinal <= $3", fmt.Sprintf("AND p.publication_ordinal <= $3 AND p.post_id=$%d::uuid", len(args)), 1)
+	}
+	applyCandidateFallback := func(sql string) string {
+		if c.posts.hiddenPostsEnabled {
+			sql = strings.Replace(sql, "AND NOT c_posts.accounts_blocked($12,p.owner_account_id)", "AND NOT c_posts.accounts_blocked($12,p.owner_account_id) AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$13 AND hp.post_id=p.post_id AND hp.hidden)", 1)
+		}
+		if query.PostID != "" {
+			sql = strings.Replace(sql, "AND p.publication_ordinal <= $3", fmt.Sprintf("AND p.publication_ordinal <= $3 AND p.post_id=$%d::uuid", len(args)), 1)
+		}
+		return sql
+	}
+	fallbackSQL := searchCandidatesSQL
+	if c.posts.typedSearchEnabled {
+		fallbackSQL = typedSearchCandidatesSQL
+	}
+	fallbackSQL = applyCandidateFallback(fallbackSQL)
+	candidateSQL := applyCandidateFallback(baseSQL)
+	useSavepoint := useDocumentIndex || useDocumentScan
+	if useSavepoint {
+		if _, err := tx.Exec(ctx, `SAVEPOINT search_document_fallback`); err != nil {
+			return prepared, err
+		}
 	}
 	rows, err := tx.Query(ctx, candidateSQL, args...)
+	if err != nil && useSavepoint && fallbackAllowed {
+		if _, rbErr := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT search_document_fallback`); rbErr != nil {
+			return prepared, err
+		}
+		trgmFallback = true
+		if preserveLexicalFallback {
+			prepared.mode = searchrelevance.ModeLexicalFallback
+			if binding.bind {
+				position.SearchMode = searchrelevance.ModeLexicalFallback
+			}
+		} else {
+			prepared.mode = searchrelevance.ModeTrgmFallback
+			if binding.bind {
+				position.SearchMode = searchrelevance.ModeTrgmFallback
+			}
+		}
+		prepared.degraded = true
+		prepared.degradedReason = "trgm_fallback"
+		slog.Warn("post_search_trgm_fallback", "reason", "document_query_failed")
+		candidateSQL = fallbackSQL
+		rows, err = tx.Query(ctx, candidateSQL, args...)
+	}
 	if err != nil {
 		return prepared, err
 	}

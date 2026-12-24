@@ -189,7 +189,16 @@ func TestModerationLifecycleCommonCStartupWithoutFeaturesPostgres(t *testing.T) 
 		t.Fatal("common C startup accepted partially removed 0018")
 	}
 	// Remove later prepared-read, tags and edit dependencies in this owned fixture.
-	exec(t, `DROP TRIGGER post_search_document_post ON c_posts.posts;
+	exec(t, `DROP TRIGGER post_search_embedding_state_post ON c_posts.posts;
+DROP TRIGGER post_search_embedding_state_content ON c_posts.attempt_contents;
+DROP FUNCTION c_posts.refresh_post_search_embedding_state(uuid),c_posts.sync_post_search_embedding_state(),
+ c_posts.post_search_vector_text(text,text,text[],text,integer),c_posts.post_search_content_hash(text,text,text[],text,integer),
+ c_posts.configure_post_search_vectors(text,text,integer,integer),
+ c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea);
+DROP TABLE c_posts.post_search_debug_audit,c_posts.post_search_vector_tasks,c_posts.post_search_embeddings,
+ c_posts.post_search_embedding_state,c_posts.post_search_vector_settings;
+DROP SEQUENCE c_posts.post_search_index_revision_seq;
+DROP TRIGGER post_search_document_post ON c_posts.posts;
 DROP TRIGGER post_search_document_content ON c_posts.attempt_contents;
 DROP FUNCTION c_posts.refresh_post_search_document(uuid),c_posts.sync_post_search_document(),
  c_posts.backfill_post_search_documents(integer),c_posts.validate_post_search_documents(),c_posts.current_post_search_documents(uuid);
