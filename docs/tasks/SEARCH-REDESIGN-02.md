@@ -3,7 +3,7 @@
 - 模式：常规
 - 负责人／状态维护人：当前 Session（ZCode）
 - 执行 Session（指挥模式）：无
-- 分支／Worktree／PR：`codex/feat/search-understanding-rerank`；工作区 `C:\Users\24237\.zcode\workspace\default\SpeechFUL-Develop-phase2`；基线 `origin/main` @ `0c0f4c7`（阶段一 PR #57 合并提交；`git fetch origin` 因网络不可达失败，但本地 `origin/main` 已位于 `0c0f4c7`）；未创建 PR
+- 分支／Worktree／PR：`codex/feat/search-understanding-rerank`；工作区 `C:\Users\24237\.zcode\workspace\default\SpeechFUL-Develop-phase2`；基线 `origin/main` @ `0c0f4c7`（阶段一 PR #57 合并提交；`git fetch origin` 因网络不可达失败，但本地 `origin/main` 已位于 `0c0f4c7`）；实现提交 `5987991f2606a5f1e515cf7fd1776cf9fd8efe38`（本地，后续任务记录/证据文档提交见 `git log`）；未创建 PR、未 push、未合并、未部署
 - 授权依据与边界：用户 2026-12-25 指令，按 `docs/design/search-relevance-v2-requirements.md` §5（阶段二）实现；只做阶段二，不混入阶段三/四（评论/OCR/结构化筛选分面/用户搜索/百万级/多模态/全局个性化）；允许本地提交，**不 push、不建 PR、不合并、不部署**；保留已有工作；不提交凭据/模型权重/Ollama 二进制/日志/缓存；外部托管 Embedding/重排/LLM 未授权、未使用，重排使用本地确定性 stub 与本机 `httptest` HTTP 适配器验证；未修改既有固定评测资产原始版本（阶段一 `search-eval-v2` SHA-256 不变）；新增阶段二评测资产使用独立版本且校准/留出查询归一化文本互不重叠，校准集选参、留出集验收。
 - 需求确认：以 v2 需求 §5.2/§5.3 为验收口径；阶段一不变量保持（见 `SEARCH-REDESIGN-01.md`）：接口/`FeedPage`/游标/`sort=latest`/分类分组/历史/可选 `mode`/`X-Search-Mode`/`X-Search-Explanation` 兼容；字面精确与编号为权威真值；最终 C Gate 权限/可见性/屏蔽/拉黑/隐藏/审核/删除不可绕过；日志/指标/审计/反馈不保存原始查询词/正文/密钥；外部数据仅已发布可见内容；mock 校验约束保持；新增能力默认关闭且可回退。未决取舍：无（重排先用本地 stub、真实神经模型/外部 API 另行授权已按用户约束执行）。
 - 更新日期：2026-12-25
