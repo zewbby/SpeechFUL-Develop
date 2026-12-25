@@ -8,6 +8,7 @@ import (
 
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/posts"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/searchrelevance"
 )
 
 const (
@@ -36,6 +37,11 @@ func (b *boundary) communityPostSearch(w http.ResponseWriter, r *http.Request, b
 	}
 	var response authprivacy.PostResponse
 	var err error
+	if route.kind == postSearchRoute {
+		// Every search response carries the header, including validation/auth
+		// errors. A successful backend response may upgrade it below.
+		w.Header().Set("X-Search-Mode", searchrelevance.ModeLexicalOnly)
+	}
 	switch {
 	case route.kind == postSearchRoute:
 		var query posts.SearchQuery
@@ -44,6 +50,7 @@ func (b *boundary) communityPostSearch(w http.ResponseWriter, r *http.Request, b
 			b.postBad(w, err)
 			return
 		}
+		query.IncludeExplanation = route.includeExplanation
 		route.id, route.limit = query.ChannelID, query.Limit
 		response, err = search.SearchPosts(r.Context(), bearer, query)
 	case r.Method == http.MethodGet:
@@ -67,12 +74,24 @@ func (b *boundary) communityPostSearch(w http.ResponseWriter, r *http.Request, b
 		b.postFailure(w, err)
 		return
 	}
+	if route.kind == postSearchRoute && response.SearchMode != "" {
+		if !searchrelevance.IsValidModeHeader(response.SearchMode) {
+			b.postFail(w, 503, "SERVICE_UNAVAILABLE", 0)
+			return
+		}
+		w.Header().Set("X-Search-Mode", response.SearchMode)
+	}
+	if route.kind == postSearchRoute && !route.includeExplanation {
+		// Legacy clients reject unknown DTO keys. Explanations are opt-in via
+		// X-Search-Explanation: v1; strip defensively even if a backend emits one.
+		response.Value = stripSearchExplanations(response.Value)
+	}
 	b.writePostResponse(w, response, route, false)
 }
 
 func readPostSearch(r *http.Request) (posts.SearchQuery, error) {
 	query := posts.SearchQuery{Limit: 20, Sort: posts.SearchRelevance}
-	object, err := readRequestObject(r, 4096, []string{"keyword"}, []string{"channelId", "postId", "sort", "cursor", "limit", "recordHistory"})
+	object, err := readRequestObject(r, 4096, []string{"keyword"}, []string{"channelId", "postId", "sort", "cursor", "limit", "recordHistory", "mode"})
 	if err != nil {
 		return query, err
 	}
@@ -119,6 +138,12 @@ func readPostSearch(r *http.Request) (posts.SearchQuery, error) {
 		var valid bool
 		query.RecordHistory, valid = raw.(bool)
 		if !valid || query.RecordHistory && query.Cursor != "" {
+			return query, errMalformed
+		}
+	}
+	if _, present := object["mode"]; present {
+		query.Mode, err = stringField(object, "mode")
+		if err != nil || !searchrelevance.ValidateRequestMode(query.Mode) || query.Mode == "" {
 			return query, errMalformed
 		}
 	}
@@ -202,4 +227,31 @@ func strictPostSearchHistory(value any) (posts.SearchHistory, error) {
 		seen[key] = true
 	}
 	return history, nil
+}
+
+func stripSearchExplanations(value any) any {
+	switch page := value.(type) {
+	case posts.FeedPage:
+		items := make([]posts.PublicPostCard, len(page.Items))
+		copy(items, page.Items)
+		for i := range items {
+			items[i].Explanation = nil
+		}
+		page.Items = items
+		return page
+	case *posts.FeedPage:
+		if page == nil {
+			return page
+		}
+		cp := *page
+		items := make([]posts.PublicPostCard, len(cp.Items))
+		copy(items, cp.Items)
+		for i := range items {
+			items[i].Explanation = nil
+		}
+		cp.Items = items
+		return cp
+	default:
+		return value
+	}
 }

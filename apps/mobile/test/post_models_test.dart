@@ -112,6 +112,33 @@ void main() {
     },
   );
 
+  test('optional search explanation parses safely and rejects private fields', () {
+    final card = PostCard.fromJson({
+      ..._card(),
+      'explanation': {
+        'matchedFields': ['title', 'body'],
+        'snippet': '正文片段',
+        'semantic': true,
+      },
+    });
+    expect(card.explanation?.matchedFields, ['title', 'body']);
+    expect(card.explanation?.snippet, '正文片段');
+    expect(card.explanation?.semantic, isTrue);
+    expect(PostCard.fromJson(_card()).explanation, isNull);
+    for (final invalid in [
+      {'matchedFields': ['secret']},
+      {'matchedFields': ['body', 'body']},
+      {'snippet': 'a' * 257},
+      {'semantic': 'true'},
+      {'fusedScore': 1.0},
+    ]) {
+      expect(
+        () => PostCard.fromJson({..._card(), 'explanation': invalid}),
+        throwsFormatException,
+      );
+    }
+  });
+
   test(
     'independent inactive author code and projection branches are strict',
     () {

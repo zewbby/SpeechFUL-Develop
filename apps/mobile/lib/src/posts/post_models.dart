@@ -73,6 +73,53 @@ class PostAuthor {
   }
 }
 
+class PostSearchExplanation {
+  const PostSearchExplanation({
+    this.matchedFields = const [],
+    this.snippet,
+    this.semantic = false,
+  });
+  final List<String> matchedFields;
+  final String? snippet;
+  final bool semantic;
+
+  static PostSearchExplanation? fromJson(Object? raw) {
+    if (raw == null) return null;
+    final m = PostJson.record(
+      raw,
+      const {},
+      optional: {'matchedFields', 'snippet', 'semantic'},
+    );
+    final fields = <String>[];
+    if (m.containsKey('matchedFields')) {
+      final values = m['matchedFields'];
+      if (values is! List || values.length > 3) {
+        throw const FormatException('Invalid search explanation fields');
+      }
+      for (final value in values) {
+        if (value is! String ||
+            !{'title', 'tags', 'body'}.contains(value) ||
+            fields.contains(value)) {
+          throw const FormatException('Invalid search explanation field');
+        }
+        fields.add(value);
+      }
+    }
+    String? snippet;
+    if (m.containsKey('snippet')) {
+      snippet = PostJson.text(m, 'snippet', maxLength: 256, allowEmpty: true);
+    }
+    final semantic = m.containsKey('semantic')
+        ? PostJson.boolean(m, 'semantic')
+        : false;
+    return PostSearchExplanation(
+      matchedFields: List.unmodifiable(fields),
+      snippet: snippet,
+      semantic: semantic,
+    );
+  }
+}
+
 class PostCard {
   const PostCard({
     required this.postId,
@@ -81,16 +128,18 @@ class PostCard {
     required this.author,
     required this.publishedAt,
     this.tags = const [],
+    this.explanation,
   });
   final String postId, channelId, title;
   final List<String> tags;
   final PostAuthor author;
   final DateTime publishedAt;
+  final PostSearchExplanation? explanation;
   static PostCard fromJson(Object? raw) {
     final m = PostJson.record(
       raw,
       {'postId', 'channelId', 'title', 'author', 'publishedAt'},
-      optional: {'tags'},
+      optional: {'tags', 'explanation'},
     );
     final title = PostJson.text(m, 'title', maxLength: 4096);
     PostContentRules.validateTitle(title);
@@ -101,6 +150,7 @@ class PostCard {
       author: PostAuthor.fromJson(m['author']),
       publishedAt: PostJson.date(m, 'publishedAt'),
       tags: PostTags.read(m),
+      explanation: PostSearchExplanation.fromJson(m['explanation']),
     );
   }
 }

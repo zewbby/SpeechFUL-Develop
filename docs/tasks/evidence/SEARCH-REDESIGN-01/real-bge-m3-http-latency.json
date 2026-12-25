@@ -1,0 +1,11 @@
+{
+  "endpoint": "http://127.0.0.1:11434/v1/embeddings",
+  "model": "bge-m3",
+  "dimension": 1024,
+  "single_query_count": 20,
+  "single_query_p50_ms": 11.28,
+  "single_query_p95_ms": 25.17,
+  "batch_16_ms": [175.14, 157.07, 168.02],
+  "measurement": "warm model loaded on GPU via RTX 2060 SUPER; OpenAI-compatible endpoint; single short Chinese queries and one 16-document batch",
+  "cold_load_note": "first request after server start took about 43.9s including CUDA/model initialization; this exceeds the production config max embedding timeout (5s) and default 200ms, so local self-hosted Ollama should be started/warmed before enabling hybrid or reading vectors"
+}

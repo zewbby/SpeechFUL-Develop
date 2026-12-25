@@ -810,6 +810,7 @@ void main() {
       expect(sent.method, 'POST');
       expect(sent.uri.toString(), '/api/v1/post-search');
       expect(sent.headers['authorization'], ['Bearer $_token']);
+      expect(sent.headers['x-search-explanation'], ['v1']);
       expect(jsonDecode(sent.body), {
         'keyword': '自习',
         'channelId': _id,

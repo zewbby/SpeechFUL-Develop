@@ -1,0 +1,61 @@
+{
+  "environment": "disposable PostgreSQL 16 + local httptest stub + local mock embeddings; no external provider",
+  "executedAt": "2026-12-22T14:36:53Z",
+  "scenarios": [
+    {
+      "name": "embedding_timeout",
+      "expected": "HTTP 200 lexical_fallback with embedding_timeout",
+      "mode": "lexical_fallback",
+      "degradedReason": "embedding_timeout",
+      "passed": true,
+      "detail": "err=\u003cnil\u003e"
+    },
+    {
+      "name": "embedding_500",
+      "expected": "HTTP 200 lexical_fallback with embedding_error",
+      "mode": "lexical_fallback",
+      "degradedReason": "embedding_error",
+      "passed": true,
+      "detail": "err=\u003cnil\u003e"
+    },
+    {
+      "name": "embedding_network_failure",
+      "expected": "HTTP 200 lexical_fallback with embedding_error",
+      "mode": "lexical_fallback",
+      "degradedReason": "embedding_error",
+      "passed": true,
+      "detail": "endpoint=http://127.0.0.1:44497 err=\u003cnil\u003e"
+    },
+    {
+      "name": "redis_failure",
+      "expected": "cache errors swallowed; search remains hybrid and LRU fallback works",
+      "mode": "hybrid",
+      "passed": true,
+      "detail": "get_calls=3 set_calls=1"
+    },
+    {
+      "name": "budget_exhausted",
+      "expected": "first hybrid; second lexical_fallback with budget_exhausted",
+      "mode": "lexical_fallback",
+      "degradedReason": "budget_exhausted",
+      "passed": true,
+      "detail": "first_mode=hybrid err1=\u003cnil\u003e err2=\u003cnil\u003e"
+    },
+    {
+      "name": "global_rollback",
+      "expected": "disable -\u003e lexical_only; old hybrid cursor CURSOR_INVALID; re-enable -\u003e hybrid",
+      "mode": "lexical_only",
+      "passed": true,
+      "detail": "before=hybrid after=lexical_only cursorErr=post cursor invalid restored=hybrid"
+    },
+    {
+      "name": "request_rollback",
+      "expected": "mode=lexical returns lexical_only while global hybrid stays enabled",
+      "mode": "lexical_only",
+      "passed": true,
+      "detail": "err=\u003cnil\u003e"
+    }
+  ],
+  "realProvider": "BLOCKED (no real external provider configured or contacted)",
+  "rollbackNotes": "global disable returned lexical_only, rejected the prior hybrid cursor with CURSOR_INVALID, and re-enable restored hybrid"
+}

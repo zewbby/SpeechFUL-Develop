@@ -1,0 +1,143 @@
+{
+  "rows": 100000,
+  "rounds": 3,
+  "samplesPerRound": 20,
+  "postgres": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+  "environment": "wsl2-postgres-16-disposable; real SearchPosts+Gate; mock dense embeddings",
+  "cacheMissMethod": "same keyword query with in-process query-vector cache cleared before each cold sample",
+  "completed": true,
+  "accepted": true,
+  "totalLiteral": {
+    "count": 300,
+    "p50": 11.548,
+    "p95": 604.944,
+    "p99": 766.343
+  },
+  "totalCacheHit": {
+    "count": 300,
+    "p50": 26.402,
+    "p95": 454.468,
+    "p99": 478.664
+  },
+  "totalCacheMiss": {
+    "count": 300,
+    "p50": 26.106,
+    "p95": 436.715,
+    "p99": 484.856
+  },
+  "cases": [
+    {
+      "category": "selective_rare",
+      "keyword": "稀有词",
+      "literal": {
+        "count": 60,
+        "p50": 10.291,
+        "p95": 14.903,
+        "p99": 16.743
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 25.337,
+        "p95": 30.834,
+        "p99": 34.227
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 25.003,
+        "p95": 31.053,
+        "p99": 49.237
+      }
+    },
+    {
+      "category": "selective_ascii",
+      "keyword": "needle",
+      "literal": {
+        "count": 60,
+        "p50": 10.081,
+        "p95": 13.029,
+        "p99": 13.629
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 23.983,
+        "p95": 28.468,
+        "p99": 38.314
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 24.188,
+        "p95": 27.549,
+        "p99": 28.496
+      }
+    },
+    {
+      "category": "high_hit",
+      "keyword": "校园生活",
+      "literal": {
+        "count": 60,
+        "p50": 538.874,
+        "p95": 766.343,
+        "p99": 829.732
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 407.574,
+        "p95": 472.475,
+        "p99": 549.688
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 404.903,
+        "p95": 453.757,
+        "p99": 624.325
+      }
+    },
+    {
+      "category": "short",
+      "keyword": "学",
+      "literal": {
+        "count": 60,
+        "p50": 499.759,
+        "p95": 608.428,
+        "p99": 634.982
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 436.333,
+        "p95": 461.039,
+        "p99": 478.664
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 417.696,
+        "p95": 451.779,
+        "p99": 493.06
+      }
+    },
+    {
+      "category": "semantic_space",
+      "keyword": "图书馆 自习 复习",
+      "literal": {
+        "count": 60,
+        "p50": 5.795,
+        "p95": 6.961,
+        "p99": 7.276
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 23.568,
+        "p95": 26.482,
+        "p99": 28.491
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 23.357,
+        "p95": 25.852,
+        "p99": 28.381
+      }
+    }
+  ],
+  "notes": [
+    "Vectors are deterministic dense mock vectors; this measures real PostgreSQL/Gate/index path latency, not real-model relevance."
+  ]
+}

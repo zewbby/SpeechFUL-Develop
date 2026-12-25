@@ -1,0 +1,8 @@
+{
+  "version": "search-eval-v2",
+  "description": "Fixed synthetic phase-one offline evaluation set with disjoint calibration/holdout query texts",
+  "source": "Deterministic synthetic corpus and queries; no personal or production data",
+  "corpusSha256": "45f258aea90ef41dab4dd0288011917ac05788cd650629118ff43d5102265468",
+  "queriesSha256": "abe4f474c3384685249acee815586a7afe52338aa171e5591febde0de3f4a815",
+  "qrelsSha256": "47afd8ad8a7c530d54da189f8452c2d776152d38f07317064bd96737ddda8c50"
+}

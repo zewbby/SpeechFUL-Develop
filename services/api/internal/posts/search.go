@@ -20,6 +20,12 @@ type SearchQuery struct {
 	Cursor        string
 	Limit         int
 	RecordHistory bool
+	// Mode is the optional request mode: "" (omitted, defaults to hybrid),
+	// "hybrid" or "lexical". It never changes existing request semantics.
+	Mode string
+	// IncludeExplanation is set only when the client explicitly opts into the
+	// backward-compatible explanation extension (X-Search-Explanation: v1).
+	IncludeExplanation bool
 }
 
 type SearchHistory struct {

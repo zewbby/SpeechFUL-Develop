@@ -1,0 +1,39 @@
+{
+  "environment": "disposable PostgreSQL 16 + real local HTTP embedding endpoint",
+  "endpoint": "http://127.0.0.1:11434/v1",
+  "model": "bge-m3",
+  "dimension": 1024,
+  "postgres": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+  "workerTasks": 3,
+  "embeddingRows": 3,
+  "embeddingBytes": 4096,
+  "embeddingI8Bytes": 1024,
+  "embeddingI16Bytes": 2048,
+  "signBytes": 128,
+  "semanticItemCount": 1,
+  "scenarios": [
+    {
+      "name": "real_http_worker_and_hybrid_search",
+      "mode": "hybrid",
+      "resultCount": 1,
+      "semCandidates": 1,
+      "latencyMs": 35.658,
+      "passed": true,
+      "detail": "worker_tasks=3 embedding_rows=3 semantic_item=true"
+    },
+    {
+      "name": "unreachable_endpoint_fallback",
+      "mode": "lexical_fallback",
+      "degradedReason": "embedding_error",
+      "passed": true,
+      "detail": "closed 127.0.0.1:1 endpoint; HTTP client error degrades to literal"
+    },
+    {
+      "name": "http_timeout_fallback",
+      "mode": "lexical_fallback",
+      "degradedReason": "embedding_timeout",
+      "passed": true,
+      "detail": "local stub exceeds 50ms HTTP timeout; degrades to lexical_fallback"
+    }
+  ]
+}

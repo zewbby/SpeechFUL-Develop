@@ -6,15 +6,18 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/channels"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/posts"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/readtiming"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/searchrelevance"
 )
 
 var errPostSearchChanged = errors.New("post search candidates or preferences changed")
@@ -52,6 +55,10 @@ func (c *Community) SearchPosts(ctx context.Context, bearer [32]byte, query post
 	if query.Limit < 1 || query.Limit > 50 || query.Cursor != "" && query.RecordHistory {
 		return PostResponse{}, posts.ErrInvalidIntent
 	}
+	requestMode, err := searchrelevance.ResolveRequestMode(query.Mode)
+	if err != nil {
+		return PostResponse{}, posts.ErrInvalidIntent
+	}
 	if !c.PostsEnabled() {
 		return PostResponse{}, ErrAuthorizationUnavailable
 	}
@@ -68,17 +75,37 @@ func (c *Community) SearchPosts(ctx context.Context, bearer [32]byte, query post
 	if err != nil {
 		return PostResponse{}, err
 	}
+	headerMode := searchrelevance.ModeLexicalOnly
+	if c.posts != nil && c.posts.search != nil && query.PostID == "" && query.Sort != posts.SearchLatest {
+		headerMode = c.posts.search.resolveMode(account.String(), requestMode)
+	}
+	searchStarted := time.Now()
 	// A candidate can disappear between the two queries. Retry outside the
 	// Gate once so invalidated rows do not create holes or a false last page.
 	for attempt := 0; attempt < 2; attempt++ {
-		prepared, err := c.preparePostSearch(ctx, account, query, decision.TrustedAt)
+		var prepared preparedPostSearch
+		if headerMode == searchrelevance.ModeHybrid {
+			prepared, err = c.preparePostSearchHybrid(ctx, account, query, decision.TrustedAt, requestMode)
+		} else {
+			binding := searchPrepareBinding{mode: searchrelevance.ModeLexicalOnly, requestMode: requestMode}
+			if c.posts != nil && c.posts.search != nil {
+				binding.bind = true
+			}
+			prepared, err = c.preparePostSearchBound(ctx, account, query, decision.TrustedAt, binding)
+		}
 		if err != nil {
 			return PostResponse{}, err
 		}
 		response, err := c.withPostSessionAt(ctx, token, account, decision, &generation, func(tx pgx.Tx, account uuid.UUID, final AuthorizationDecision, _ restriction) (any, error) {
-			page, err := c.finishPostSearch(ctx, tx, account, query, prepared, final.TrustedAt)
-			if err != nil {
-				return nil, err
+			var page posts.FeedPage
+			var finishErr error
+			if prepared.hybrid != nil {
+				page, finishErr = c.finishPostSearchHybrid(ctx, tx, account, query, prepared, final.TrustedAt)
+			} else {
+				page, finishErr = c.finishPostSearch(ctx, tx, account, query, prepared, final.TrustedAt)
+			}
+			if finishErr != nil {
+				return nil, finishErr
 			}
 			if query.RecordHistory {
 				if err := recordPostSearchHistory(ctx, tx, account, query.ChannelID, query.Keyword, final.TrustedAt); err != nil {
@@ -87,6 +114,44 @@ func (c *Community) SearchPosts(ctx context.Context, bearer [32]byte, query post
 			}
 			return page, nil
 		})
+		if response.SearchMode == "" {
+			response.SearchMode = prepared.mode
+		}
+		if err == nil {
+			mode := response.SearchMode
+			if mode == "" {
+				mode = searchrelevance.ModeLexicalOnly
+			}
+			degraded := prepared.degraded || mode == searchrelevance.ModeLexicalFallback || mode == searchrelevance.ModeTrgmFallback
+			reason := prepared.degradedReason
+			if degraded && reason == "" {
+				if mode == searchrelevance.ModeTrgmFallback {
+					reason = "trgm_fallback"
+				} else {
+					reason = "embedding_fallback"
+				}
+			}
+			lexCount, semCount, fusedCount := prepared.lexCount, prepared.semCount, prepared.fusedCount
+			if prepared.hybrid == nil && lexCount == 0 {
+				lexCount = len(prepared.candidates)
+				fusedCount = len(prepared.candidates)
+			}
+			latencyMS := float64(time.Since(searchStarted).Microseconds()) / 1000
+			zero := false
+			if page, ok := response.Value.(posts.FeedPage); ok {
+				zero = len(page.Items) == 0
+			}
+			searchrelevance.LogSearch(slog.Default(), searchrelevance.SearchLogFields{
+				QueryLength: utf8.RuneCountInString(query.Keyword), ModeUsed: mode, Degraded: degraded,
+				DegradedReason: reason, EmbCacheHit: prepared.embCacheHit, SingleflightShared: prepared.singleflightShared,
+				LexCount: lexCount, SemCount: semCount, FusedCount: fusedCount, LatencyMS: latencyMS,
+				EmbeddingMS: prepared.embeddingMS, LexicalMS: prepared.lexicalMS, SemanticMS: prepared.semanticMS,
+				FusionMS: prepared.fusionMS, RerankMS: 0,
+			})
+			if c.posts != nil && c.posts.search != nil {
+				c.posts.search.metrics.RecordSearch(mode, degraded, reason, prepared.embCacheHit, latencyMS, lexCount, semCount, fusedCount, zero)
+			}
+		}
 		if !errors.Is(err, errPostSearchChanged) {
 			return response, err
 		}
@@ -189,9 +254,52 @@ type searchCandidate struct {
 }
 
 type preparedPostSearch struct {
-	position   posts.CursorPosition
-	candidates []searchCandidate
-	leaders    []string
+	position                                     posts.CursorPosition
+	candidates                                   []searchCandidate
+	leaders                                      []string
+	mode                                         string
+	hybrid                                       *preparedHybridSearch
+	degraded                                     bool
+	degradedReason                               string
+	lexCount, semCount, fusedCount               int
+	embCacheHit, singleflightShared              bool
+	embeddingMS, lexicalMS, semanticMS, fusionMS float64
+}
+
+type searchPrepareBinding struct {
+	mode        string
+	requestMode string
+	bind        bool
+}
+
+type searchVectorSettings struct {
+	formatVersion  string
+	embeddingModel string
+	dimension      int
+	maxCodePoints  int
+	configured     bool
+	indexRevision  int64
+}
+
+func (c *Community) readSearchVectorSettings(ctx context.Context, tx pgx.Tx) (searchVectorSettings, error) {
+	var s searchVectorSettings
+	err := tx.QueryRow(ctx, `SELECT s.format_version,s.embedding_model,s.dimension,s.max_code_points,s.configured,
+ COALESCE((SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM c_posts.post_search_index_revision_seq),0)
+ FROM c_posts.post_search_vector_settings s WHERE s.singleton`).Scan(&s.formatVersion, &s.embeddingModel, &s.dimension, &s.maxCodePoints, &s.configured, &s.indexRevision)
+	return s, err
+}
+
+func (c *Community) currentSearchBinding(ctx context.Context, tx pgx.Tx) (string, int64, error) {
+	settings, err := c.readSearchVectorSettings(ctx, tx)
+	if err != nil {
+		return "", 0, err
+	}
+	cfg := c.posts.search.effectiveConfig()
+	cfg.EmbeddingModel = settings.embeddingModel
+	cfg.EmbeddingDimension = settings.dimension
+	cfg.FormatVersion = settings.formatVersion
+	cfg.MaxDocumentCodePoints = settings.maxCodePoints
+	return cfg.SearchBindingDigest(settings.indexRevision), settings.indexRevision, nil
 }
 
 func (c *Community) postSearchContentRevision(ctx context.Context, tx pgx.Tx) (int64, error) {
@@ -206,6 +314,10 @@ func (c *Community) postSearchContentRevision(ctx context.Context, tx pgx.Tx) (i
 }
 
 func (c *Community) preparePostSearch(ctx context.Context, account uuid.UUID, query posts.SearchQuery, at time.Time) (preparedPostSearch, error) {
+	return c.preparePostSearchBound(ctx, account, query, at, searchPrepareBinding{mode: searchrelevance.ModeLexicalOnly})
+}
+
+func (c *Community) preparePostSearchBound(ctx context.Context, account uuid.UUID, query posts.SearchQuery, at time.Time, binding searchPrepareBinding) (preparedPostSearch, error) {
 	defer readtiming.Span(ctx, "search_candidates")()
 	var prepared preparedPostSearch
 	finishBegin := readtiming.Span(ctx, "search_prepare_begin")
@@ -217,24 +329,48 @@ func (c *Community) preparePostSearch(ctx context.Context, account uuid.UUID, qu
 	defer tx.Rollback(ctx)
 	useDocumentIndex := false
 	useDocumentScan := false
+	actualMode := binding.mode
+	if actualMode == "" {
+		actualMode = searchrelevance.ModeLexicalOnly
+	}
+	trgmFallback := false
+	// A lexical_fallback session (embedding failed) must keep its lexical
+	// ranking mode even when the literal document route also degrades to the
+	// full scan. Otherwise the cursor would be labelled trgm_fallback and a
+	// continuation could be mistaken for a hybrid session and re-enter fusion.
+	preserveLexicalFallback := binding.mode == searchrelevance.ModeLexicalFallback
+	fallbackAllowed := c.posts.search == nil || c.posts.search.effectiveConfig().TrgmFallbackEnabled
 	if c.posts.searchDocuments && query.PostID == "" {
 		var ready bool
-		if err := tx.QueryRow(ctx, `SELECT ready AND normalization_version=pg_collation_actual_version('pg_catalog."und-x-icu"'::regcollation) FROM c_posts.post_search_document_state WHERE singleton`).Scan(&ready); err != nil || !ready {
-			return prepared, ErrAuthorizationUnavailable
-		}
-		if postSearchHasTrigram(query.Keyword) {
-			useDocumentIndex, err = c.postSearchIndexSelective(ctx, tx, query.Keyword)
-			if err != nil {
-				return prepared, err
+		stateErr := tx.QueryRow(ctx, `SELECT ready AND normalization_version=pg_collation_actual_version('pg_catalog."und-x-icu"'::regcollation) FROM c_posts.post_search_document_state WHERE singleton`).Scan(&ready)
+		if stateErr != nil || !ready {
+			if !fallbackAllowed {
+				return prepared, ErrAuthorizationUnavailable
 			}
-		}
-		useDocumentScan = !useDocumentIndex
-		if useDocumentIndex || useDocumentScan {
-			// Keyword frequencies differ by orders of magnitude. Reusing a
-			// generic rare-word plan for a high-hit query can force expensive
-			// bitmap/row lookups; keep this setting local to the prepare tx.
-			if _, err := tx.Exec(ctx, `SET LOCAL plan_cache_mode=force_custom_plan`); err != nil {
-				return prepared, err
+			// Literal main path unavailable: fall back to the full literal scan
+			// and surface trgm_fallback + an operational warning.
+			trgmFallback = true
+			if !preserveLexicalFallback {
+				actualMode = searchrelevance.ModeTrgmFallback
+			}
+			prepared.degraded = true
+			prepared.degradedReason = "trgm_fallback"
+			slog.Warn("post_search_trgm_fallback", "reason", "document_index_unavailable")
+		} else {
+			if postSearchHasTrigram(query.Keyword) {
+				useDocumentIndex, err = c.postSearchIndexSelective(ctx, tx, query.Keyword)
+				if err != nil {
+					return prepared, err
+				}
+			}
+			useDocumentScan = !useDocumentIndex
+			if useDocumentIndex || useDocumentScan {
+				// Keyword frequencies differ by orders of magnitude. Reusing a
+				// generic rare-word plan for a high-hit query can force expensive
+				// bitmap/row lookups; keep this setting local to the prepare tx.
+				if _, err := tx.Exec(ctx, `SET LOCAL plan_cache_mode=force_custom_plan`); err != nil {
+					return prepared, err
+				}
 			}
 		}
 	}
@@ -257,6 +393,14 @@ func (c *Community) preparePostSearch(ctx context.Context, account uuid.UUID, qu
 	if err != nil {
 		return prepared, err
 	}
+	prepared.mode = actualMode
+	currentBinding := ""
+	if binding.bind {
+		currentBinding, _, err = c.currentSearchBinding(ctx, tx)
+		if err != nil {
+			return prepared, err
+		}
+	}
 	if query.Cursor != "" {
 		position, err = c.posts.cursors.Decode(query.Cursor, position, at)
 		if err != nil {
@@ -265,34 +409,126 @@ func (c *Community) preparePostSearch(ctx context.Context, account uuid.UUID, qu
 		if position.SearchRevision != contentRevision {
 			return prepared, posts.ErrCursorInvalid
 		}
+		if binding.bind {
+			if position.SearchMode == "" {
+				// Legacy pre-feature cursors only have lexical ranking; never
+				// silently upgrade them to hybrid.
+				if binding.mode != searchrelevance.ModeLexicalOnly {
+					return prepared, posts.ErrCursorInvalid
+				}
+				position.SearchMode = searchrelevance.ModeLexicalOnly
+				position.SearchRequestMode = binding.requestMode
+				position.SearchBinding = currentBinding
+			} else {
+				if position.SearchRequestMode != binding.requestMode || position.SearchBinding != currentBinding {
+					return prepared, posts.ErrCursorInvalid
+				}
+				if binding.mode == searchrelevance.ModeLexicalOnly {
+					switch position.SearchMode {
+					case searchrelevance.ModeLexicalOnly:
+						prepared.mode = searchrelevance.ModeLexicalOnly
+					case searchrelevance.ModeLexicalFallback:
+						// A session that degraded on its first page keeps its
+						// lexical ranking and header until the cursor expires.
+						prepared.mode = searchrelevance.ModeLexicalFallback
+					case searchrelevance.ModeTrgmFallback:
+						if binding.requestMode != searchrelevance.RequestModeLexical {
+							return prepared, posts.ErrCursorInvalid
+						}
+						prepared.mode = searchrelevance.ModeTrgmFallback
+					default:
+						return prepared, posts.ErrCursorInvalid
+					}
+				} else if position.SearchMode != binding.mode {
+					return prepared, posts.ErrCursorInvalid
+				}
+			}
+		}
 		groups = strings.Split(position.SearchGroups, ",")
 		lastAt = &position.LastAt
-	} else if err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(publication_ordinal),0) FROM c_posts.posts`).Scan(&position.Ceiling); err != nil {
-		return prepared, err
+	} else {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(publication_ordinal),0) FROM c_posts.posts`).Scan(&position.Ceiling); err != nil {
+			return prepared, err
+		}
+		if binding.bind {
+			position.SearchMode = actualMode
+			position.SearchRequestMode = binding.requestMode
+			position.SearchBinding = currentBinding
+		}
+	}
+	if trgmFallback {
+		if preserveLexicalFallback {
+			prepared.mode = searchrelevance.ModeLexicalFallback
+		} else {
+			prepared.mode = searchrelevance.ModeTrgmFallback
+		}
+		prepared.degraded = true
+		prepared.degradedReason = "trgm_fallback"
 	}
 	position.SearchRevision = contentRevision
 	defer readtiming.Span(ctx, "search_candidate_query")()
-	candidateSQL := searchCandidatesSQL
+	baseSQL := searchCandidatesSQL
 	if c.posts.typedSearchEnabled {
-		candidateSQL = typedSearchCandidatesSQL
+		baseSQL = typedSearchCandidatesSQL
 	}
 	if useDocumentIndex {
-		candidateSQL = indexedDocumentSearchCandidatesSQL
+		baseSQL = indexedDocumentSearchCandidatesSQL
 	} else if useDocumentScan {
-		candidateSQL = documentSearchCandidatesSQL
+		baseSQL = documentSearchCandidatesSQL
 	}
 	args := []any{query.Sort == posts.SearchRelevance, query.Keyword, position.Ceiling,
 		nullablePostID(query.ChannelID), effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs), groups, lastAt,
 		position.SearchGroup, position.SearchRank, position.LastOrdinal, query.Limit + 1, account}
 	if c.posts.hiddenPostsEnabled {
-		candidateSQL = strings.Replace(candidateSQL, "AND NOT c_posts.accounts_blocked($12,p.owner_account_id)", "AND NOT c_posts.accounts_blocked($12,p.owner_account_id) AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$13 AND hp.post_id=p.post_id AND hp.hidden)", 1)
 		args = append(args, account)
 	}
 	if query.PostID != "" {
 		args = append(args, query.PostID)
-		candidateSQL = strings.Replace(candidateSQL, "AND p.publication_ordinal <= $3", fmt.Sprintf("AND p.publication_ordinal <= $3 AND p.post_id=$%d::uuid", len(args)), 1)
+	}
+	applyCandidateFallback := func(sql string) string {
+		if c.posts.hiddenPostsEnabled {
+			sql = strings.Replace(sql, "AND NOT c_posts.accounts_blocked($12,p.owner_account_id)", "AND NOT c_posts.accounts_blocked($12,p.owner_account_id) AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$13 AND hp.post_id=p.post_id AND hp.hidden)", 1)
+		}
+		if query.PostID != "" {
+			sql = strings.Replace(sql, "AND p.publication_ordinal <= $3", fmt.Sprintf("AND p.publication_ordinal <= $3 AND p.post_id=$%d::uuid", len(args)), 1)
+		}
+		return sql
+	}
+	fallbackSQL := searchCandidatesSQL
+	if c.posts.typedSearchEnabled {
+		fallbackSQL = typedSearchCandidatesSQL
+	}
+	fallbackSQL = applyCandidateFallback(fallbackSQL)
+	candidateSQL := applyCandidateFallback(baseSQL)
+	useSavepoint := useDocumentIndex || useDocumentScan
+	if useSavepoint {
+		if _, err := tx.Exec(ctx, `SAVEPOINT search_document_fallback`); err != nil {
+			return prepared, err
+		}
 	}
 	rows, err := tx.Query(ctx, candidateSQL, args...)
+	if err != nil && useSavepoint && fallbackAllowed {
+		if _, rbErr := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT search_document_fallback`); rbErr != nil {
+			return prepared, err
+		}
+		trgmFallback = true
+		if preserveLexicalFallback {
+			prepared.mode = searchrelevance.ModeLexicalFallback
+			if binding.bind {
+				position.SearchMode = searchrelevance.ModeLexicalFallback
+			}
+		} else {
+			prepared.mode = searchrelevance.ModeTrgmFallback
+			if binding.bind {
+				position.SearchMode = searchrelevance.ModeTrgmFallback
+			}
+		}
+		prepared.degraded = true
+		prepared.degradedReason = "trgm_fallback"
+		slog.Warn("post_search_trgm_fallback", "reason", "document_query_failed")
+		candidateSQL = fallbackSQL
+		rows, err = tx.Query(ctx, candidateSQL, args...)
+	}
 	if err != nil {
 		return prepared, err
 	}
@@ -354,6 +590,18 @@ func (c *Community) finishPostSearch(ctx context.Context, tx pgx.Tx, account uui
 			return page, posts.ErrCursorInvalid
 		}
 		return page, errPostSearchChanged
+	}
+	if position.SearchMode != "" && c.posts != nil && c.posts.search != nil {
+		currentBinding, _, err := c.currentSearchBinding(ctx, tx)
+		if err != nil {
+			return page, err
+		}
+		if position.SearchBinding != currentBinding {
+			if query.Cursor != "" {
+				return page, posts.ErrCursorInvalid
+			}
+			return page, errPostSearchChanged
+		}
 	}
 	preferences, revision, err := readFeedPreferences(ctx, tx, account)
 	if err != nil {

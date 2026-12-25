@@ -1,0 +1,1495 @@
+{
+  "version": "search-eval-v1",
+  "model": "bge-m3",
+  "dimension": 1024,
+  "embeddingClient": "http",
+  "embeddingEndpoint": "http://127.0.0.1:11434/v1",
+  "split": "calibration",
+  "queries": 90,
+  "corpus": 120,
+  "assetManifest": {
+    "version": "search-eval-v2",
+    "description": "Fixed synthetic phase-one offline evaluation set with disjoint calibration/holdout query texts",
+    "source": "Deterministic synthetic corpus and queries; no personal or production data",
+    "corpusSha256": "45f258aea90ef41dab4dd0288011917ac05788cd650629118ff43d5102265468",
+    "queriesSha256": "abe4f474c3384685249acee815586a7afe52338aa171e5591febde0de3f4a815",
+    "qrelsSha256": "47afd8ad8a7c530d54da189f8452c2d776152d38f07317064bd96737ddda8c50"
+  },
+  "selectionRule": "On calibration split only: require hybridOverall.ndcgAt10 >= baseline, recallAt50 >= baseline, exact/identifier exactNonDegraded == 1, garbage garbageBadRate == 0; among candidates satisfying all constraints choose the maximum hybridOverall.ndcgAt10 (tie-break: higher recallAt50, then lower maxCosineDistance). Lexical/semantic weights and RRF k were checked on calibration at Dmax=0.45 and retained at defaults (1/1, k=60) because they did not change calibration metrics; holdout was not used for selection.",
+  "chosenParams": {
+    "maxCosineDistance": 0.45,
+    "rrfK": 60.0,
+    "lexicalWeight": 1.0,
+    "semanticWeight": 1.0,
+    "semanticTopK": 200,
+    "candidatePool": 200,
+    "exactMatchBoost": 1.0,
+    "titleExactWeight": 3.0,
+    "titleContainsWeight": 2.0,
+    "bodyTagWeight": 1.0,
+    "embeddingModel": "bge-m3",
+    "embeddingDimension": 1024,
+    "formatVersion": "v1",
+    "embeddingClient": "http",
+    "embeddingEndpoint": "http://127.0.0.1:11434/v1",
+    "selectionRule": "On calibration split only: require hybridOverall.ndcgAt10 >= baseline, recallAt50 >= baseline, exact/identifier exactNonDegraded == 1, garbage garbageBadRate == 0; among candidates satisfying all constraints choose the maximum hybridOverall.ndcgAt10 (tie-break: higher recallAt50, then lower maxCosineDistance). Lexical/semantic weights and RRF k were checked on calibration at Dmax=0.45 and retained at defaults (1/1, k=60) because they did not change calibration metrics; holdout was not used for selection.",
+    "selectionBasis": "calibration only; chosen before running holdout; Dmax=0.45 gave highest calibration overall nDCG@10 (0.5106) with exact/identifier non-degradation=1 and garbageBadRate=0"
+  },
+  "distanceSweep": [
+    {
+      "maxCosineDistance": 0.25,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.33763169785816155,
+        "ndcgAt20": 0.33763169785816155,
+        "recallAt50": 0.34444444444444444,
+        "mrrAt10": 0.33555555555555555,
+        "zeroResultRate": 0.6333333333333333,
+        "exactNonDegraded": 1,
+        "semCountMean": 0.5
+      },
+      "baselineOverall": {
+        "queries": 90,
+        "ndcgAt10": 0.3333333333333333,
+        "ndcgAt20": 0.3333333333333333,
+        "recallAt50": 0.3333333333333333,
+        "mrrAt10": 0.3333333333333333,
+        "zeroResultRate": 0.6666666666666666,
+        "exactNonDegraded": 1
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.025790187148969444,
+          "ndcgAt20": 0.025790187148969444,
+          "recallAt50": 0.06666666666666667,
+          "mrrAt10": 0.013333333333333334,
+          "zeroResultRate": 0.8,
+          "semCountMean": 0.6666666666666666
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 2.3333333333333335
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.33763169785816155,
+          "ndcgAt20": 0.33763169785816155,
+          "recallAt50": 0.34444444444444444,
+          "mrrAt10": 0.33555555555555555,
+          "zeroResultRate": 0.6333333333333333,
+          "exactNonDegraded": 1,
+          "semCountMean": 0.5
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    },
+    {
+      "maxCosineDistance": 0.3,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.372946597663824,
+        "ndcgAt20": 0.372946597663824,
+        "recallAt50": 0.4111111111111111,
+        "mrrAt10": 0.3611111111111111,
+        "zeroResultRate": 0.5444444444444444,
+        "exactNonDegraded": 1,
+        "semCountMean": 1.4222222222222223
+      },
+      "baselineOverall": {
+        "queries": 90,
+        "ndcgAt10": 0.3333333333333333,
+        "ndcgAt20": 0.3333333333333333,
+        "recallAt50": 0.3333333333333333,
+        "mrrAt10": 0.3333333333333333,
+        "zeroResultRate": 0.6666666666666666,
+        "exactNonDegraded": 1
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.21188939883397492,
+          "ndcgAt20": 0.21188939883397492,
+          "recallAt50": 0.4,
+          "mrrAt10": 0.15333333333333332,
+          "zeroResultRate": 0.4666666666666667,
+          "semCountMean": 2.7333333333333334
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 5.2
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.372946597663824,
+          "ndcgAt20": 0.372946597663824,
+          "recallAt50": 0.4111111111111111,
+          "mrrAt10": 0.3611111111111111,
+          "zeroResultRate": 0.5444444444444444,
+          "exactNonDegraded": 1,
+          "semCountMean": 1.4222222222222223
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.025790187148969444,
+          "ndcgAt20": 0.025790187148969444,
+          "recallAt50": 0.06666666666666667,
+          "mrrAt10": 0.013333333333333334,
+          "zeroResultRate": 0.8,
+          "semCountMean": 0.6
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    },
+    {
+      "maxCosineDistance": 0.35,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.44174125447740126,
+        "ndcgAt20": 0.44174125447740126,
+        "recallAt50": 0.5333333333333333,
+        "mrrAt10": 0.412777777777778,
+        "zeroResultRate": 0.45555555555555555,
+        "exactNonDegraded": 1,
+        "semCountMean": 2.311111111111111
+      },
+      "baselineOverall": {
+        "queries": 90,
+        "ndcgAt10": 0.3333333333333333,
+        "ndcgAt20": 0.3333333333333333,
+        "recallAt50": 0.3333333333333333,
+        "mrrAt10": 0.3333333333333333,
+        "zeroResultRate": 0.6666666666666666,
+        "exactNonDegraded": 1
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.5043462526496111,
+          "ndcgAt20": 0.5043462526496111,
+          "recallAt50": 0.8666666666666667,
+          "mrrAt10": 0.388888888888889,
+          "zeroResultRate": 0.13333333333333333,
+          "semCountMean": 4.933333333333334
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 6.866666666666666
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.44174125447740126,
+          "ndcgAt20": 0.44174125447740126,
+          "recallAt50": 0.5333333333333333,
+          "mrrAt10": 0.412777777777778,
+          "zeroResultRate": 0.45555555555555555,
+          "exactNonDegraded": 1,
+          "semCountMean": 2.311111111111111
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.14610127421479704,
+          "ndcgAt20": 0.14610127421479704,
+          "recallAt50": 0.3333333333333333,
+          "mrrAt10": 0.08777777777777777,
+          "zeroResultRate": 0.6,
+          "semCountMean": 2.066666666666667
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    },
+    {
+      "maxCosineDistance": 0.4,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.47862692610456126,
+        "ndcgAt20": 0.47862692610456126,
+        "recallAt50": 0.5888888888888889,
+        "mrrAt10": 0.44388888888888933,
+        "zeroResultRate": 0.4111111111111111,
+        "exactNonDegraded": 1,
+        "semCountMean": 2.888888888888889
+      },
+      "baselineOverall": {
+        "queries": 90,
+        "ndcgAt10": 0.3333333333333333,
+        "ndcgAt20": 0.3333333333333333,
+        "recallAt50": 0.3333333333333333,
+        "mrrAt10": 0.3333333333333333,
+        "zeroResultRate": 0.6666666666666666,
+        "exactNonDegraded": 1
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.6043462526496111,
+          "ndcgAt20": 0.6043462526496111,
+          "recallAt50": 1,
+          "mrrAt10": 0.4777777777777778,
+          "zeroResultRate": 0,
+          "semCountMean": 6.4
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 7.4
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.47862692610456126,
+          "ndcgAt20": 0.47862692610456126,
+          "recallAt50": 0.5888888888888889,
+          "mrrAt10": 0.44388888888888933,
+          "zeroResultRate": 0.4111111111111111,
+          "exactNonDegraded": 1,
+          "semCountMean": 2.888888888888889
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.26741530397775753,
+          "ndcgAt20": 0.26741530397775753,
+          "recallAt50": 0.5333333333333333,
+          "mrrAt10": 0.1855555555555556,
+          "zeroResultRate": 0.4666666666666667,
+          "semCountMean": 3.533333333333333
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    },
+    {
+      "maxCosineDistance": 0.45,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.5105701495189402,
+        "ndcgAt20": 0.5136695155817306,
+        "recallAt50": 0.6444444444444445,
+        "mrrAt10": 0.4719444444444448,
+        "zeroResultRate": 0.34444444444444444,
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
+      },
+      "baselineOverall": {
+        "queries": 90,
+        "ndcgAt10": 0.3333333333333333,
+        "ndcgAt20": 0.3333333333333333,
+        "recallAt50": 0.3333333333333333,
+        "mrrAt10": 0.3333333333333333,
+        "zeroResultRate": 0.6666666666666666,
+        "exactNonDegraded": 1
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.5816152814580454,
+          "ndcgAt20": 0.5816152814580454,
+          "recallAt50": 1,
+          "mrrAt10": 0.4505555555555556,
+          "zeroResultRate": 0,
+          "semCountMean": 7.6
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 10.6
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.5105701495189402,
+          "ndcgAt20": 0.5136695155817306,
+          "recallAt50": 0.6444444444444445,
+          "mrrAt10": 0.4719444444444448,
+          "zeroResultRate": 0.34444444444444444,
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.481805615655597,
+          "ndcgAt20": 0.5004018120323389,
+          "recallAt50": 0.8666666666666667,
+          "mrrAt10": 0.3811111111111111,
+          "zeroResultRate": 0.06666666666666667,
+          "semCountMean": 6.133333333333334
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    },
+    {
+      "maxCosineDistance": 0.5,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.4970833533363053,
+        "ndcgAt20": 0.508997106117639,
+        "recallAt50": 0.6666666666666666,
+        "mrrAt10": 0.461988536155203,
+        "zeroResultRate": 0.3333333333333333,
+        "exactNonDegraded": 1,
+        "semCountMean": 7.588888888888889
+      },
+      "baselineOverall": {
+        "queries": 90,
+        "ndcgAt10": 0.3333333333333333,
+        "ndcgAt20": 0.3333333333333333,
+        "recallAt50": 0.3333333333333333,
+        "mrrAt10": 0.3333333333333333,
+        "zeroResultRate": 0.6666666666666666,
+        "exactNonDegraded": 1
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.48818673344684754,
+          "ndcgAt20": 0.5038806610046235,
+          "recallAt50": 1,
+          "mrrAt10": 0.37637566137566136,
+          "zeroResultRate": 0,
+          "semCountMean": 14.4
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 23
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 0.13333333333333333
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.4970833533363053,
+          "ndcgAt20": 0.508997106117639,
+          "recallAt50": 0.6666666666666666,
+          "mrrAt10": 0.461988536155203,
+          "zeroResultRate": 0.3333333333333333,
+          "exactNonDegraded": 1,
+          "semCountMean": 7.588888888888889
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.4943133865709856,
+          "ndcgAt20": 0.5501019757012116,
+          "recallAt50": 1,
+          "mrrAt10": 0.39555555555555555,
+          "zeroResultRate": 0,
+          "semCountMean": 8
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    },
+    {
+      "maxCosineDistance": 0.55,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.469947288605787,
+        "ndcgAt20": 0.48978723002843655,
+        "recallAt50": 0.6666666666666666,
+        "mrrAt10": 0.4448589065255734,
+        "zeroResultRate": 0.32222222222222224,
+        "exactNonDegraded": 1,
+        "semCountMean": 17.011111111111113
+      },
+      "baselineOverall": {
+        "queries": 90,
+        "ndcgAt10": 0.3333333333333333,
+        "ndcgAt20": 0.3333333333333333,
+        "recallAt50": 0.3333333333333333,
+        "mrrAt10": 0.3333333333333333,
+        "zeroResultRate": 0.6666666666666666,
+        "exactNonDegraded": 1
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.37700898060350513,
+          "ndcgAt20": 0.44483236048022984,
+          "recallAt50": 1,
+          "mrrAt10": 0.31433862433862436,
+          "zeroResultRate": 0,
+          "semCountMean": 29.666666666666668
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 47.13333333333333
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 0.9333333333333333,
+          "semCountMean": 0.13333333333333333
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 10.6
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.469947288605787,
+          "ndcgAt20": 0.48978723002843655,
+          "recallAt50": 0.6666666666666666,
+          "mrrAt10": 0.4448589065255734,
+          "zeroResultRate": 0.32222222222222224,
+          "exactNonDegraded": 1,
+          "semCountMean": 17.011111111111113
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.44267475103121634,
+          "ndcgAt20": 0.49389101969038846,
+          "recallAt50": 1,
+          "mrrAt10": 0.3548148148148148,
+          "zeroResultRate": 0,
+          "semCountMean": 14.533333333333333
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    },
+    {
+      "maxCosineDistance": 0.6,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.4319529511755227,
+        "ndcgAt20": 0.4373677982640735,
+        "recallAt50": 0.6333333333333333,
+        "mrrAt10": 0.42172839506172854,
+        "zeroResultRate": 0.25555555555555554,
+        "exactNonDegraded": 1,
+        "garbageBadRate": 0.4,
+        "semCountMean": 45.94444444444444
+      },
+      "baselineOverall": {
+        "queries": 90,
+        "ndcgAt10": 0.3333333333333333,
+        "ndcgAt20": 0.3333333333333333,
+        "recallAt50": 0.3333333333333333,
+        "mrrAt10": 0.3333333333333333,
+        "zeroResultRate": 0.6666666666666666,
+        "exactNonDegraded": 1
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.2867353330442654,
+          "ndcgAt20": 0.30216054725491603,
+          "recallAt50": 0.8666666666666667,
+          "mrrAt10": 0.274074074074074,
+          "zeroResultRate": 0,
+          "semCountMean": 61
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 83.86666666666666
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 0.5333333333333333,
+          "garbageBadRate": 0.4,
+          "semCountMean": 6.533333333333333
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 78.93333333333334
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.4319529511755227,
+          "ndcgAt20": 0.4373677982640735,
+          "recallAt50": 0.6333333333333333,
+          "mrrAt10": 0.42172839506172854,
+          "zeroResultRate": 0.25555555555555554,
+          "exactNonDegraded": 1,
+          "garbageBadRate": 0.4,
+          "semCountMean": 45.94444444444444
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.30498237400887096,
+          "ndcgAt20": 0.32204624232952533,
+          "recallAt50": 0.9333333333333333,
+          "mrrAt10": 0.25629629629629636,
+          "zeroResultRate": 0,
+          "semCountMean": 45.333333333333336
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    },
+    {
+      "maxCosineDistance": 0.7,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.41970784016076756,
+        "ndcgAt20": 0.43031693964115264,
+        "recallAt50": 0.6,
+        "mrrAt10": 0.4155555555555556,
+        "zeroResultRate": 0.011111111111111112,
+        "exactNonDegraded": 1,
+        "garbageBadRate": 1,
+        "semCountMean": 99.47777777777777
+      },
+      "baselineOverall": {
+        "queries": 90,
+        "ndcgAt10": 0.3333333333333333,
+        "ndcgAt20": 0.3333333333333333,
+        "recallAt50": 0.3333333333333333,
+        "mrrAt10": 0.3333333333333333,
+        "zeroResultRate": 0.6666666666666666,
+        "exactNonDegraded": 1
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.26666666666666666,
+          "ndcgAt20": 0.2818446832464635,
+          "recallAt50": 0.6666666666666666,
+          "mrrAt10": 0.26666666666666666,
+          "zeroResultRate": 0,
+          "semCountMean": 115.2
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 116.06666666666666
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 0,
+          "garbageBadRate": 1,
+          "semCountMean": 95.33333333333333
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 120
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.41970784016076756,
+          "ndcgAt20": 0.43031693964115264,
+          "recallAt50": 0.6,
+          "mrrAt10": 0.4155555555555556,
+          "zeroResultRate": 0.011111111111111112,
+          "exactNonDegraded": 1,
+          "garbageBadRate": 1,
+          "semCountMean": 99.47777777777777
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.2,
+          "ndcgAt20": 0.23141271198185936,
+          "recallAt50": 0.6,
+          "mrrAt10": 0.2,
+          "zeroResultRate": 0,
+          "semCountMean": 107.6
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0.05158037429793889,
+          "ndcgAt20": 0.06864424261859324,
+          "recallAt50": 0.3333333333333333,
+          "mrrAt10": 0.02666666666666667,
+          "zeroResultRate": 0.06666666666666667,
+          "semCountMean": 42.666666666666664
+        }
+      }
+    },
+    {
+      "maxCosineDistance": 0.8,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.41970784016076756,
+        "ndcgAt20": 0.42524015575103724,
+        "recallAt50": 0.6222222222222222,
+        "mrrAt10": 0.4155555555555556,
+        "zeroResultRate": 0,
+        "exactNonDegraded": 1,
+        "garbageBadRate": 1,
+        "semCountMean": 119.88888888888889
+      },
+      "baselineOverall": {
+        "queries": 90,
+        "ndcgAt10": 0.3333333333333333,
+        "ndcgAt20": 0.3333333333333333,
+        "recallAt50": 0.3333333333333333,
+        "mrrAt10": 0.3333333333333333,
+        "zeroResultRate": 0.6666666666666666,
+        "exactNonDegraded": 1
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.26666666666666666,
+          "ndcgAt20": 0.26666666666666666,
+          "recallAt50": 0.6666666666666666,
+          "mrrAt10": 0.26666666666666666,
+          "zeroResultRate": 0,
+          "semCountMean": 120
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 120
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 0,
+          "garbageBadRate": 1,
+          "semCountMean": 120
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 120
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.41970784016076756,
+          "ndcgAt20": 0.42524015575103724,
+          "recallAt50": 0.6222222222222222,
+          "mrrAt10": 0.4155555555555556,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "garbageBadRate": 1,
+          "semCountMean": 119.88888888888889
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.2,
+          "ndcgAt20": 0.2,
+          "recallAt50": 0.6,
+          "mrrAt10": 0.2,
+          "zeroResultRate": 0,
+          "semCountMean": 120
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0.05158037429793889,
+          "ndcgAt20": 0.08477426783955708,
+          "recallAt50": 0.4666666666666667,
+          "mrrAt10": 0.02666666666666667,
+          "zeroResultRate": 0,
+          "semCountMean": 119.33333333333333
+        }
+      }
+    }
+  ],
+  "weightSweepAtDmax045": [
+    {
+      "semanticWeight": 0.5,
+      "lexicalWeight": 1.0,
+      "rrfK": 60,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.5105701495189402,
+        "ndcgAt20": 0.5136695155817306,
+        "recallAt50": 0.6444444444444445,
+        "mrrAt10": 0.4719444444444448,
+        "zeroResultRate": 0.34444444444444444,
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.5816152814580454,
+          "ndcgAt20": 0.5816152814580454,
+          "recallAt50": 1,
+          "mrrAt10": 0.4505555555555556,
+          "zeroResultRate": 0,
+          "semCountMean": 7.6
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 10.6
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.5105701495189402,
+          "ndcgAt20": 0.5136695155817306,
+          "recallAt50": 0.6444444444444445,
+          "mrrAt10": 0.4719444444444448,
+          "zeroResultRate": 0.34444444444444444,
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.481805615655597,
+          "ndcgAt20": 0.5004018120323389,
+          "recallAt50": 0.8666666666666667,
+          "mrrAt10": 0.3811111111111111,
+          "zeroResultRate": 0.06666666666666667,
+          "semCountMean": 6.133333333333334
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    },
+    {
+      "semanticWeight": 1.0,
+      "lexicalWeight": 1.0,
+      "rrfK": 60,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.5105701495189402,
+        "ndcgAt20": 0.5136695155817306,
+        "recallAt50": 0.6444444444444445,
+        "mrrAt10": 0.4719444444444448,
+        "zeroResultRate": 0.34444444444444444,
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.5816152814580454,
+          "ndcgAt20": 0.5816152814580454,
+          "recallAt50": 1,
+          "mrrAt10": 0.4505555555555556,
+          "zeroResultRate": 0,
+          "semCountMean": 7.6
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 10.6
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.5105701495189402,
+          "ndcgAt20": 0.5136695155817306,
+          "recallAt50": 0.6444444444444445,
+          "mrrAt10": 0.4719444444444448,
+          "zeroResultRate": 0.34444444444444444,
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.481805615655597,
+          "ndcgAt20": 0.5004018120323389,
+          "recallAt50": 0.8666666666666667,
+          "mrrAt10": 0.3811111111111111,
+          "zeroResultRate": 0.06666666666666667,
+          "semCountMean": 6.133333333333334
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    },
+    {
+      "semanticWeight": 1.5,
+      "lexicalWeight": 1.0,
+      "rrfK": 60,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.5105701495189402,
+        "ndcgAt20": 0.5136695155817306,
+        "recallAt50": 0.6444444444444445,
+        "mrrAt10": 0.4719444444444448,
+        "zeroResultRate": 0.34444444444444444,
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.5816152814580454,
+          "ndcgAt20": 0.5816152814580454,
+          "recallAt50": 1,
+          "mrrAt10": 0.4505555555555556,
+          "zeroResultRate": 0,
+          "semCountMean": 7.6
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 10.6
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.5105701495189402,
+          "ndcgAt20": 0.5136695155817306,
+          "recallAt50": 0.6444444444444445,
+          "mrrAt10": 0.4719444444444448,
+          "zeroResultRate": 0.34444444444444444,
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.481805615655597,
+          "ndcgAt20": 0.5004018120323389,
+          "recallAt50": 0.8666666666666667,
+          "mrrAt10": 0.3811111111111111,
+          "zeroResultRate": 0.06666666666666667,
+          "semCountMean": 6.133333333333334
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    },
+    {
+      "semanticWeight": 2.0,
+      "lexicalWeight": 1.0,
+      "rrfK": 60,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.5105701495189402,
+        "ndcgAt20": 0.5136695155817306,
+        "recallAt50": 0.6444444444444445,
+        "mrrAt10": 0.4719444444444448,
+        "zeroResultRate": 0.34444444444444444,
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.5816152814580454,
+          "ndcgAt20": 0.5816152814580454,
+          "recallAt50": 1,
+          "mrrAt10": 0.4505555555555556,
+          "zeroResultRate": 0,
+          "semCountMean": 7.6
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 10.6
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.5105701495189402,
+          "ndcgAt20": 0.5136695155817306,
+          "recallAt50": 0.6444444444444445,
+          "mrrAt10": 0.4719444444444448,
+          "zeroResultRate": 0.34444444444444444,
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.481805615655597,
+          "ndcgAt20": 0.5004018120323389,
+          "recallAt50": 0.8666666666666667,
+          "mrrAt10": 0.3811111111111111,
+          "zeroResultRate": 0.06666666666666667,
+          "semCountMean": 6.133333333333334
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    }
+  ],
+  "rrfKSweepAtDmax045": [
+    {
+      "rrfK": 30.0,
+      "lexicalWeight": 1.0,
+      "semanticWeight": 1.0,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.5105701495189402,
+        "ndcgAt20": 0.5136695155817306,
+        "recallAt50": 0.6444444444444445,
+        "mrrAt10": 0.4719444444444448,
+        "zeroResultRate": 0.34444444444444444,
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.5816152814580454,
+          "ndcgAt20": 0.5816152814580454,
+          "recallAt50": 1,
+          "mrrAt10": 0.4505555555555556,
+          "zeroResultRate": 0,
+          "semCountMean": 7.6
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 10.6
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.5105701495189402,
+          "ndcgAt20": 0.5136695155817306,
+          "recallAt50": 0.6444444444444445,
+          "mrrAt10": 0.4719444444444448,
+          "zeroResultRate": 0.34444444444444444,
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.481805615655597,
+          "ndcgAt20": 0.5004018120323389,
+          "recallAt50": 0.8666666666666667,
+          "mrrAt10": 0.3811111111111111,
+          "zeroResultRate": 0.06666666666666667,
+          "semCountMean": 6.133333333333334
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    },
+    {
+      "rrfK": 60.0,
+      "lexicalWeight": 1.0,
+      "semanticWeight": 1.0,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.5105701495189402,
+        "ndcgAt20": 0.5136695155817306,
+        "recallAt50": 0.6444444444444445,
+        "mrrAt10": 0.4719444444444448,
+        "zeroResultRate": 0.34444444444444444,
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.5816152814580454,
+          "ndcgAt20": 0.5816152814580454,
+          "recallAt50": 1,
+          "mrrAt10": 0.4505555555555556,
+          "zeroResultRate": 0,
+          "semCountMean": 7.6
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 10.6
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.5105701495189402,
+          "ndcgAt20": 0.5136695155817306,
+          "recallAt50": 0.6444444444444445,
+          "mrrAt10": 0.4719444444444448,
+          "zeroResultRate": 0.34444444444444444,
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.481805615655597,
+          "ndcgAt20": 0.5004018120323389,
+          "recallAt50": 0.8666666666666667,
+          "mrrAt10": 0.3811111111111111,
+          "zeroResultRate": 0.06666666666666667,
+          "semCountMean": 6.133333333333334
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    },
+    {
+      "rrfK": 100.0,
+      "lexicalWeight": 1.0,
+      "semanticWeight": 1.0,
+      "overall": {
+        "queries": 90,
+        "ndcgAt10": 0.5105701495189402,
+        "ndcgAt20": 0.5136695155817306,
+        "recallAt50": 0.6444444444444445,
+        "mrrAt10": 0.4719444444444448,
+        "zeroResultRate": 0.34444444444444444,
+        "exactNonDegraded": 1,
+        "semCountMean": 4.055555555555555
+      },
+      "categories": {
+        "colloquial": {
+          "queries": 15,
+          "ndcgAt10": 0.5816152814580454,
+          "ndcgAt20": 0.5816152814580454,
+          "recallAt50": 1,
+          "mrrAt10": 0.4505555555555556,
+          "zeroResultRate": 0,
+          "semCountMean": 7.6
+        },
+        "exact": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1,
+          "semCountMean": 10.6
+        },
+        "garbage": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        },
+        "identifier": {
+          "queries": 15,
+          "ndcgAt10": 1,
+          "ndcgAt20": 1,
+          "recallAt50": 1,
+          "mrrAt10": 1,
+          "zeroResultRate": 0,
+          "exactNonDegraded": 1
+        },
+        "overall": {
+          "queries": 90,
+          "ndcgAt10": 0.5105701495189402,
+          "ndcgAt20": 0.5136695155817306,
+          "recallAt50": 0.6444444444444445,
+          "mrrAt10": 0.4719444444444448,
+          "zeroResultRate": 0.34444444444444444,
+          "exactNonDegraded": 1,
+          "semCountMean": 4.055555555555555
+        },
+        "paraphrase": {
+          "queries": 15,
+          "ndcgAt10": 0.481805615655597,
+          "ndcgAt20": 0.5004018120323389,
+          "recallAt50": 0.8666666666666667,
+          "mrrAt10": 0.3811111111111111,
+          "zeroResultRate": 0.06666666666666667,
+          "semCountMean": 6.133333333333334
+        },
+        "typo_pinyin": {
+          "queries": 15,
+          "ndcgAt10": 0,
+          "ndcgAt20": 0,
+          "recallAt50": 0,
+          "mrrAt10": 0,
+          "zeroResultRate": 1
+        }
+      }
+    }
+  ],
+  "holdoutUsedForTuning": false,
+  "assetVersion": "search-eval-v2 (calibration/holdout query texts disjoint after normalization; v1 archived under search-eval-assets-v1/)"
+}

@@ -1,0 +1,180 @@
+{
+  "version": "search-eval-v2",
+  "split": "holdout",
+  "params": {
+    "candidatePool": 200,
+    "corpus": 120,
+    "embeddingClient": "http",
+    "embeddingDimension": 1024,
+    "embeddingModel": "bge-m3",
+    "exactMatchBoost": 1,
+    "formatVersion": "v1",
+    "lexicalWeight": 1,
+    "maxCosineDistance": 0.45,
+    "paramsVersion": "rrf-v1:4b7111e63ccc2796",
+    "queries": 150,
+    "rrfK": 60,
+    "semanticTopK": 200,
+    "semanticWeight": 1,
+    "splitQueries": 60
+  },
+  "baseline": {
+    "colloquial": {
+      "queries": 10,
+      "ndcgAt10": 0,
+      "ndcgAt20": 0,
+      "recallAt50": 0,
+      "mrrAt10": 0,
+      "zeroResultRate": 1
+    },
+    "exact": {
+      "queries": 10,
+      "ndcgAt10": 1,
+      "ndcgAt20": 1,
+      "recallAt50": 1,
+      "mrrAt10": 1,
+      "zeroResultRate": 0,
+      "exactNonDegraded": 1
+    },
+    "garbage": {
+      "queries": 10,
+      "ndcgAt10": 0,
+      "ndcgAt20": 0,
+      "recallAt50": 0,
+      "mrrAt10": 0,
+      "zeroResultRate": 1
+    },
+    "identifier": {
+      "queries": 10,
+      "ndcgAt10": 1,
+      "ndcgAt20": 1,
+      "recallAt50": 1,
+      "mrrAt10": 1,
+      "zeroResultRate": 0,
+      "exactNonDegraded": 1
+    },
+    "overall": {
+      "queries": 60,
+      "ndcgAt10": 0.3333333333333333,
+      "ndcgAt20": 0.3333333333333333,
+      "recallAt50": 0.3333333333333333,
+      "mrrAt10": 0.3333333333333333,
+      "zeroResultRate": 0.6666666666666666,
+      "exactNonDegraded": 1
+    },
+    "paraphrase": {
+      "queries": 10,
+      "ndcgAt10": 0,
+      "ndcgAt20": 0,
+      "recallAt50": 0,
+      "mrrAt10": 0,
+      "zeroResultRate": 1
+    },
+    "typo_pinyin": {
+      "queries": 10,
+      "ndcgAt10": 0,
+      "ndcgAt20": 0,
+      "recallAt50": 0,
+      "mrrAt10": 0,
+      "zeroResultRate": 1
+    }
+  },
+  "hybrid": {
+    "colloquial": {
+      "queries": 10,
+      "ndcgAt10": 0.41737365524159564,
+      "ndcgAt20": 0.499427197875541,
+      "recallAt50": 1,
+      "mrrAt10": 0.3283333333333333,
+      "zeroResultRate": 0,
+      "semCountMean": 10.2
+    },
+    "exact": {
+      "queries": 10,
+      "ndcgAt10": 1,
+      "ndcgAt20": 1,
+      "recallAt50": 1,
+      "mrrAt10": 1,
+      "zeroResultRate": 0,
+      "exactNonDegraded": 1,
+      "semCountMean": 14.3
+    },
+    "garbage": {
+      "queries": 10,
+      "ndcgAt10": 0,
+      "ndcgAt20": 0,
+      "recallAt50": 0,
+      "mrrAt10": 0,
+      "zeroResultRate": 1
+    },
+    "identifier": {
+      "queries": 10,
+      "ndcgAt10": 1,
+      "ndcgAt20": 1,
+      "recallAt50": 1,
+      "mrrAt10": 1,
+      "zeroResultRate": 0,
+      "exactNonDegraded": 1
+    },
+    "overall": {
+      "queries": 60,
+      "ndcgAt10": 0.4857511587511673,
+      "ndcgAt20": 0.5040757982843439,
+      "recallAt50": 0.6666666666666666,
+      "mrrAt10": 0.4503174603174603,
+      "zeroResultRate": 0.3333333333333333,
+      "exactNonDegraded": 1,
+      "semCountMean": 5.533333333333333
+    },
+    "paraphrase": {
+      "queries": 10,
+      "ndcgAt10": 0.497133297265408,
+      "ndcgAt20": 0.5250275918305211,
+      "recallAt50": 1,
+      "mrrAt10": 0.37357142857142855,
+      "zeroResultRate": 0,
+      "semCountMean": 8.7
+    },
+    "typo_pinyin": {
+      "queries": 10,
+      "ndcgAt10": 0,
+      "ndcgAt20": 0,
+      "recallAt50": 0,
+      "mrrAt10": 0,
+      "zeroResultRate": 1
+    }
+  },
+  "baselineOverall": {
+    "queries": 60,
+    "ndcgAt10": 0.3333333333333333,
+    "ndcgAt20": 0.3333333333333333,
+    "recallAt50": 0.3333333333333333,
+    "mrrAt10": 0.3333333333333333,
+    "zeroResultRate": 0.6666666666666666,
+    "exactNonDegraded": 1
+  },
+  "hybridOverall": {
+    "queries": 60,
+    "ndcgAt10": 0.4857511587511673,
+    "ndcgAt20": 0.5040757982843439,
+    "recallAt50": 0.6666666666666666,
+    "mrrAt10": 0.4503174603174603,
+    "zeroResultRate": 0.3333333333333333,
+    "exactNonDegraded": 1,
+    "semCountMean": 5.533333333333333
+  },
+  "semCountDistribution": {
+    "0": 43,
+    "10": 15,
+    "20": 1,
+    "40": 1
+  },
+  "embeddingClient": "http",
+  "embeddingEndpoint": "http://127.0.0.1:11434/v1",
+  "annRecallAt50": 0.9998666666666668,
+  "annRecallAt50Source": "http",
+  "annRecallAt50Large": 0.9516666666666667,
+  "annDocsLarge": 100000,
+  "annRecallAt50LargeSource": "mock-local-approximation",
+  "annRecallAt50LargeNote": "synthetic 100k corpus uses local deterministic mock vectors (not the real HTTP model); real HTTP large-corpus recall was not measured"
+}

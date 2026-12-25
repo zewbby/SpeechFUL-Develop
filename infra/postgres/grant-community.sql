@@ -328,3 +328,30 @@ DO $$ BEGIN
   GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA c_recommendation TO hnuhole_c_runtime;
  END IF;
 END $$;
+
+-- 0060: phase-one hybrid search vector state and tasks. Runtime can read
+-- vectors/state/settings, claim/update tasks, insert backfill tasks and audit
+-- debug access; vector write-back and configuration are security-definer RPCs.
+DO $$ BEGIN
+ IF to_regclass('c_posts.post_search_vector_settings') IS NOT NULL THEN
+  REVOKE ALL ON c_posts.post_search_vector_settings,c_posts.post_search_embedding_state,
+   c_posts.post_search_embeddings,c_posts.post_search_vector_tasks,c_posts.post_search_debug_audit
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  REVOKE ALL ON SEQUENCE c_posts.post_search_index_revision_seq,c_posts.post_search_debug_audit_id_seq
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  GRANT SELECT ON c_posts.post_search_vector_settings,c_posts.post_search_embedding_state,c_posts.post_search_embeddings TO hnuhole_c_runtime;
+  GRANT SELECT,INSERT,DELETE ON c_posts.post_search_vector_tasks TO hnuhole_c_runtime;
+  GRANT UPDATE(state,attempts,available_at,lease_owner,lease_expires_at,last_error,updated_at)
+   ON c_posts.post_search_vector_tasks TO hnuhole_c_runtime;
+  GRANT INSERT,SELECT ON c_posts.post_search_debug_audit TO hnuhole_c_runtime;
+  GRANT USAGE,SELECT ON SEQUENCE c_posts.post_search_debug_audit_id_seq,c_posts.post_search_index_revision_seq TO hnuhole_c_runtime;
+  REVOKE ALL ON FUNCTION c_posts.post_search_vector_text(text,text,text[],text,integer),
+   c_posts.post_search_content_hash(text,text,text[],text,integer),
+   c_posts.refresh_post_search_embedding_state(uuid),c_posts.sync_post_search_embedding_state(),
+   c_posts.configure_post_search_vectors(text,text,integer,integer),
+   c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea)
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  GRANT EXECUTE ON FUNCTION c_posts.configure_post_search_vectors(text,text,integer,integer),
+   c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea) TO hnuhole_c_runtime;
+ END IF;
+END $$;

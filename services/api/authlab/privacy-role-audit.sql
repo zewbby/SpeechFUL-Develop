@@ -45,7 +45,8 @@ BEGIN
     FOR relation IN SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
       WHERE n.nspname='c_inbox' OR (n.nspname='c_comments' AND p.proname='advance_read_versions')
 		OR (n.nspname='c_posts' AND p.proname IN ('advance_feed_read_versions','account_thumbnail_storage','erase_source_thumbnails',
-          'refresh_post_search_document','sync_post_search_document','backfill_post_search_documents','validate_post_search_documents','current_post_search_documents','record_thumbnail_cache_erasure')) LOOP
+          'refresh_post_search_document','sync_post_search_document','backfill_post_search_documents','validate_post_search_documents','current_post_search_documents','record_thumbnail_cache_erasure',
+          'post_search_vector_text','post_search_content_hash','refresh_post_search_embedding_state','sync_post_search_embedding_state')) LOOP
       IF has_function_privilege(audit_role,relation.oid,'EXECUTE') THEN
         RAISE EXCEPTION 'private trigger function acquired operational execute';
       END IF;
@@ -128,6 +129,9 @@ BEGIN
               OR (relation.relname='search_content_revision' AND privilege IN ('SELECT','UPDATE'))
               OR (relation.relname IN ('read_identity_versions','read_account_versions','read_feed_scope_versions','read_feed_post_versions') AND privilege='SELECT')
               OR (relation.relname IN ('post_search_documents','post_search_document_state') AND privilege='SELECT')
+              OR (relation.relname IN ('post_search_vector_settings','post_search_embedding_state','post_search_embeddings') AND privilege='SELECT')
+              OR (relation.relname='post_search_vector_tasks' AND privilege IN ('SELECT','INSERT','DELETE'))
+              OR (relation.relname='post_search_debug_audit' AND privilege IN ('SELECT','INSERT'))
               OR (relation.relname='ranking_snapshots' AND privilege IN ('SELECT','INSERT','DELETE'))
               OR (relation.relname='ranking_posts' AND privilege IN ('SELECT','INSERT'))
               OR (relation.relname='ranking_channel_data' AND privilege IN ('SELECT','INSERT','DELETE'))
@@ -145,6 +149,12 @@ BEGIN
             IF relation.relname IN ('post_interaction_versions','post_repost_versions') AND privilege='UPDATE' THEN
               allowed := NOT has_table_privilege(audit_role,relation.oid,'UPDATE')
                 AND NOT EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=relation.oid AND a.attnum>0 AND NOT a.attisdropped AND a.attname<>'version' AND has_column_privilege(audit_role,relation.oid,a.attname,'UPDATE'));
+            END IF;
+            IF relation.relname='post_search_vector_tasks' AND privilege='UPDATE' THEN
+              allowed := NOT has_table_privilege(audit_role,relation.oid,'UPDATE')
+                AND NOT EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=relation.oid AND a.attnum>0 AND NOT a.attisdropped
+                  AND a.attname NOT IN ('state','attempts','available_at','lease_owner','lease_expires_at','last_error','updated_at')
+                  AND has_column_privilege(audit_role,relation.oid,a.attname,'UPDATE'));
             END IF;
             IF relation.relname IN ('post_view_totals','feed_preferences') AND privilege='UPDATE' THEN
               allowed := NOT has_table_privilege(audit_role,relation.oid,'UPDATE')
@@ -272,6 +282,8 @@ BEGIN
           (audit_role=runtime_role OR (audit_role=recovery_role AND relation.relname='authorization_gate_audit_event_id_seq'));
         allowed := allowed OR (party='c' AND audit_role=runtime_role AND privilege='USAGE'
           AND relation.nspname='c_posts' AND relation.relname IN ('publication_ordinal_seq','acceptance_ordinal_seq','post_reposts_ordinal_seq'));
+        allowed := allowed OR (party='c' AND audit_role=runtime_role AND privilege IN ('USAGE','SELECT')
+          AND relation.nspname='c_posts' AND relation.relname IN ('post_search_index_revision_seq','post_search_debug_audit_id_seq'));
         IF has_sequence_privilege(audit_role,relation.oid,privilege) AND NOT allowed THEN RAISE EXCEPTION 'operational role acquired noncontract sequence privilege'; END IF;
       END LOOP;
     END LOOP;

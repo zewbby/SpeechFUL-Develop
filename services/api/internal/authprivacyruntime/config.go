@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -24,7 +25,7 @@ import (
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/commentsnapshot"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/postthumbnailcache"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/ratelimit"
-	"net/netip"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/searchrelevance"
 )
 
 type GateConfig struct {
@@ -47,7 +48,6 @@ type PostsConfig struct {
 	PreparedMediaReads bool   `json:"preparedMediaReads,omitempty"`
 	SearchDocuments    bool   `json:"searchDocuments,omitempty"`
 }
-
 type CommentsConfig struct {
 	CommandKeyFile     string                  `json:"commandKeyFile"`
 	FingerprintKeyFile string                  `json:"fingerprintKeyFile"`
@@ -68,46 +68,54 @@ type PostImagesConfig struct {
 	ThumbnailRedis  *postthumbnailcache.Config `json:"thumbnailRedis,omitempty"`
 }
 
+// SearchRedisConfig configures the optional discardable query-vector cache.
+// When omitted the process uses its bounded in-process LRU cache.
+type SearchRedisConfig struct {
+	Address      string `json:"address"`
+	Username     string `json:"username,omitempty"`
+	PasswordFile string `json:"passwordFile"`
+	Database     int    `json:"database,omitempty"`
+}
 type SharedRateConfig struct {
 	Policy         ratelimit.Config `json:"policy"`
 	KeyFile        string           `json:"keyFile"`
 	PasswordFile   string           `json:"passwordFile"`
 	TrustedProxies []string         `json:"trustedProxies"`
 }
-
 type Config struct {
-	Recommendation           *RecommendationConfig `json:"recommendation,omitempty"`
-	SharedRateLimit          *SharedRateConfig     `json:"sharedRateLimit,omitempty"`
-	Environment              string                `json:"environment"`
-	DatabaseURL              string                `json:"databaseUrl"`
-	DatabasePasswordFile     string                `json:"databasePasswordFile"`
-	PublicListen             string                `json:"publicListen"`
-	InternalListen           string                `json:"internalListen"`
-	PublicOrigin             string                `json:"publicOrigin"`
-	PeerOrigin               string                `json:"peerOrigin"`
-	AllowedOrigins           []string              `json:"allowedOrigins"`
-	AllowDevelopmentNetwork  bool                  `json:"allowDevelopmentNetwork"`
-	CAFile                   string                `json:"caFile"`
-	PublicCertificateFile    string                `json:"publicCertificateFile"`
-	PublicKeyFile            string                `json:"publicKeyFile"`
-	InternalCertificateFile  string                `json:"internalCertificateFile"`
-	InternalKeyFile          string                `json:"internalKeyFile"`
-	NetworkKeyFile           string                `json:"networkKeyFile"`
-	SigningKeyFile           string                `json:"signingKeyFile"`
-	TrustedCommunityKeyFile  string                `json:"trustedCommunityKeyFile"`
-	TrustedVerifierKeyFile   string                `json:"trustedVerifierKeyFile"`
-	RequestKeyFile           string                `json:"requestKeyFile,omitempty"`
-	PasswordBlocklistFile    string                `json:"passwordBlocklistFile,omitempty"`
-	Gate                     *GateConfig           `json:"gate,omitempty"`
-	Posts                    *PostsConfig          `json:"posts,omitempty"`
-	Comments                 *CommentsConfig       `json:"comments,omitempty"`
-	Rankings                 *RankingsConfig       `json:"rankings,omitempty"`
-	DirectMessages           bool                  `json:"directMessages,omitempty"`
-	PreparedDMDirectoryReads bool                  `json:"preparedDmDirectoryReads,omitempty"`
-	Moderation               bool                  `json:"moderation,omitempty"`
-	AdminDirectory           string                `json:"adminDirectory,omitempty"`
-
-	PostImages *PostImagesConfig `json:"postImages,omitempty"`
+	Recommendation           *RecommendationConfig   `json:"recommendation,omitempty"`
+	SharedRateLimit          *SharedRateConfig       `json:"sharedRateLimit,omitempty"`
+	Search                   *searchrelevance.Config `json:"search,omitempty"`
+	SearchRedis              *SearchRedisConfig      `json:"searchRedis,omitempty"`
+	Environment              string                  `json:"environment"`
+	DatabaseURL              string                  `json:"databaseUrl"`
+	DatabasePasswordFile     string                  `json:"databasePasswordFile"`
+	PublicListen             string                  `json:"publicListen"`
+	InternalListen           string                  `json:"internalListen"`
+	PublicOrigin             string                  `json:"publicOrigin"`
+	PeerOrigin               string                  `json:"peerOrigin"`
+	AllowedOrigins           []string                `json:"allowedOrigins"`
+	AllowDevelopmentNetwork  bool                    `json:"allowDevelopmentNetwork"`
+	CAFile                   string                  `json:"caFile"`
+	PublicCertificateFile    string                  `json:"publicCertificateFile"`
+	PublicKeyFile            string                  `json:"publicKeyFile"`
+	InternalCertificateFile  string                  `json:"internalCertificateFile"`
+	InternalKeyFile          string                  `json:"internalKeyFile"`
+	NetworkKeyFile           string                  `json:"networkKeyFile"`
+	SigningKeyFile           string                  `json:"signingKeyFile"`
+	TrustedCommunityKeyFile  string                  `json:"trustedCommunityKeyFile"`
+	TrustedVerifierKeyFile   string                  `json:"trustedVerifierKeyFile"`
+	RequestKeyFile           string                  `json:"requestKeyFile,omitempty"`
+	PasswordBlocklistFile    string                  `json:"passwordBlocklistFile,omitempty"`
+	Gate                     *GateConfig             `json:"gate,omitempty"`
+	Posts                    *PostsConfig            `json:"posts,omitempty"`
+	Comments                 *CommentsConfig         `json:"comments,omitempty"`
+	Rankings                 *RankingsConfig         `json:"rankings,omitempty"`
+	DirectMessages           bool                    `json:"directMessages,omitempty"`
+	PreparedDMDirectoryReads bool                    `json:"preparedDmDirectoryReads,omitempty"`
+	Moderation               bool                    `json:"moderation,omitempty"`
+	AdminDirectory           string                  `json:"adminDirectory,omitempty"`
+	PostImages               *PostImagesConfig       `json:"postImages,omitempty"`
 	// Exactly four public Gate purpose keys from the other party, in evidence,
 	// recovery, break-glass, anchor order. No counterpart private material.
 	PeerGatePublicKeyFiles  []string                    `json:"peerGatePublicKeyFiles"`
@@ -169,20 +177,46 @@ func LoadConfig(path string, service authprivacyhttp.Service) (Config, error) {
 	}
 	return c, c.Validate(service)
 }
-
 func (c Config) Path(path string) string {
 	if filepath.IsAbs(path) {
 		return path
 	}
 	return filepath.Join(c.base, path)
 }
-
 func (c Config) Validate(service authprivacyhttp.Service) error {
 	if err := c.validateRecommendation(service); err != nil {
 		return err
 	}
 	if err := c.validateRankings(service); err != nil {
 		return err
+	}
+	if c.Search != nil {
+		if service != authprivacyhttp.CommunityService || c.Posts == nil {
+			return errors.New("search requires explicit C posts")
+		}
+		if err := c.Search.ValidateForEnvironment(c.Environment); err != nil {
+			return errors.New("invalid search relevance configuration")
+		}
+		effective := c.Search.Effective()
+		if effective.EmbeddingClient == "http" {
+			keyFile := effective.EmbeddingAPIKeyFile
+			if keyFile == "" {
+				keyFile = os.Getenv("HNUHOLE_SEARCH_EMBEDDING_API_KEY_FILE")
+			}
+			if keyFile != "" {
+				if _, e := c.Read(keyFile, true, 4096); e != nil {
+					return errors.New("invalid search embedding key file")
+				}
+			}
+		}
+	}
+	if c.SearchRedis != nil {
+		if c.Search == nil || c.SearchRedis.Address == "" || strings.ContainsAny(c.SearchRedis.Address, " \t\r\n") || c.SearchRedis.Database < 0 || c.SearchRedis.Database > 15 {
+			return errors.New("invalid search redis configuration")
+		}
+		if _, e := c.Read(c.SearchRedis.PasswordFile, true, 1024); e != nil {
+			return errors.New("invalid search redis credentials file")
+		}
 	}
 	if c.SharedRateLimit != nil {
 		shared := c.SharedRateLimit
@@ -450,7 +484,6 @@ func (c Config) postKeyFiles(service authprivacyhttp.Service) ([]string, error) 
 	}
 	return paths, nil
 }
-
 func (c Config) commentKeyFiles(service authprivacyhttp.Service) ([]string, error) {
 	if c.Comments == nil {
 		return nil, nil
@@ -517,7 +550,6 @@ func (c Config) validateWebAuthn(service authprivacyhttp.Service) error {
 	}
 	return nil
 }
-
 func validOrigin(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" || u.Opaque != "" || u.ForceQuery || u.Port() == "" {

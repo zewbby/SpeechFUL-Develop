@@ -317,6 +317,7 @@ func TestPostSchemaPartyInventoryAndPrivateColumnsPostgres(t *testing.T) {
 	expected = append(expected, "read_feed_scope_versions", "read_feed_post_versions")
 	expected = append(expected, "thumbnails", "thumbnail_storage", "thumbnail_cache_outbox")
 	expected = append(expected, "post_search_documents", "post_search_document_state")
+	expected = append(expected, "post_search_vector_settings", "post_search_embedding_state", "post_search_embeddings", "post_search_vector_tasks", "post_search_debug_audit")
 	rows, err := l.cp.Query(ctx, `SELECT c.relname,c.relkind::text FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='c_posts' AND c.relkind IN ('r','p','v','m','f') ORDER BY c.relname`)
 	if err != nil {
 		t.Fatal(err)
@@ -354,7 +355,7 @@ func TestPostSchemaPartyInventoryAndPrivateColumnsPostgres(t *testing.T) {
 		t.Fatal("private search projection integrity changed", err)
 	}
 	if count(t, l.cp, `SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='c_posts' AND p.prosecdef AND p.oid NOT IN
- (to_regprocedure('c_posts.advance_feed_read_versions()'),to_regprocedure('c_posts.account_thumbnail_storage()'),to_regprocedure('c_posts.erase_source_thumbnails()'),to_regprocedure('c_posts.sync_post_search_document()'),to_regprocedure('c_posts.record_thumbnail_cache_erasure()'))`) != 0 || count(t, l.cp, `SELECT count(*) FROM pg_foreign_server`) != 0 {
+ (to_regprocedure('c_posts.advance_feed_read_versions()'),to_regprocedure('c_posts.account_thumbnail_storage()'),to_regprocedure('c_posts.erase_source_thumbnails()'),to_regprocedure('c_posts.sync_post_search_document()'),to_regprocedure('c_posts.record_thumbnail_cache_erasure()'),to_regprocedure('c_posts.sync_post_search_embedding_state()'),to_regprocedure('c_posts.configure_post_search_vectors(text,text,integer,integer)'),to_regprocedure('c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea)'))`) != 0 || count(t, l.cp, `SELECT count(*) FROM pg_foreign_server`) != 0 {
 		t.Fatal("posts acquired a privileged function or foreign-party bridge")
 	}
 	if count(t, l.vp, `SELECT count(*) FROM pg_namespace WHERE nspname='c_posts'`) != 0 {
