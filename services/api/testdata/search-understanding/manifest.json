@@ -1,0 +1,9 @@
+{
+  "version": "search-understanding-v1",
+  "description": "Frozen synthetic query-understanding annotation set (extraction tags, negations, intent); no personal or production data",
+  "source": "Deterministic synthetic annotation set",
+  "queriesSha256": "9e33012bc38b7801966d15504bb7d74da917153f1c90f1776b6d92adb7f64eaf",
+  "queryCount": 150,
+  "calibrationCount": 90,
+  "holdoutCount": 60
+}

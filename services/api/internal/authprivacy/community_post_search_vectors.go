@@ -342,6 +342,7 @@ func (c *Community) RunSearchVectorWorker(ctx context.Context) {
 			if err := c.refreshSignIndex(stepCtx, false); err != nil {
 				slog.Warn("post_search_sign_index_refresh_failed")
 			}
+			c.refreshDictionaryIfChanged(stepCtx)
 			_, _, _ = c.ReclaimExpiredSearchVectorTasks(stepCtx)
 			for i := 0; i < cfg.WorkerBatch; i++ {
 				if stepCtx.Err() != nil {

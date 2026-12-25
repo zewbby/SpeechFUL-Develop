@@ -1,0 +1,97 @@
+{
+  "version": "search-understanding-v1",
+  "dictionaryVersion": "builtin-v1:2f7587dccdda46d3",
+  "calibration": {
+    "version": "search-understanding-v1",
+    "split": "calibration",
+    "queries": 90,
+    "extraction": {
+      "tp": 90,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
+    },
+    "negation": {
+      "tp": 18,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
+    },
+    "intent": {
+      "total": 90,
+      "correct": 90,
+      "accuracy": 1,
+      "perClass": {
+        "buy": 1,
+        "carpool": 1,
+        "discussion": 1,
+        "help": 1,
+        "lost_found": 1,
+        "other": 1,
+        "sell": 1,
+        "team": 1
+      }
+    },
+    "routeCounts": {
+      "identifier": 13,
+      "long_natural": 3,
+      "standard": 74
+    },
+    "extractionF1Pass": true,
+    "negationRecallPass": true,
+    "negationPrecisionPass": true,
+    "intentAccuracyPass": true,
+    "overallPass": true
+  },
+  "holdout": {
+    "version": "search-understanding-v1",
+    "split": "holdout",
+    "queries": 60,
+    "extraction": {
+      "tp": 77,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
+    },
+    "negation": {
+      "tp": 13,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
+    },
+    "intent": {
+      "total": 60,
+      "correct": 60,
+      "accuracy": 1,
+      "perClass": {
+        "buy": 1,
+        "carpool": 1,
+        "discussion": 1,
+        "help": 1,
+        "lost_found": 1,
+        "other": 1,
+        "sell": 1,
+        "team": 1
+      }
+    },
+    "routeCounts": {
+      "identifier": 10,
+      "long_natural": 3,
+      "standard": 47
+    },
+    "extractionF1Pass": true,
+    "negationRecallPass": true,
+    "negationPrecisionPass": true,
+    "intentAccuracyPass": true,
+    "overallPass": true
+  },
+  "allPass": true
+}

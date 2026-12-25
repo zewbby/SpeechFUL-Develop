@@ -848,6 +848,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/PostTagsVersion'
       - $ref: '#/components/parameters/SearchExplanationVersion'
+      - $ref: '#/components/parameters/SearchSuggestionVersion'
       - $ref: '#/components/parameters/ChannelCatalog'
     post:
       operationId: searchPosts
@@ -889,6 +890,49 @@ paths:
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/post-search/feedback:
+    post:
+      operationId: submitPostSearchFeedback
+      summary: Submit anonymized search click/dwell/page feedback
+      description: Optional phase-two feedback endpoint. Requires an authenticated ordinary C session. The server
+        stores only the SHA-256 of the normalized keyword plus bounded metadata (mode, postId, position, dwellMs);
+        raw keywords and post content are never persisted or logged in the feedback row. Bounded values reject
+        malformed requests with 400.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        x-max-bytes: 2048
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostSearchFeedbackInput'
+      responses:
+        '200':
+          description: Feedback event recorded.
+          headers:
+            Session-Expires-At:
+              $ref: '#/components/headers/SessionExpiresAt'
+            Server-Time:
+              $ref: '#/components/headers/ServerTime'
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostSearchFeedbackAck'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/RateLimited'
         '503':
@@ -1071,6 +1115,12 @@ components:
       required: false
       description: Opt in to the optional search result explanation field. Requests without this header retain the legacy strict response DTO (no explanation key).
       schema: {type: string, enum: [v1]}
+    SearchSuggestionVersion:
+      name: X-Search-Suggestion
+      in: header
+      required: false
+      description: Opt in to the optional FeedPage.suggestion "did you mean" hint. Requests without this header retain the legacy strict response DTO without a suggestion key.
+      schema: {type: string, enum: [v1]}
     CommandID:
       name: commandId
       in: path
@@ -1217,6 +1267,37 @@ components:
         properties:
           recordHistory:
             enum: [true]
+    PostSearchFeedbackInput:
+      type: object
+      additionalProperties: false
+      required: [event, keyword]
+      properties:
+        event:
+          type: string
+          enum: [click, dwell, page]
+        keyword:
+          $ref: '#/components/schemas/PostSearchKeyword'
+        mode:
+          type: string
+          enum: [hybrid, lexical]
+        postId:
+          $ref: '#/components/schemas/ResourceID'
+        position:
+          type: integer
+          minimum: 0
+          maximum: 100
+        dwellMs:
+          type: integer
+          minimum: 0
+          maximum: 86400000
+    PostSearchFeedbackAck:
+      type: object
+      additionalProperties: false
+      required: [recorded]
+      properties:
+        recorded:
+          type: boolean
+          enum: [true]
     PostSearchHistoryChange:
       type: object
       additionalProperties: false
@@ -1991,6 +2072,10 @@ components:
             $ref: '#/components/schemas/PublicPostCard'
         nextCursor:
           $ref: '#/components/schemas/NullableCursor'
+        suggestion:
+          type: string
+          maxLength: 100
+          description: Optional "did you mean" hint derived from the bounded campus dictionary/pinyin/typo rules. Returned only when the request sends X-Search-Suggestion v1; legacy clients receive the unchanged FeedPage DTO without this key.
     NullableCursor:
       type: string
       nullable: true

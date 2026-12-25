@@ -1,0 +1,285 @@
+{
+  "rows": 100000,
+  "rounds": 3,
+  "samplesPerRound": 20,
+  "postgres": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+  "environment": "wsl2-postgres-16-disposable; real SearchPosts+Gate; mock dense embeddings",
+  "cacheMissMethod": "same keyword query with in-process query-vector cache cleared before each cold sample",
+  "completed": true,
+  "accepted": false,
+  "totalLiteral": {
+    "count": 300,
+    "p50": 11.789,
+    "p95": 472.083,
+    "p99": 502.311
+  },
+  "totalCacheHit": {
+    "count": 300,
+    "p50": 26.3,
+    "p95": 452.795,
+    "p99": 556.472
+  },
+  "totalCacheMiss": {
+    "count": 300,
+    "p50": 26.42,
+    "p95": 448.64,
+    "p99": 466.813
+  },
+  "cases": [
+    {
+      "category": "selective_rare",
+      "keyword": "稀有词",
+      "literal": {
+        "count": 60,
+        "p50": 10.814,
+        "p95": 15.046,
+        "p99": 18.06
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 23.775,
+        "p95": 29.11,
+        "p99": 49.705
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 23.798,
+        "p95": 27.819,
+        "p99": 52.013
+      }
+    },
+    {
+      "category": "selective_ascii",
+      "keyword": "needle",
+      "literal": {
+        "count": 60,
+        "p50": 10.741,
+        "p95": 12.915,
+        "p99": 14.445
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 23.237,
+        "p95": 25.88,
+        "p99": 27.559
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 23.142,
+        "p95": 26.478,
+        "p99": 29.821
+      }
+    },
+    {
+      "category": "high_hit",
+      "keyword": "校园生活",
+      "literal": {
+        "count": 60,
+        "p50": 441.32,
+        "p95": 499.318,
+        "p99": 717.608
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 427.486,
+        "p95": 556.472,
+        "p99": 585.538
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 430.145,
+        "p95": 466.813,
+        "p99": 659.728
+      }
+    },
+    {
+      "category": "short",
+      "keyword": "学",
+      "literal": {
+        "count": 60,
+        "p50": 442.688,
+        "p95": 485.659,
+        "p99": 502.311
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 423.911,
+        "p95": 451.66,
+        "p99": 473.671
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 421.856,
+        "p95": 443.398,
+        "p99": 447.748
+      }
+    },
+    {
+      "category": "semantic_space",
+      "keyword": "图书馆 自习 复习",
+      "literal": {
+        "count": 60,
+        "p50": 8.17,
+        "p95": 9.381,
+        "p99": 13.636
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 23.112,
+        "p95": 27.544,
+        "p99": 28.277
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 24.728,
+        "p95": 27.885,
+        "p99": 29.707
+      }
+    }
+  ],
+  "notes": [
+    "Vectors are deterministic dense mock vectors; this measures real PostgreSQL/Gate/index path latency, not real-model relevance."
+  ],
+  "phase2": true,
+  "phase2Accepted": true,
+  "phase2Cases": [
+    {
+      "category": "phase2_selective_rare",
+      "keyword": "稀有词",
+      "literal": {
+        "count": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 17.047,
+        "p95": 19.113,
+        "p99": 24.776
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 17.229,
+        "p95": 19.974,
+        "p99": 21.766
+      }
+    },
+    {
+      "category": "phase2_selective_ascii",
+      "keyword": "needle",
+      "literal": {
+        "count": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 17.869,
+        "p95": 21.879,
+        "p99": 22.719
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 17.516,
+        "p95": 20.074,
+        "p99": 20.439
+      }
+    },
+    {
+      "category": "phase2_high_hit",
+      "keyword": "校园生活",
+      "literal": {
+        "count": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 418.051,
+        "p95": 454.117,
+        "p99": 474.966
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 415.089,
+        "p95": 452.434,
+        "p99": 461.668
+      }
+    },
+    {
+      "category": "phase2_short",
+      "keyword": "学",
+      "literal": {
+        "count": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 418.957,
+        "p95": 465.765,
+        "p99": 479.62
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 416.377,
+        "p95": 427.972,
+        "p99": 440.825
+      }
+    },
+    {
+      "category": "phase2_semantic_space",
+      "keyword": "图书馆 自习 复习",
+      "literal": {
+        "count": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0
+      },
+      "hybridCacheHit": {
+        "count": 60,
+        "p50": 24.505,
+        "p95": 30.1,
+        "p99": 30.253
+      },
+      "hybridCacheMiss": {
+        "count": 60,
+        "p50": 25.24,
+        "p95": 30.152,
+        "p99": 31.873
+      }
+    }
+  ],
+  "phase2TotalHit": {
+    "count": 300,
+    "p50": 24.585,
+    "p95": 448.907,
+    "p99": 468.808
+  },
+  "phase2TotalMiss": {
+    "count": 300,
+    "p50": 25.24,
+    "p95": 428.446,
+    "p99": 452.434
+  },
+  "latestLexical": {
+    "count": 60,
+    "p50": 434.783,
+    "p95": 478.014,
+    "p99": 490.261
+  },
+  "latestPhase2": {
+    "count": 60,
+    "p50": 450.945,
+    "p95": 477.621,
+    "p99": 491.617
+  },
+  "latestAccepted": true,
+  "phase2Notes": [
+    "Phase-two rerank uses the local deterministic cross-encoder stub; feedback writes to anonymized events are enabled; vectors remain mock dense embeddings."
+  ]
+}

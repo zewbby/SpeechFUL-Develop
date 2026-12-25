@@ -366,21 +366,31 @@ class PostTask {
 }
 
 class PostsPage<T> {
-  PostsPage({required List<T> items, required this.nextCursor})
-    : items = List.unmodifiable(items);
+  PostsPage({
+    required List<T> items,
+    required this.nextCursor,
+    this.suggestion,
+  }) : items = List.unmodifiable(items);
   final List<T> items;
   final String? nextCursor;
+  // Optional "did you mean" hint returned only when the client opts in via
+  // X-Search-Suggestion: v1; legacy responses omit the key and stay null.
+  final String? suggestion;
   static PostsPage<T> fromJson<T>(Object? raw, T Function(Object?) decode) {
-    final m = PostJson.record(raw, {'items', 'nextCursor'});
+    final m = PostJson.record(raw, {'items', 'nextCursor', 'suggestion'});
     final items = m['items'];
+    final suggestion = m['suggestion'];
     if (items is! List ||
         items.length > 50 ||
-        m['nextCursor'] != null && m['nextCursor'] is! String) {
+        m['nextCursor'] != null && m['nextCursor'] is! String ||
+        suggestion != null &&
+            (suggestion is! String || suggestion.length > 100)) {
       throw const FormatException('Invalid post page');
     }
     return PostsPage<T>(
       items: items.map(decode).toList(growable: false),
       nextCursor: PostProtocol.cursor(m['nextCursor'] as String?),
+      suggestion: suggestion as String?,
     );
   }
 }

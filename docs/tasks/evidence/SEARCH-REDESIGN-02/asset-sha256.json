@@ -1,0 +1,18 @@
+{
+  "services/api/testdata/search-eval": {
+    "corpus.json": "391fe85e2eb8e796e3cc1a094c2d462011d085cd9128b6f48db62f0e6817c1d9",
+    "manifest.json": "1502ad60d6f8f2ab92b3d41b32ecfedf6f3eec1a6d4b8f5539a79ee0c88d7e22",
+    "qrels.json": "ef015729ea46a43ec94c0c51db59105c69dfadc4a58d3530eb401762899bdcaa",
+    "queries.json": "790abe4eae22bcb6230c59d7cc524ee3b74d77f57172550689ec832e5ba11799"
+  },
+  "services/api/testdata/search-eval-phase2": {
+    "corpus.json": "8ad1fad698b8ed608b14c1f94c7fb6e4ac4175cb8cb4e75fa3174026d1da63af",
+    "manifest.json": "f12d406528d8dbce6558acae5e7134a5acc55f4abf0c73eaf9917a2a821f423c",
+    "qrels.json": "cc7b7ff9e9babacc2753a04eb732827da27c5b9b401d71add57c070d6a7cba5a",
+    "queries.json": "9c279983b0cab57370e33df6b7fab2838e42749fc7f00e0531c0a29670e96228"
+  },
+  "services/api/testdata/search-understanding": {
+    "annotated.json": "41178e7f5fb948165d1c2b9ee92a2d1452761bce6fe6c3d7f976349781e807ba",
+    "manifest.json": "60b943e070572f4f080e46e39899a71ce2bb62dcd353d9a617b8408c40018a99"
+  }
+}

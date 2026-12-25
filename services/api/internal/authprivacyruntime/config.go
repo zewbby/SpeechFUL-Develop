@@ -209,6 +209,15 @@ func (c Config) Validate(service authprivacyhttp.Service) error {
 				}
 			}
 		}
+		rerankKeyFile := effective.RerankAPIKeyFile
+		if rerankKeyFile == "" {
+			rerankKeyFile = os.Getenv("HNUHOLE_SEARCH_RERANK_API_KEY_FILE")
+		}
+		if effective.RerankEnabled && rerankKeyFile != "" {
+			if _, e := c.Read(rerankKeyFile, true, 4096); e != nil {
+				return errors.New("invalid search rerank key file")
+			}
+		}
 	}
 	if c.SearchRedis != nil {
 		if c.Search == nil || c.SearchRedis.Address == "" || strings.ContainsAny(c.SearchRedis.Address, " \t\r\n") || c.SearchRedis.Database < 0 || c.SearchRedis.Database > 15 {

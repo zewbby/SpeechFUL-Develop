@@ -11,21 +11,28 @@ import (
 // SearchLogFields is the complete allowed search log surface. It deliberately
 // has no keyword/body/tag fields: callers cannot accidentally log user text.
 type SearchLogFields struct {
-	QueryLength        int     `json:"q_len"`
-	ModeUsed           string  `json:"mode_used"`
-	Degraded           bool    `json:"degraded"`
-	DegradedReason     string  `json:"degraded_reason,omitempty"`
-	EmbCacheHit        bool    `json:"emb_cache_hit"`
-	SingleflightShared bool    `json:"singleflight_shared"`
-	LexCount           int     `json:"lex_count"`
-	SemCount           int     `json:"sem_count"`
-	FusedCount         int     `json:"fused_count"`
-	LatencyMS          float64 `json:"latency_ms"`
-	EmbeddingMS        float64 `json:"embedding_ms"`
-	LexicalMS          float64 `json:"lexical_ms"`
-	SemanticMS         float64 `json:"semantic_ms"`
-	FusionMS           float64 `json:"fusion_ms"`
-	RerankMS           float64 `json:"rerank_ms"`
+	QueryLength         int     `json:"q_len"`
+	ModeUsed            string  `json:"mode_used"`
+	Degraded            bool    `json:"degraded"`
+	DegradedReason      string  `json:"degraded_reason,omitempty"`
+	EmbCacheHit         bool    `json:"emb_cache_hit"`
+	SingleflightShared  bool    `json:"singleflight_shared"`
+	LexCount            int     `json:"lex_count"`
+	SemCount            int     `json:"sem_count"`
+	FusedCount          int     `json:"fused_count"`
+	LatencyMS           float64 `json:"latency_ms"`
+	EmbeddingMS         float64 `json:"embedding_ms"`
+	LexicalMS           float64 `json:"lexical_ms"`
+	SemanticMS          float64 `json:"semantic_ms"`
+	FusionMS            float64 `json:"fusion_ms"`
+	RerankMS            float64 `json:"rerank_ms"`
+	Route               string  `json:"route,omitempty"`
+	RerankStatus        string  `json:"rerank_status,omitempty"`
+	RerankReason        string  `json:"rerank_reason,omitempty"`
+	ExperimentGroup     string  `json:"experiment_group,omitempty"`
+	ExpansionCount      int     `json:"expansion_count,omitempty"`
+	NegationCount       int     `json:"negation_count,omitempty"`
+	SuggestionAvailable bool    `json:"suggestion_available,omitempty"`
 }
 
 // LogSearch writes only the bounded structured fields above.
@@ -49,6 +56,13 @@ func LogSearch(logger *slog.Logger, f SearchLogFields) {
 		"semantic_ms", f.SemanticMS,
 		"fusion_ms", f.FusionMS,
 		"rerank_ms", f.RerankMS,
+		"route", f.Route,
+		"rerank_status", f.RerankStatus,
+		"rerank_reason", f.RerankReason,
+		"experiment_group", f.ExperimentGroup,
+		"expansion_count", f.ExpansionCount,
+		"negation_count", f.NegationCount,
+		"suggestion_available", f.SuggestionAvailable,
 	)
 }
 
@@ -101,13 +115,27 @@ type Metrics struct {
 	taskDead         int64
 	taskReclaimed    int64
 	vectorLagSamples []float64
+
+	// Phase-two observability: rerank, routing, experiment, feedback.
+	rerankTotal      int64
+	rerankByStatus   map[string]int64
+	rerankCacheHits  int64
+	rerankLatencies  []float64
+	rerankBreaker    string
+	routeCounts      map[string]int64
+	experimentCounts map[string]int64
+	feedbackCounts   map[string]int64
+	reSearchTotal    int64
+	suggestionTotal  int64
 }
 
 func NewMetrics() *Metrics {
 	return &Metrics{
 		searchByMode: make(map[string]int64), searchByResult: make(map[string]int64),
 		degradedReason: make(map[string]int64), breakerTransitions: make(map[string]int64),
-		breakerState: string(BreakerClosed),
+		breakerState: string(BreakerClosed), rerankByStatus: make(map[string]int64),
+		routeCounts: make(map[string]int64), experimentCounts: make(map[string]int64),
+		feedbackCounts: make(map[string]int64), rerankBreaker: string(BreakerClosed),
 	}
 }
 
@@ -297,12 +325,28 @@ type SearchMetricsSnapshot struct {
 	TaskDead             int64                     `json:"taskDead"`
 	TaskReclaimed        int64                     `json:"taskReclaimed"`
 	VectorLagP95Sec      float64                   `json:"vectorLagP95Sec"`
+	RerankTotal          int64                     `json:"rerankTotal,omitempty"`
+	RerankCacheHits      int64                     `json:"rerankCacheHits,omitempty"`
+	RerankByStatus       map[string]int64          `json:"rerankByStatus,omitempty"`
+	RerankFailureRate    float64                   `json:"rerankFailureRate,omitempty"`
+	RerankLatency        LatencySummary            `json:"rerankLatency,omitempty"`
+	RerankBreakerState   string                    `json:"rerankBreakerState,omitempty"`
+	RouteCounts          map[string]int64          `json:"routeCounts,omitempty"`
+	ExperimentCounts     map[string]int64          `json:"experimentCounts,omitempty"`
+	FeedbackCounts       map[string]int64          `json:"feedbackCounts,omitempty"`
+	ReSearchTotal        int64                     `json:"reSearchTotal,omitempty"`
+	SuggestionTotal      int64                     `json:"suggestionTotal,omitempty"`
+	ZeroResultRate       float64                   `json:"zeroResultRate,omitempty"`
 }
 
 func (m *Metrics) Snapshot() SearchMetricsSnapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := SearchMetricsSnapshot{
+		RerankTotal: m.rerankTotal, RerankCacheHits: m.rerankCacheHits,
+		RerankByStatus: copyCounts(m.rerankByStatus), RerankBreakerState: m.rerankBreaker,
+		RouteCounts: copyCounts(m.routeCounts), ExperimentCounts: copyCounts(m.experimentCounts),
+		FeedbackCounts: copyCounts(m.feedbackCounts), ReSearchTotal: m.reSearchTotal, SuggestionTotal: m.suggestionTotal,
 		SearchTotal: m.searchTotal, ZeroResults: m.zeroResults, DegradedTotal: m.degradedTotal,
 		CacheHits: m.cacheHits, CacheMisses: m.cacheMisses,
 		EmbeddingCalls: m.embCalls, EmbeddingErrors: m.embErrors, EmbeddingSuccess: m.embSuccess,
@@ -349,6 +393,13 @@ func (m *Metrics) Snapshot() SearchMetricsSnapshot {
 	}
 	s.LatencyDegraded = summary(degraded)
 	s.EmbeddingLatency = summary(m.embLatency)
+	s.RerankLatency = summary(m.rerankLatencies)
+	if m.rerankTotal > 0 {
+		s.RerankFailureRate = float64(m.rerankTotal-m.rerankByStatus[RerankStatusOK]) / float64(m.rerankTotal)
+	}
+	if m.searchTotal > 0 {
+		s.ZeroResultRate = float64(m.zeroResults) / float64(m.searchTotal)
+	}
 	if m.lexRounds > 0 {
 		s.AvgLexCandidates = float64(m.lexCandidates) / float64(m.lexRounds)
 		s.AvgFusedCandidates = float64(m.fusedCandidates) / float64(m.lexRounds)
@@ -412,5 +463,87 @@ func EvaluateAlerts(cfg Config, s SearchMetricsSnapshot) []Alert {
 	if s.EstimatedCost > e.CostAlert {
 		out = append(out, Alert{Code: "embedding_cost", Message: "estimated external embedding cost exceeded", Value: s.EstimatedCost, Threshold: e.CostAlert})
 	}
+	if s.RerankTotal > 0 && s.RerankFailureRate > e.RerankFailureRateAlert {
+		out = append(out, Alert{Code: "rerank_failure_rate", Message: "rerank fallback rate elevated", Value: s.RerankFailureRate, Threshold: e.RerankFailureRateAlert})
+	}
+	if s.SearchTotal > 0 && s.ZeroResultRate > e.ZeroResultRateAlert {
+		out = append(out, Alert{Code: "zero_result_rate", Message: "zero-result rate elevated", Value: s.ZeroResultRate, Threshold: e.ZeroResultRateAlert})
+	}
+	if s.SearchTotal > 0 && float64(s.ReSearchTotal)/float64(s.SearchTotal) > e.ReSearchRateAlert {
+		out = append(out, Alert{Code: "re_search_rate", Message: "re-search rate elevated", Value: float64(s.ReSearchTotal) / float64(s.SearchTotal), Threshold: e.ReSearchRateAlert})
+	}
 	return out
+}
+
+// RecordRerank records one rerank attempt outcome. Failures never fail search.
+func (m *Metrics) RecordRerank(status string, latency time.Duration, cacheHit bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.rerankTotal++
+	m.rerankByStatus[status]++
+	if cacheHit {
+		m.rerankCacheHits++
+	}
+	m.rerankLatencies = appendBoundedFloat(m.rerankLatencies, float64(latency.Microseconds())/1000, 4096)
+}
+
+func (m *Metrics) RecordRerankBreaker(state string) {
+	m.mu.Lock()
+	m.rerankBreaker = state
+	m.mu.Unlock()
+}
+
+func (m *Metrics) RecordRoute(route, experimentGroup string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if route != "" {
+		m.routeCounts[route]++
+	}
+	if experimentGroup != "" {
+		m.experimentCounts[experimentGroup]++
+	}
+}
+
+func (m *Metrics) RecordFeedback(event string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if event != "" {
+		m.feedbackCounts[event]++
+	}
+}
+
+func (m *Metrics) RecordReSearch() {
+	m.mu.Lock()
+	m.reSearchTotal++
+	m.mu.Unlock()
+}
+
+func (m *Metrics) RecordSuggestion() {
+	m.mu.Lock()
+	m.suggestionTotal++
+	m.mu.Unlock()
+}
+
+// FillPhase2Metrics adds rerank/route/experiment/feedback summaries to a
+// snapshot (kept separate so phase-one callers of Snapshot stay unchanged).
+func (m *Metrics) FillPhase2Metrics(s *SearchMetricsSnapshot) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s.RerankTotal = m.rerankTotal
+	s.RerankCacheHits = m.rerankCacheHits
+	s.RerankByStatus = copyCounts(m.rerankByStatus)
+	ok := m.rerankByStatus[RerankStatusOK]
+	if m.rerankTotal > 0 {
+		s.RerankFailureRate = float64(m.rerankTotal-ok) / float64(m.rerankTotal)
+	}
+	s.RerankLatency = summary(m.rerankLatencies)
+	s.RerankBreakerState = m.rerankBreaker
+	s.RouteCounts = copyCounts(m.routeCounts)
+	s.ExperimentCounts = copyCounts(m.experimentCounts)
+	s.FeedbackCounts = copyCounts(m.feedbackCounts)
+	s.ReSearchTotal = m.reSearchTotal
+	s.SuggestionTotal = m.suggestionTotal
+	if m.searchTotal > 0 {
+		s.ZeroResultRate = float64(m.zeroResults) / float64(m.searchTotal)
+	}
 }

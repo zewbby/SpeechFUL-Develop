@@ -22,6 +22,13 @@ type searchAdminHTTPBackend struct {
 	rolloutAccts []string
 	rolloutErr   error
 	metricsCalls int
+	dictCalls    int
+	dictInput    authprivacy.SearchDictionaryInput
+	expCalls     int
+	expEnabled   bool
+	expPercent   int
+	expAccounts  []string
+	expName      string
 }
 
 func (f *searchAdminHTTPBackend) response(value any) (authprivacy.PostResponse, error) {
@@ -125,3 +132,71 @@ func TestSearchAdminHTTPContract(t *testing.T) {
 type moderationDisabledBackend struct{ *httpTestCommunity }
 
 func (*moderationDisabledBackend) ModerationEnabled() bool { return false }
+
+func (f *searchAdminHTTPBackend) ManageSearchDictionary(_ context.Context, _ [32]byte, input authprivacy.SearchDictionaryInput) (authprivacy.PostResponse, error) {
+	f.dictCalls++
+	f.dictInput = input
+	return f.response(map[string]any{"action": input.Action, "dictionaryVersion": "builtin-v1:test"})
+}
+func (f *searchAdminHTTPBackend) SetSearchExperimentAudited(_ context.Context, _ [32]byte, enabled bool, percent int, accounts []string, name string) (authprivacy.PostResponse, error) {
+	f.expCalls++
+	f.expEnabled, f.expPercent, f.expAccounts, f.expName = enabled, percent, accounts, name
+	return f.response(map[string]any{"enabled": enabled, "treatmentPercent": percent, "accountCount": len(accounts), "name": name})
+}
+
+func TestSearchAdminPhase2DictionaryAndExperimentHTTPContract(t *testing.T) {
+	pki := newHTTPTestPKI(t)
+	base := &httpTestCommunity{}
+	admin := &searchAdminHTTPBackend{httpTestCommunity: base}
+	endpoints, err := NewCommunityEndpoints(CommunityOptions{
+		Posts: &searchHTTPBackend{}, Backend: admin, Passwords: httpTestPasswords{backend: base}, Limits: httpTestLimits(),
+		InternalPeer: PeerIdentity{Environment: "lab", Service: VerifierService, Roots: pki.roots},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := endpoints.Public
+	for _, tc := range []struct {
+		method, path, body string
+		status             int
+	}{
+		{http.MethodGet, searchDictionaryPath, "", 405},
+		{http.MethodPost, searchDictionaryPath, `{"action":"delete"}`, 400},
+		{http.MethodPost, searchDictionaryPath, `{"action":"upsert"}`, 400},
+		{http.MethodPost, searchDictionaryPath, `{"action":"upsert","entryId":"bad id","standard":"x"}`, 400},
+		{http.MethodPost, searchDictionaryPath, `{"action":"upsert","entryId":"ok","standard":"词","pinyin":["Bad-Sound"]}`, 400},
+		{http.MethodPost, searchDictionaryPath, `{"action":"list","extra":1}`, 400},
+		{http.MethodPost, searchExperimentPath, `{"enabled":true}`, 400},
+		{http.MethodPost, searchExperimentPath, `{"enabled":true,"treatmentPercent":101}`, 400},
+		{http.MethodPost, searchExperimentPath, `{"enabled":true,"treatmentPercent":5,"accountIds":["bad"]}`, 400},
+		{http.MethodPost, searchExperimentPath, `{"enabled":true,"treatmentPercent":5,"name":"` + strings.Repeat("x", 65) + `"}`, 400},
+	} {
+		w := postHTTPRequest(handler, tc.method, tc.path, tc.body, postHTTPHeaders(false))
+		postHTTPCheckError(t, w, tc.status, "MALFORMED_REQUEST")
+	}
+	if admin.dictCalls+admin.expCalls != 0 {
+		t.Fatal("invalid admin phase2 request reached backend")
+	}
+	enabled := true
+	w := postHTTPRequest(handler, http.MethodPost, searchDictionaryPath,
+		`{"action":"upsert","entryId":"custom_term","standard":"专属词","aliases":["别名"],"pinyin":["zhuanshuci"],"initials":["zsc"],"courseCode":"CS101","category":"学习","enabled":true,"description":"add"}`,
+		postHTTPHeaders(false))
+	if w.Code != 200 || admin.dictCalls != 1 || admin.dictInput.Action != "upsert" || admin.dictInput.EntryID != "custom_term" ||
+		admin.dictInput.Standard != "专属词" || len(admin.dictInput.Aliases) != 1 || admin.dictInput.Enabled == nil || *admin.dictInput.Enabled != enabled {
+		t.Fatalf("dictionary upsert forwarding: code=%d %s input=%+v", w.Code, w.Body.String(), admin.dictInput)
+	}
+	_ = enabled
+	w = postHTTPRequest(handler, http.MethodPost, searchDictionaryPath, `{"action":"list"}`, postHTTPHeaders(false))
+	if w.Code != 200 || admin.dictCalls != 2 || admin.dictInput.Action != "list" {
+		t.Fatalf("dictionary list: code=%d %s", w.Code, w.Body.String())
+	}
+	w = postHTTPRequest(handler, http.MethodPost, searchExperimentPath,
+		`{"enabled":true,"treatmentPercent":25,"accountIds":["`+postHTTPIdentity+`"],"name":"phase2"}`,
+		postHTTPHeaders(false))
+	if w.Code != 200 || admin.expCalls != 1 || !admin.expEnabled || admin.expPercent != 25 || len(admin.expAccounts) != 1 || admin.expName != "phase2" {
+		t.Fatalf("experiment forwarding: code=%d %s", w.Code, w.Body.String())
+	}
+	// Unauthenticated admin phase2 endpoints are rejected.
+	w = postHTTPRequest(handler, http.MethodPost, searchDictionaryPath, `{"action":"list"}`, http.Header{})
+	postHTTPCheckError(t, w, 401, "AUTHENTICATION_FAILED")
+}

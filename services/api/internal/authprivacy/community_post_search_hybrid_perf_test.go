@@ -41,6 +41,15 @@ type hybridPerfReport struct {
 	TotalCacheMiss  searchrelevance.PerfLatency `json:"totalCacheMiss"`
 	Cases           []hybridPerfCase            `json:"cases"`
 	Notes           []string                    `json:"notes"`
+	Phase2          bool                        `json:"phase2,omitempty"`
+	Phase2Accepted  bool                        `json:"phase2Accepted,omitempty"`
+	Phase2Cases     []hybridPerfCase            `json:"phase2Cases,omitempty"`
+	Phase2TotalHit  searchrelevance.PerfLatency `json:"phase2TotalHit,omitempty"`
+	Phase2TotalMiss searchrelevance.PerfLatency `json:"phase2TotalMiss,omitempty"`
+	LatestLexical   searchrelevance.PerfLatency `json:"latestLexical,omitempty"`
+	LatestPhase2    searchrelevance.PerfLatency `json:"latestPhase2,omitempty"`
+	LatestAccepted  bool                        `json:"latestAccepted,omitempty"`
+	Phase2Notes     []string                    `json:"phase2Notes,omitempty"`
 }
 
 func hybridPerfP95(values []float64) float64 {
@@ -172,7 +181,6 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 	if err := l.c.checkPostSearchDocumentSchema(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	_ = config
 	owner := sessionTestAccount(t, l, "hybrid_perf_owner")
 	reader := sessionTestAccount(t, l, "hybrid_perf_reader")
 	identity := identityChange(t, l.c, owner.SessionToken, "CREATE", uuid.Nil, "混合性能作者").IdentityID
@@ -376,4 +384,126 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 	report.TotalCacheMiss = hybridPerfLatency(allMiss)
 	report.Notes = append(report.Notes, "Vectors are deterministic dense mock vectors; this measures real PostgreSQL/Gate/index path latency, not real-model relevance.")
 	report.Completed = true
+
+	if os.Getenv("SEARCH_PHASE2_PERF") == "1" {
+		report.Phase2 = true
+		phase2Cfg := cfg
+		phase2Cfg.UnderstandingEnabled = true
+		phase2Cfg.DictionaryEnabled = true
+		phase2Cfg.RerankEnabled = true
+		phase2Cfg.RerankClient = "local"
+		phase2Cfg.RerankModel = "local-cross-encoder-stub-v1"
+		phase2Cfg.RerankTimeoutMS = 120
+		phase2Cfg.RerankTopN = 80
+		phase2Cfg.RerankScoreScale = 0.05
+		phase2Cfg.DiversityEnabled = true
+		phase2Cfg.DiversityTemplateCap = 2
+		phase2Cfg.DiversityAuthorCap = 3
+		phase2Cfg.FeedbackEnabled = true
+		config.Search = &phase2Cfg
+		var err error
+		l.c, err = l.c.WithPosts(ctx, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l.c.posts.searchDocuments = true
+		if err := l.c.RefreshSignIndex(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var p2Hit, p2Miss []float64
+		for _, tc := range cases {
+			result := hybridPerfCase{Category: "phase2_" + tc.category, Keyword: tc.keyword}
+			var hitSamples, missSamples []float64
+			if _, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: tc.keyword, Limit: 20}); err != nil {
+				t.Fatal(err)
+			}
+			for round := 0; round < rounds; round++ {
+				for i := 0; i < samples; i++ {
+					start := time.Now()
+					resp, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: tc.keyword, Limit: 20})
+					if err != nil {
+						t.Fatal(err)
+					}
+					if resp.SearchMode != searchrelevance.ModeHybrid {
+						t.Fatalf("phase2 expected hybrid mode, got %s", resp.SearchMode)
+					}
+					hitSamples = append(hitSamples, float64(time.Since(start).Microseconds())/1000)
+				}
+				for i := 0; i < samples; i++ {
+					l.c.ClearSearchQueryCache()
+					start := time.Now()
+					resp, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: tc.keyword, Limit: 20})
+					if err != nil {
+						t.Fatal(err)
+					}
+					if resp.SearchMode != searchrelevance.ModeHybrid {
+						t.Fatalf("phase2 expected hybrid mode on cold sample, got %s", resp.SearchMode)
+					}
+					missSamples = append(missSamples, float64(time.Since(start).Microseconds())/1000)
+				}
+			}
+			result.CacheHit = hybridPerfLatency(hitSamples)
+			result.CacheMiss = hybridPerfLatency(missSamples)
+			report.Phase2Cases = append(report.Phase2Cases, result)
+			p2Hit = append(p2Hit, hitSamples...)
+			p2Miss = append(p2Miss, missSamples...)
+			t.Logf("phase2 %s: hit p95=%.2fms miss p95=%.2fms", tc.category, result.CacheHit.P95, result.CacheMiss.P95)
+		}
+		report.Phase2TotalHit = hybridPerfLatency(p2Hit)
+		report.Phase2TotalMiss = hybridPerfLatency(p2Miss)
+		// Budget: overall phase2 p95 must be within phase-one overall p95 + 150ms.
+		phase1P95 := report.TotalCacheHit.P95
+		if report.TotalLiteral.P95 > phase1P95 {
+			phase1P95 = report.TotalLiteral.P95
+		}
+		report.Phase2Accepted = report.Phase2TotalHit.P95 <= phase1P95+150
+		// sort=latest must remain phase-one lexical and add no regression.
+		var latestLex, latestP2 []float64
+		var refIDs []string
+		for round := 0; round < rounds; round++ {
+			for i := 0; i < samples; i++ {
+				start := time.Now()
+				resp, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: "校园生活", Sort: posts.SearchLatest, Limit: 20, Mode: searchrelevance.RequestModeLexical})
+				if err != nil {
+					t.Fatal(err)
+				}
+				latestLex = append(latestLex, float64(time.Since(start).Microseconds())/1000)
+				page := resp.Value.(posts.FeedPage)
+				if refIDs == nil {
+					for _, item := range page.Items {
+						refIDs = append(refIDs, item.PostID)
+					}
+				} else if len(refIDs) != len(page.Items) {
+					t.Fatal("sort=latest phase2 result count changed")
+				}
+			}
+			for i := 0; i < samples; i++ {
+				start := time.Now()
+				resp, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: "校园生活", Sort: posts.SearchLatest, Limit: 20})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if resp.SearchMode != searchrelevance.ModeLexicalOnly {
+					t.Fatalf("sort=latest must remain lexical_only, got %s", resp.SearchMode)
+				}
+				latestP2 = append(latestP2, float64(time.Since(start).Microseconds())/1000)
+				page := resp.Value.(posts.FeedPage)
+				if len(page.Items) != len(refIDs) {
+					t.Fatal("sort=latest phase2 result changed")
+				}
+				for j, item := range page.Items {
+					if item.PostID != refIDs[j] {
+						t.Fatal("sort=latest phase2 ordering changed")
+					}
+				}
+			}
+		}
+		report.LatestLexical = hybridPerfLatency(latestLex)
+		report.LatestPhase2 = hybridPerfLatency(latestP2)
+		report.LatestAccepted = report.LatestPhase2.P95 <= report.LatestLexical.P95*1.10+2
+		report.Phase2Notes = append(report.Phase2Notes, "Phase-two rerank uses the local deterministic cross-encoder stub; feedback writes to anonymized events are enabled; vectors remain mock dense embeddings.")
+		if (!report.Phase2Accepted || !report.LatestAccepted) && os.Getenv("SEARCH_HYBRID_PERF_DIAGNOSTIC") != "1" {
+			t.Errorf("phase2 performance acceptance failed: phase2P95=%.2fms phase1P95=%.2fms latestLex=%.2fms latestP2=%.2fms", report.Phase2TotalHit.P95, phase1P95, report.LatestLexical.P95, report.LatestPhase2.P95)
+		}
+	}
 }

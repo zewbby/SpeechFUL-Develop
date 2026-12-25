@@ -355,3 +355,28 @@ DO $$ BEGIN
    c_posts.commit_post_search_embedding(uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea) TO hnuhole_c_runtime;
  END IF;
 END $$;
+
+-- 0061: phase-two search dictionary, alias/pinyin projection, feedback events.
+-- Runtime reads the maintained dictionary/alias index, writes dictionary
+-- upserts/version rows and inserts anonymized feedback events; all trigger
+-- and backfill functions remain owner-only.
+DO $$ BEGIN
+ IF to_regclass('c_posts.post_search_dictionary_entries') IS NOT NULL THEN
+  REVOKE ALL ON c_posts.post_search_pinyin_chars,c_posts.post_search_dictionary_entries,
+   c_posts.post_search_dictionary_versions,c_posts.post_search_alias_documents,
+   c_posts.post_search_alias_document_state,c_posts.post_search_feedback_events
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  REVOKE ALL ON SEQUENCE c_posts.post_search_dictionary_version_seq,c_posts.post_search_feedback_events_id_seq
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  GRANT SELECT ON c_posts.post_search_pinyin_chars,c_posts.post_search_alias_documents,
+   c_posts.post_search_alias_document_state TO hnuhole_c_runtime;
+  GRANT SELECT,INSERT,UPDATE ON c_posts.post_search_dictionary_entries TO hnuhole_c_runtime;
+  GRANT SELECT,INSERT ON c_posts.post_search_dictionary_versions TO hnuhole_c_runtime;
+  GRANT SELECT,INSERT ON c_posts.post_search_feedback_events TO hnuhole_c_runtime;
+  GRANT USAGE,SELECT ON SEQUENCE c_posts.post_search_dictionary_version_seq,c_posts.post_search_feedback_events_id_seq TO hnuhole_c_runtime;
+  REVOKE ALL ON FUNCTION c_posts.post_search_pinyin(text,boolean),
+   c_posts.refresh_post_search_alias_document(uuid),c_posts.sync_post_search_alias_document(),
+   c_posts.backfill_post_search_alias_documents(integer)
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+ END IF;
+END $$;

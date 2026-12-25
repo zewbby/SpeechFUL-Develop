@@ -51,4 +51,11 @@ DROP TRIGGER IF EXISTS post_search_document_content ON c_posts.attempt_contents;
 DROP FUNCTION IF EXISTS c_posts.refresh_post_search_document(uuid),c_posts.sync_post_search_document(),
  c_posts.backfill_post_search_documents(integer),c_posts.validate_post_search_documents(),c_posts.current_post_search_documents(uuid);
 DROP TABLE IF EXISTS c_posts.post_search_documents,c_posts.post_search_document_state`)
+	mustExec(t, l.cp, `DROP TRIGGER IF EXISTS post_search_alias_document_post ON c_posts.posts;
+DROP TRIGGER IF EXISTS post_search_alias_document_content ON c_posts.attempt_contents;
+DROP FUNCTION IF EXISTS c_posts.refresh_post_search_alias_document(uuid),c_posts.sync_post_search_alias_document(),
+ c_posts.backfill_post_search_alias_documents(integer),c_posts.post_search_pinyin(text,boolean);
+DROP TABLE IF EXISTS c_posts.post_search_feedback_events,c_posts.post_search_alias_documents,
+ c_posts.post_search_alias_document_state,c_posts.post_search_dictionary_entries,c_posts.post_search_dictionary_versions,c_posts.post_search_pinyin_chars;
+DROP SEQUENCE IF EXISTS c_posts.post_search_dictionary_version_seq,c_posts.post_search_feedback_events_id_seq`)
 }

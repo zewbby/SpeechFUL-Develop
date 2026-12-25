@@ -1278,6 +1278,96 @@ paths:
           $ref: '#/components/responses/Error429'
         '503':
           $ref: '#/components/responses/Error503'
+  /api/v1/moderation/search-dictionary:
+    post:
+      operationId: manageSearchDictionary
+      summary: Maintain the versioned campus search dictionary
+      description: Ordinary ADMIN role required. action=list returns maintained entries and the effective dictionary
+        version; action=upsert inserts or updates one entry and records a dictionary version/audit row; action=publish
+        records a version snapshot and refreshes the runtime dictionary snapshot. Every action is audited without
+        storing raw queries.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        x-max-bytes: 8192
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchDictionaryInput'
+      responses:
+        '200':
+          description: Committed response.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Session-Expires-At:
+              $ref: '#/components/headers/SessionExpiresAt'
+            Server-Time:
+              $ref: '#/components/headers/ServerTime'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchDictionaryRead'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '405':
+          $ref: '#/components/responses/Error405'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /api/v1/moderation/search-experiment:
+    post:
+      operationId: setSearchExperiment
+      summary: Configure the phase-two query-understanding/rerank A/B experiment
+      description: Ordinary ADMIN role required. Treatment accounts receive phase-two understanding/rerank;
+        control accounts keep the phase-one hybrid configuration. Assignment is deterministic by experiment name and
+        account id with a whitelist override. Changes are process-local (same coordination constraint as rollout),
+        audited, and reversible by setting enabled=false or treatmentPercent=0.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        x-max-bytes: 4096
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchExperimentInput'
+      responses:
+        '200':
+          description: Committed response.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Session-Expires-At:
+              $ref: '#/components/headers/SessionExpiresAt'
+            Server-Time:
+              $ref: '#/components/headers/ServerTime'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchExperimentRead'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '405':
+          $ref: '#/components/responses/Error405'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/moderation/search-metrics:
     post:
       operationId: readSearchMetrics
@@ -1529,6 +1619,16 @@ components:
           type: boolean
         group:
           type: integer
+        supplement:
+          type: boolean
+        rerankScore:
+          type: number
+        finalScore:
+          type: number
+        adjustments:
+          type: array
+          items:
+            type: string
     SearchDebugRead:
       type: object
       additionalProperties: false
@@ -1570,6 +1670,122 @@ components:
           type: object
           additionalProperties:
             type: number
+        route:
+          type: string
+        rerankStatus:
+          type: string
+        rerankReason:
+          type: string
+        rerankUsed:
+          type: boolean
+        rerankModel:
+          type: string
+        experimentGroup:
+          type: string
+        negationCount:
+          type: integer
+        expansionCount:
+          type: integer
+        suggestionAvailable:
+          type: boolean
+    SearchDictionaryInput:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [list, upsert, publish, candidates]
+        entryId:
+          type: string
+          maxLength: 64
+          pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
+        standard:
+          type: string
+          maxLength: 128
+        aliases:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 128
+        pinyin:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 32
+            pattern: ^[a-z0-9]+$
+        initials:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            minLength: 2
+            maxLength: 32
+            pattern: ^[a-z0-9]+$
+        courseCode:
+          type: string
+          maxLength: 32
+        category:
+          type: string
+          maxLength: 64
+        enabled:
+          type: boolean
+        description:
+          type: string
+          maxLength: 512
+    SearchDictionaryRead:
+      type: object
+      additionalProperties: true
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [list, upsert, publish, candidates]
+        dictionaryVersion:
+          type: string
+        entries:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    SearchExperimentInput:
+      type: object
+      additionalProperties: false
+      required: [enabled, treatmentPercent]
+      properties:
+        enabled:
+          type: boolean
+        treatmentPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        accountIds:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 36
+            maxLength: 36
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        name:
+          type: string
+          maxLength: 64
+    SearchExperimentRead:
+      type: object
+      additionalProperties: false
+      required: [enabled, treatmentPercent, accountCount, name]
+      properties:
+        enabled:
+          type: boolean
+        treatmentPercent:
+          type: integer
+        accountCount:
+          type: integer
+        name:
+          type: string
     SearchRolloutInput:
       type: object
       additionalProperties: false

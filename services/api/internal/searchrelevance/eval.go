@@ -19,6 +19,7 @@ type EvalDocument struct {
 	Title       string    `json:"title"`
 	Body        string    `json:"body"`
 	Tags        []string  `json:"tags,omitempty"`
+	AuthorID    string    `json:"authorId,omitempty"`
 	PublishedAt time.Time `json:"publishedAt"`
 	Ordinal     int64     `json:"ordinal"`
 }
@@ -55,7 +56,7 @@ type EvalAssets struct {
 	Qrels    []EvalJudgment `json:"qrels"`
 }
 
-var EvalCategories = []string{"exact", "identifier", "paraphrase", "colloquial", "typo_pinyin", "garbage"}
+var EvalCategories = []string{"exact", "identifier", "paraphrase", "colloquial", "typo_pinyin", "garbage", "negation_attribute", "diversity"}
 
 // LoadEvalAssets reads a fixed directory containing corpus.json, queries.json,
 // qrels.json and manifest.json. It rejects duplicate ids and invalid grades.

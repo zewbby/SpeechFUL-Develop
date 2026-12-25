@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy"
@@ -12,9 +14,11 @@ import (
 )
 
 const (
-	searchDebugPath   = "/api/v1/moderation/search-debug"
-	searchRolloutPath = "/api/v1/moderation/search-rollout"
-	searchMetricsPath = "/api/v1/moderation/search-metrics"
+	searchDebugPath      = "/api/v1/moderation/search-debug"
+	searchRolloutPath    = "/api/v1/moderation/search-rollout"
+	searchMetricsPath    = "/api/v1/moderation/search-metrics"
+	searchDictionaryPath = "/api/v1/moderation/search-dictionary"
+	searchExperimentPath = "/api/v1/moderation/search-experiment"
 )
 
 type SearchAdminBackend interface {
@@ -23,8 +27,13 @@ type SearchAdminBackend interface {
 	ReadSearchAdminMetrics(context.Context, [32]byte) (authprivacy.PostResponse, error)
 }
 
+type searchAdminPhase2Backend interface {
+	ManageSearchDictionary(context.Context, [32]byte, authprivacy.SearchDictionaryInput) (authprivacy.PostResponse, error)
+	SetSearchExperimentAudited(context.Context, [32]byte, bool, int, []string, string) (authprivacy.PostResponse, error)
+}
+
 func isSearchAdminPath(path string) bool {
-	return path == searchDebugPath || path == searchRolloutPath || path == searchMetricsPath
+	return path == searchDebugPath || path == searchRolloutPath || path == searchMetricsPath || path == searchDictionaryPath || path == searchExperimentPath
 }
 
 func (b *boundary) communitySearchAdmin(w http.ResponseWriter, r *http.Request, backend any) {
@@ -169,6 +178,38 @@ func (b *boundary) communitySearchAdmin(w http.ResponseWriter, r *http.Request, 
 			b.postFailure(w, err)
 			return
 		}
+	case searchDictionaryPath:
+		phase2, ok := backend.(searchAdminPhase2Backend)
+		if !ok {
+			b.postFail(w, 503, "SERVICE_UNAVAILABLE", 0)
+			return
+		}
+		input, parseErr := readSearchDictionaryInput(r)
+		if parseErr != nil {
+			b.postBad(w, parseErr)
+			return
+		}
+		response, err = phase2.ManageSearchDictionary(r.Context(), bearer, input)
+		if err != nil {
+			b.postFailure(w, err)
+			return
+		}
+	case searchExperimentPath:
+		phase2, ok := backend.(searchAdminPhase2Backend)
+		if !ok {
+			b.postFail(w, 503, "SERVICE_UNAVAILABLE", 0)
+			return
+		}
+		enabled, percent, accounts, name, parseErr := readSearchExperimentInput(r)
+		if parseErr != nil {
+			b.postBad(w, parseErr)
+			return
+		}
+		response, err = phase2.SetSearchExperimentAudited(r.Context(), bearer, enabled, percent, accounts, name)
+		if err != nil {
+			b.postFailure(w, err)
+			return
+		}
 	}
 	if !validPostTime(response.ExpiresAt) || !validPostTime(response.ServerTime) || !response.ExpiresAt.After(response.ServerTime) {
 		b.postFail(w, 503, "SERVICE_UNAVAILABLE", 0)
@@ -187,3 +228,129 @@ func (b *boundary) communitySearchAdmin(w http.ResponseWriter, r *http.Request, 
 }
 
 var _ = time.Now
+
+func readSearchDictionaryInput(r *http.Request) (authprivacy.SearchDictionaryInput, error) {
+	var input authprivacy.SearchDictionaryInput
+	object, err := readRequestObject(r, 8192, []string{"action"}, []string{
+		"entryId", "standard", "aliases", "pinyin", "initials", "courseCode", "category", "enabled", "description",
+	})
+	if err != nil {
+		return input, err
+	}
+	input.Action, err = stringField(object, "action")
+	if err != nil || (input.Action != "list" && input.Action != "upsert" && input.Action != "publish" && input.Action != "candidates") {
+		return input, errMalformed
+	}
+	if _, present := object["entryId"]; present {
+		input.EntryID, err = stringField(object, "entryId")
+		if err != nil || len(input.EntryID) > 64 {
+			return input, errMalformed
+		}
+	}
+	if _, present := object["standard"]; present {
+		input.Standard, err = stringField(object, "standard")
+		if err != nil || len([]rune(input.Standard)) > 128 {
+			return input, errMalformed
+		}
+	}
+	for _, field := range []struct {
+		name string
+		dst  *[]string
+	}{{"aliases", &input.Aliases}, {"pinyin", &input.Pinyin}, {"initials", &input.Initials}} {
+		raw, present := object[field.name]
+		if !present {
+			continue
+		}
+		list, ok := raw.([]any)
+		if !ok || len(list) > 64 {
+			return input, errMalformed
+		}
+		out := make([]string, 0, len(list))
+		for _, item := range list {
+			v, ok := item.(string)
+			if !ok || len(v) > 128 {
+				return input, errMalformed
+			}
+			out = append(out, v)
+		}
+		*field.dst = out
+	}
+	if _, present := object["courseCode"]; present {
+		input.CourseCode, err = stringField(object, "courseCode")
+		if err != nil || len(input.CourseCode) > 32 {
+			return input, errMalformed
+		}
+	}
+	if _, present := object["category"]; present {
+		input.Category, err = stringField(object, "category")
+		if err != nil || len(input.Category) > 64 {
+			return input, errMalformed
+		}
+	}
+	if _, present := object["enabled"]; present {
+		v, ok := object["enabled"].(bool)
+		if !ok {
+			return input, errMalformed
+		}
+		input.Enabled = &v
+	}
+	if _, present := object["description"]; present {
+		input.Description, err = stringField(object, "description")
+		if err != nil || len(input.Description) > 512 {
+			return input, errMalformed
+		}
+	}
+	if input.Action == "upsert" {
+		if !regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`).MatchString(input.EntryID) || strings.TrimSpace(input.Standard) == "" {
+			return input, errMalformed
+		}
+		for _, p := range input.Pinyin {
+			if !regexp.MustCompile(`^[a-z0-9]+$`).MatchString(p) || len(p) > 32 {
+				return input, errMalformed
+			}
+		}
+		for _, p := range input.Initials {
+			if !regexp.MustCompile(`^[a-z0-9]+$`).MatchString(p) || len(p) < 2 || len(p) > 32 {
+				return input, errMalformed
+			}
+		}
+	}
+	return input, nil
+}
+
+func readSearchExperimentInput(r *http.Request) (bool, int, []string, string, error) {
+	object, err := readRequestObject(r, 4096, []string{"enabled", "treatmentPercent"}, []string{"accountIds", "name"})
+	if err != nil {
+		return false, 0, nil, "", err
+	}
+	enabled, ok := object["enabled"].(bool)
+	if !ok {
+		return false, 0, nil, "", errMalformed
+	}
+	percent, err := integerField(object, "treatmentPercent", 0, 100)
+	if err != nil {
+		return false, 0, nil, "", errMalformed
+	}
+	accounts := []string{}
+	if raw, present := object["accountIds"]; present {
+		list, ok := raw.([]any)
+		if !ok || len(list) > 1000 {
+			return false, 0, nil, "", errMalformed
+		}
+		for _, item := range list {
+			id, ok := item.(string)
+			if !ok || !postValidID(id) {
+				return false, 0, nil, "", errMalformed
+			}
+			accounts = append(accounts, id)
+		}
+	}
+	name := ""
+	if _, present := object["name"]; present {
+		name, err = stringField(object, "name")
+		if err != nil || len(name) > 64 {
+			return false, 0, nil, "", errMalformed
+		}
+	}
+	return enabled, percent, accounts, name, nil
+}

@@ -9,18 +9,22 @@ import (
 // visible content. Relevance keeps the existing 3/2/1 hierarchy (configurable
 // weights are applied by the caller/SQL).
 type LiteralCandidate struct {
-	PostID       string
-	ChannelID    string
-	PublishedAt  time.Time
-	Ordinal      int64
-	Relevance    float64
-	Exact        bool
-	MatchedTitle bool
-	MatchedTags  bool
-	MatchedBody  bool
-	Title        string
-	Body         string
-	Tags         []string
+	PostID          string
+	ChannelID       string
+	PublishedAt     time.Time
+	Ordinal         int64
+	Relevance       float64
+	Exact           bool
+	MatchedTitle    bool
+	MatchedTags     bool
+	MatchedBody     bool
+	Title           string
+	Body            string
+	Tags            []string
+	AuthorID        string
+	Supplement      bool
+	ExpansionSource string
+	ExpansionWeight float64
 }
 
 // SemanticCandidate is one vector-route candidate after distance thresholding.
@@ -33,6 +37,7 @@ type SemanticCandidate struct {
 	Title       string
 	Body        string
 	Tags        []string
+	AuthorID    string
 }
 
 // FusedCandidate is the deterministic union of both routes.
@@ -48,6 +53,7 @@ type FusedCandidate struct {
 	Title        string
 	Body         string
 	Tags         []string
+	AuthorID     string
 
 	LexRank       int     `json:"lexRank,omitempty"`
 	SemRank       int     `json:"semRank,omitempty"`
@@ -56,6 +62,25 @@ type FusedCandidate struct {
 	Distance      float64 `json:"distance,omitempty"`
 	FusedScore    float64 `json:"fusedScore"`
 	GroupPosition int     `json:"groupPosition,omitempty"`
+
+	// Phase-two fields. Supplement candidates come from bounded dictionary /
+	// pinyin / typo expansion with reduced lexical weight.
+	Supplement       bool     `json:"supplement,omitempty"`
+	SupplementSource string   `json:"supplementSource,omitempty"`
+	RankScore        float64  `json:"rankScore,omitempty"`
+	RankAdjusted     bool     `json:"rankAdjusted,omitempty"`
+	RerankScore      float64  `json:"rerankScore,omitempty"`
+	RerankStatus     string   `json:"rerankStatus,omitempty"`
+	Adjustments      []string `json:"adjustments,omitempty"`
+}
+
+// FinalScore is the ordering score used by fusion, grouping and cursor
+// boundaries. Phase-one candidates never set RankAdjusted so FusedScore wins.
+func (c FusedCandidate) FinalScore() float64 {
+	if c.RankAdjusted {
+		return c.RankScore
+	}
+	return c.FusedScore
 }
 
 // FusionConfig is the calibrated RRF parameter set.
@@ -64,11 +89,12 @@ type FusionConfig struct {
 	LexicalWeight   float64
 	SemanticWeight  float64
 	ExactMatchBoost float64
+	ExpansionWeight float64
 }
 
 func FusionConfigFrom(c Config) FusionConfig {
 	e := c.Effective()
-	return FusionConfig{K: e.RRFK, LexicalWeight: e.LexicalWeight, SemanticWeight: e.SemanticWeight, ExactMatchBoost: e.ExactMatchBoost}
+	return FusionConfig{K: e.RRFK, LexicalWeight: e.LexicalWeight, SemanticWeight: e.SemanticWeight, ExactMatchBoost: e.ExactMatchBoost, ExpansionWeight: e.ExpansionWeight}
 }
 
 // Fuse merges literal and semantic candidates by postId, applies equal-weight
@@ -82,31 +108,74 @@ func Fuse(literal []LiteralCandidate, semantic []SemanticCandidate, cfg FusionCo
 	if cfg.LexicalWeight <= 0 && cfg.SemanticWeight <= 0 {
 		cfg.LexicalWeight, cfg.SemanticWeight = 1, 1
 	}
+	if cfg.ExpansionWeight <= 0 {
+		cfg.ExpansionWeight = 0.45
+	}
 	byID := make(map[string]*FusedCandidate, len(literal)+len(semantic))
 	order := make([]string, 0, len(literal)+len(semantic))
 	// Literal route already arrives sorted by its route rank. Deduplicate while
 	// keeping the best (first) literal rank.
 	seenLex := make(map[string]bool, len(literal))
 	lexRank := 0
-	for _, c := range literal {
-		if c.PostID == "" || seenLex[c.PostID] {
-			continue
-		}
-		seenLex[c.PostID] = true
-		lexRank++
-		f := byID[c.PostID]
-		if f == nil {
+	suppRank := 0
+	applyLiteral := func(c LiteralCandidate, supplement bool) {
+		if f := byID[c.PostID]; f == nil {
 			f = &FusedCandidate{PostID: c.PostID, ChannelID: c.ChannelID, PublishedAt: c.PublishedAt.UTC(), Ordinal: c.Ordinal,
-				Title: c.Title, Body: c.Body, Tags: append([]string(nil), c.Tags...)}
+				Title: c.Title, Body: c.Body, Tags: append([]string(nil), c.Tags...), AuthorID: c.AuthorID}
 			byID[c.PostID] = f
 			order = append(order, c.PostID)
+		} else {
+			if f.Title == "" {
+				f.Title = c.Title
+			}
+			if f.Body == "" {
+				f.Body = c.Body
+			}
+			if len(f.Tags) == 0 && len(c.Tags) > 0 {
+				f.Tags = append([]string(nil), c.Tags...)
+			}
+			if f.AuthorID == "" {
+				f.AuthorID = c.AuthorID
+			}
 		}
-		f.LexRank = lexRank
-		f.LexScore = cfg.LexicalWeight / (cfg.K + float64(lexRank))
+		f := byID[c.PostID]
+		if supplement {
+			weight := c.ExpansionWeight
+			if weight <= 0 {
+				weight = cfg.ExpansionWeight
+			}
+			if f.LexRank == 0 {
+				suppRank++
+				f.LexRank = lexRank + suppRank
+				f.LexScore = cfg.LexicalWeight * weight / (cfg.K + float64(lexRank+suppRank))
+				f.Supplement = true
+				f.SupplementSource = c.ExpansionSource
+			}
+		} else {
+			lexRank++
+			f.LexRank = lexRank
+			f.LexScore = cfg.LexicalWeight / (cfg.K + float64(lexRank))
+			f.Supplement = false
+			f.SupplementSource = ""
+		}
 		f.Exact = f.Exact || c.Exact
 		f.MatchedTitle = f.MatchedTitle || c.MatchedTitle
 		f.MatchedTags = f.MatchedTags || c.MatchedTags
 		f.MatchedBody = f.MatchedBody || c.MatchedBody
+	}
+	for _, c := range literal {
+		if c.PostID == "" || c.Supplement || seenLex[c.PostID] {
+			continue
+		}
+		seenLex[c.PostID] = true
+		applyLiteral(c, false)
+	}
+	for _, c := range literal {
+		if c.PostID == "" || !c.Supplement || seenLex[c.PostID] {
+			continue
+		}
+		seenLex[c.PostID] = true
+		applyLiteral(c, true)
 	}
 	seenSem := make(map[string]bool, len(semantic))
 	semRank := 0
@@ -119,9 +188,11 @@ func Fuse(literal []LiteralCandidate, semantic []SemanticCandidate, cfg FusionCo
 		f := byID[c.PostID]
 		if f == nil {
 			f = &FusedCandidate{PostID: c.PostID, ChannelID: c.ChannelID, PublishedAt: c.PublishedAt.UTC(), Ordinal: c.Ordinal,
-				Title: c.Title, Body: c.Body, Tags: append([]string(nil), c.Tags...)}
+				Title: c.Title, Body: c.Body, Tags: append([]string(nil), c.Tags...), AuthorID: c.AuthorID}
 			byID[c.PostID] = f
 			order = append(order, c.PostID)
+		} else if f.AuthorID == "" {
+			f.AuthorID = c.AuthorID
 		}
 		f.SemRank = semRank
 		f.Distance = c.Distance
@@ -143,8 +214,8 @@ func Fuse(literal []LiteralCandidate, semantic []SemanticCandidate, cfg FusionCo
 func sortFused(items []FusedCandidate) {
 	sort.SliceStable(items, func(i, j int) bool {
 		a, b := items[i], items[j]
-		if a.FusedScore != b.FusedScore {
-			return a.FusedScore > b.FusedScore
+		if a.FinalScore() != b.FinalScore() {
+			return a.FinalScore() > b.FinalScore()
 		}
 		if !a.PublishedAt.Equal(b.PublishedAt) {
 			return a.PublishedAt.After(b.PublishedAt)
@@ -157,8 +228,8 @@ func sortFused(items []FusedCandidate) {
 }
 
 func candidateBefore(a, b FusedCandidate) bool {
-	if a.FusedScore != b.FusedScore {
-		return a.FusedScore > b.FusedScore
+	if a.FinalScore() != b.FinalScore() {
+		return a.FinalScore() > b.FinalScore()
 	}
 	if !a.PublishedAt.Equal(b.PublishedAt) {
 		return a.PublishedAt.After(b.PublishedAt)
@@ -249,8 +320,8 @@ func (b PageBoundary) After(c FusedCandidate) bool {
 	if c.GroupPosition != b.Group {
 		return c.GroupPosition > b.Group
 	}
-	if c.FusedScore != b.FusedScore {
-		return c.FusedScore < b.FusedScore
+	if c.FinalScore() != b.FusedScore {
+		return c.FinalScore() < b.FusedScore
 	}
 	if !c.PublishedAt.Equal(b.PublishedAt) {
 		return c.PublishedAt.Before(b.PublishedAt)
