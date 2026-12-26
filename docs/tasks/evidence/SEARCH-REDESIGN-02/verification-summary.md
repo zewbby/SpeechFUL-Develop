@@ -74,7 +74,7 @@ phase2-v2 holdout 类别细分：
 - 阶段一整体 p95：literal **486.06ms**、cache hit **432.10ms**、cache miss **435.76ms**；分项：selective_rare literal/hit 12.86/28.00ms、selective_ascii 12.37/25.91ms、high_hit 587.78/461.28ms（hit ≤ literal×1.10，PASS）、short 477.18/432.10ms（hit ≤ literal×1.10，PASS）、semantic_space 6.91/25.24ms。
 - 阶段二整体 p95：hit **440.05ms**、miss **441.20ms**（hit ≤ max(阶段一 literal 486.06, hit 432.10)+150=636.06ms，PASS；且低于阶段一 literal）；分项：phase2 selective_rare 33.89ms、selective_ascii 40.65ms、semantic_space 24.29ms、high_hit 446.10ms、short 443.96ms。
 - `sort=latest`：lexical p95 **458.84ms** vs phase2 p95 **454.93ms**（≤ lexical×1.10+2ms，PASS），顺序与 lexical-only 结果一致。
-- 本轮使用 mock 稠密向量 + 本地 stub + 异步反馈开关；不代表真实神经模型/生产硬件性能。
+- 本轮使用 mock 稠密向量 + 本地 stub + 异步反馈开关；不代表真实神经模型/生产硬件性能。性能复跑在全部性能相关生产代码改动完成后进行；其后仅补充了一处 C-Gate 补充召回拼音首字母校验分支（要求 `PinyinTokens`，本性能 5 类查询均未触发，不进入性能路径），随后完成 gofmt、单元/竞态、PG 全量回归与角色审计在最终提交上的复跑。
 
 ## 5. 静态检查、契约与兼容
 
