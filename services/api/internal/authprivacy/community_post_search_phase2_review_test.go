@@ -334,11 +334,22 @@ func TestPhase2ReviewDiversityBeyondTopNAsyncFeedbackAndLockPostgres(t *testing.
 
 func TestPhase2ReviewRuntimeAliasBackfillAndResetPostgres(t *testing.T) {
 	l := newLab(t)
+	ctx := context.Background()
+	// The isolated fixture applies raw migrations only; apply the checked-in
+	// grant script before probing the restricted runtime role, matching the
+	// deployment order (migrations, then grant-community.sql).
+	if _, err := l.cp.Exec(ctx, `CREATE TABLE IF NOT EXISTS public.goose_db_version(version_id bigint,is_applied boolean)`); err != nil {
+		t.Fatal(err)
+	}
+	source, err := os.ReadFile("../../../../infra/postgres/grant-community.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, l.cp, string(source))
 	dsn := os.Getenv("AUTHLAB_POSTS_RUNTIME_DSN")
 	if dsn == "" {
 		t.Skip("restricted runtime DSN absent")
 	}
-	ctx := context.Background()
 	runtime, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
