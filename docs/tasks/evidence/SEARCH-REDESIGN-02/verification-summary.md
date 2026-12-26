@@ -1,6 +1,6 @@
 # SEARCH-REDESIGN-02 阶段二验证摘要（2026-12-26 复核返工后）
 
-被测代码：分支 `codex/feat/search-understanding-rerank`，基线 `origin/main` @ `0c0f4c7`（阶段一 PR #57）。PR #58 已由主 Session 推送到本分支并在 head `af13c4d` 完成 pr-review（18 个 CI workflow 绿，含 Flutter analyze/test）；本轮 pr-review 返工基于 `af13c4d` 仅本地提交，未 push/更新 PR/合并/部署。未访问外部托管模型 API、未写入密钥；重排验收仅本地确定性 stub 与本地 `httptest` HTTP 适配器，100k 性能使用 mock 稠密向量 + 本地 stub，明确不代表真实神经模型效果/性能。
+被测代码：分支 `codex/feat/search-understanding-rerank`，基线 `origin/main` @ `0c0f4c7`（阶段一 PR #57）。PR #58 已由主 Session 推送到本分支并在 head `af13c4d` 完成 pr-review（18 个 CI workflow 绿，含 Flutter analyze/test）；本轮 pr-review 返工基于 `af13c4d` 仅本地提交（实现与证据提交 `5c6be6f`，随后仅文档收尾提交），未 push/更新 PR/合并/部署。未访问外部托管模型 API、未写入密钥；重排验收仅本地确定性 stub 与本地 `httptest` HTTP 适配器，100k 性能使用 mock 稠密向量 + 本地 stub，明确不代表真实神经模型效果/性能。
 
 环境：WSL2 Ubuntu 24.04；Go 1.22.2；PostgreSQL 16.16（隔离一次性私有库、私有 socket）；本地 Ollama 0.40.25 + `bge-m3:latest`（`127.0.0.1:11434/v1`，1024 维）；pinned Python venv（PyYAML 6.0.1 + openapi-spec-validator 0.9.0）。
 

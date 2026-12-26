@@ -3,7 +3,7 @@
 - 模式：常规
 - 负责人／状态维护人：当前 Session（ZCode）
 - 执行 Session（指挥模式）：无
-- 分支／Worktree／PR：`codex/feat/search-understanding-rerank`；工作区 `C:\Users\24237\.zcode\workspace\default\SpeechFUL-Develop-phase2`；基线 `origin/main` @ `0c0f4c7`（阶段一 PR #57 合并提交）；PR #58 已由主 Session 推送到本分支并在 head `af13c4d` 完成 pr-review（18 个 CI workflow 绿，含 Flutter analyze/test）；本轮（2026-12-26 pr-review 返工）仅本地提交，**不 push、不建/更新 PR、不合并、不部署**。历史本地提交：`5987991`、`21a68b8`、`738e2d8`、`735b62c`、`7a51e52`；主 Session 提交：`f9dcb64`、`af13c4d`；本轮最终提交 SHA 见最终报告/`git log`。
+- 分支／Worktree／PR：`codex/feat/search-understanding-rerank`；工作区 `C:\Users\24237\.zcode\workspace\default\SpeechFUL-Develop-phase2`；基线 `origin/main` @ `0c0f4c7`（阶段一 PR #57 合并提交）；PR #58 已由主 Session 推送到本分支并在 head `af13c4d` 完成 pr-review（18 个 CI workflow 绿，含 Flutter analyze/test）；本轮（2026-12-26 pr-review 返工）仅本地提交，**不 push、不建/更新 PR、不合并、不部署**。历史本地提交：`5987991`、`21a68b8`、`738e2d8`、`735b62c`、`7a51e52`；主 Session 提交：`f9dcb64`、`af13c4d`；本轮实现与证据提交：`5c6be6f`（随后文档收尾提交仅同步提交 SHA）。
 - 授权依据与边界：用户 2026-12-25 阶段二指令 + 2026-12-26 两轮 pr-review 返工指令；只做阶段二，不混入阶段三/四（评论/OCR/结构化筛选分面/用户搜索/百万级/多模态/全局个性化）；本地提交允许，不 push/PR/合并/部署；保留已有工作；不提交凭据/模型权重/Ollama 二进制/日志/缓存；外部托管模型/API 未授权、未调用；重排仅本地确定性 stub + 本地 `httptest` HTTP 适配器；阶段一 `search-eval-v2` 资产原始内容未修改；新增资产独立冻结、校准/留出归一化文本不重叠；模型/词典/阈值变更重跑评测。
 - 更新日期：2026-12-26
 - 状态：阶段二实现 + 两轮复核返工完成；本轮最终验证：Go build/vet/单测/相关竞态、OpenAPI/契约、真实 bge-m3 校准/留出/v2/合并/首字母/独立标注报告、真实 PG 隔离回归（62 顶层 PASS/0 FAIL/3 预期 SKIP）、Goose 62 + Down 拒绝 + grant/角色审计（AUDIT_OK/RUNTIME_OK）、100k 性能 `accepted/phase2Accepted/latestAccepted=true`（见验证摘要 §4）；Flutter analyze/test 已在 PR #58 CI（head af13c4d）通过，本地无 SDK 未复跑；真实线上 A/B/影子流量 NOT_RUN；真实神经/外部重排 NOT_RUN；未合并/未发布。
@@ -78,7 +78,7 @@
 
 | 项目 | 被测版本／环境 | 结果与证据 |
 | --- | --- | --- |
-| 实现 | 分支 `codex/feat/search-understanding-rerank`，起点 PR #58 `af13c4d` + 本轮本地提交（SHA 见 `git log`） | 第二轮返工 P2-1..P2-5/P3 已完成 |
+| 实现 | 分支 `codex/feat/search-understanding-rerank`，起点 PR #58 `af13c4d` + 本轮本地提交 `5c6be6f`（文档收尾提交见 `git log`） | 第二轮返工 P2-1..P2-5/P3 已完成 |
 | 验证 | WSL2/Go 1.22.2/PG 16.16/Ollama bge-m3 本地/pinned Python；最终代码 | Go build/vet/单测/相关竞态；OpenAPI 13/13 + 30 ops；真实 bge-m3 报告 allPass；PG 62 top-level PASS/0 FAIL/3 SKIP（46 子 PASS）含 fixture/migration tests；Goose 62 + Down 拒绝 + grant/audit/runtime probe；100k `accepted/phase2Accepted/latestAccepted=true` |
 
 ## 阻碍与下一步
