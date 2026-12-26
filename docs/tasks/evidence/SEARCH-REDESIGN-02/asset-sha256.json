@@ -11,6 +11,12 @@
     "qrels.json": "0723499398d6b5ea3588af80745e751a479153715f3fa4fa9ddf3d0885943bee",
     "queries.json": "9d6fc920d080a4a5a8b8c0101ed65220c675677d42a04114c8061e09f7dbde7c"
   },
+  "services/api/testdata/search-eval-initials-v1": {
+    "corpus.json": "0c5efca2b09ada284a14939d9a7b182a7d69c1a028d249e90d81bc44081d602c",
+    "manifest.json": "0e4d25b512d2f3c7c9815e34e7386dba452120022a53755409701ba5d4f4497e",
+    "qrels.json": "3b5c8f1553cc1c5d2167959ec9520901a80a214a834243c852a2f917fe84f45c",
+    "queries.json": "a1c6e6a5fad0cf3592e7296cda8619674e8503370be35a87a0110bd94f7eaa37"
+  },
   "services/api/testdata/search-eval-phase2": {
     "corpus.json": "0c5efca2b09ada284a14939d9a7b182a7d69c1a028d249e90d81bc44081d602c",
     "manifest.json": "7a44fbaba8c3ba0ebb8c440039611cece973c4030ca30ab5ab0bd82df78bbad7",

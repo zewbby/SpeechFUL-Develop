@@ -282,7 +282,10 @@ func AnalyzeQuery(keyword string, dict *Dictionary, cfg Config, now time.Time) (
 			}
 		}
 		if len(analysis.SuggestedTerms) > 0 {
-			analysis.Suggestion = joinLimited(analysis.SuggestedTerms, 2, " ")
+			// FeedPage.suggestion is bounded to 100 runes by the closed public
+			// DTO; truncate here so long dictionary entries never turn a valid
+			// search into a malformed-response 503.
+			analysis.Suggestion = truncateRunes(joinLimited(analysis.SuggestedTerms, 2, " "), 100)
 		}
 		analysis.Expansions = buildExpansions(e, dict, analysis)
 	}
@@ -504,14 +507,17 @@ func buildRecallTerms(e Config, dict *Dictionary, a QueryAnalysis) []Expansion {
 		seen[term] = true
 		out = append(out, Expansion{Term: term, Source: source, Weight: weight})
 	}
-	for mi, m := range a.DictionaryMatches {
-		if m.Entry.Category == "意图" || mi > 0 {
+	for _, m := range a.DictionaryMatches {
+		if m.Entry.Category == "意图" {
 			continue
 		}
 		// Surface term, standard form and sibling aliases are all bounded
 		// recall hints so standard<->alias<->alias recall is bidirectional
-		// (e.g. document 高数笔记, query 高等数学/微积分). The SQL prefilter is
-		// bounded by candidate LIMIT and the final C Gate re-verifies content.
+		// (e.g. document 高数笔记, query 高等数学/微积分). Every non-intent
+		// match is visited in query order (an intent word such as 求购 at the
+		// start must not skip the following content term); maxTerms bounds
+		// the total. The SQL prefilter is bounded by candidate LIMIT and the
+		// final C Gate re-verifies content.
 		add(m.Term, "match", 0.5)
 		if m.Entry.Standard != m.Term {
 			add(m.Entry.Standard, "match", 0.3)
@@ -544,9 +550,9 @@ func buildRecallTerms(e Config, dict *Dictionary, a QueryAnalysis) []Expansion {
 		}
 	}
 	for _, ex := range a.Expansions {
-		if ex.Source == "dictionary" {
-			continue
-		}
+		// Keep dictionary expansions as bounded recall hints too (deduped with
+		// the surface/standard/alias entries above); otherwise a query whose
+		// first dictionary match is an intent word loses its content recall.
 		add(ex.Term, ex.Source, ex.Weight)
 	}
 	return out

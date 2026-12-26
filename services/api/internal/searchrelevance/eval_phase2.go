@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
+	"unicode"
 )
 
 // fixedPhase2EvalTime is the frozen reference time for phase-two offline
@@ -82,18 +82,19 @@ type Phase2EvalReport struct {
 }
 
 type phase2EvalIndex struct {
-	normTitle  map[string]string
-	normBody   map[string]string
-	normTags   map[string][]string
-	pinyinFull map[string]string
-	byID       map[string]EvalDocument
+	normTitle      map[string]string
+	normBody       map[string]string
+	normTags       map[string][]string
+	pinyinFull     map[string]string
+	pinyinInitials map[string]string
+	byID           map[string]EvalDocument
 }
 
 func buildPhase2EvalIndex(docs []EvalDocument) *phase2EvalIndex {
 	idx := &phase2EvalIndex{
 		normTitle: make(map[string]string, len(docs)), normBody: make(map[string]string, len(docs)),
 		normTags: make(map[string][]string, len(docs)), pinyinFull: make(map[string]string, len(docs)),
-		byID: make(map[string]EvalDocument, len(docs)),
+		pinyinInitials: make(map[string]string, len(docs)), byID: make(map[string]EvalDocument, len(docs)),
 	}
 	for _, d := range docs {
 		idx.byID[d.PostID] = d
@@ -104,8 +105,16 @@ func buildPhase2EvalIndex(docs []EvalDocument) *phase2EvalIndex {
 			tags = append(tags, normalizePhase2(t))
 		}
 		idx.normTags[d.PostID] = tags
-		pyText := d.Title + " " + strings.Join(d.Tags, " ") + " " + truncateRunes(d.Body, 80)
-		idx.pinyinFull[d.PostID] = PinyinFull(pyText)
+		// Mirror production post_search_alias_documents projection:
+		// title/body/tags fields concatenated with spaces, separately for full
+		// pinyin and initials. Both fields are searched by supplemental recall.
+		tagsText := strings.Join(d.Tags, " ")
+		idx.pinyinFull[d.PostID] = strings.Join([]string{
+			PinyinFull(d.Title), PinyinFull(d.Body), PinyinFull(tagsText),
+		}, " ")
+		idx.pinyinInitials[d.PostID] = strings.Join([]string{
+			PinyinInitials(d.Title), PinyinInitials(d.Body), PinyinInitials(tagsText),
+		}, " ")
 	}
 	return idx
 }
@@ -211,7 +220,7 @@ func phase2SupplementCandidates(docs []EvalDocument, idx *phase2EvalIndex, analy
 		if mainSeen[d.PostID] {
 			continue
 		}
-		nt, nb, ntgs, py := idx.normTitle[d.PostID], idx.normBody[d.PostID], idx.normTags[d.PostID], idx.pinyinFull[d.PostID]
+		nt, nb, ntgs, py, pyInit := idx.normTitle[d.PostID], idx.normBody[d.PostID], idx.normTags[d.PostID], idx.pinyinFull[d.PostID], idx.pinyinInitials[d.PostID]
 		titleHit, bodyHit, tagHit := false, false, false
 		matchScore := 0.0
 		matched := 0
@@ -263,7 +272,7 @@ func phase2SupplementCandidates(docs []EvalDocument, idx *phase2EvalIndex, analy
 			if len(tokens) > 0 {
 				all := true
 				for _, tok := range tokens {
-					if !strings.Contains(py, tok) {
+					if !strings.Contains(py, tok) && !strings.Contains(pyInit, tok) {
 						all = false
 						break
 					}
@@ -276,7 +285,15 @@ func phase2SupplementCandidates(docs []EvalDocument, idx *phase2EvalIndex, analy
 						bestWeight = e.TypoWeight
 						bestSource = "pinyin"
 					}
-					if strings.Contains(PinyinFull(d.Title+" "+strings.Join(d.Tags, " ")), strings.Join(tokens, "")) {
+					titleText := d.Title + " " + strings.Join(d.Tags, " ")
+					titleAll := true
+					for _, tok := range tokens {
+						if !strings.Contains(PinyinFull(titleText), tok) && !strings.Contains(PinyinInitials(titleText), tok) {
+							titleAll = false
+							break
+						}
+					}
+					if titleAll {
 						titleHit = true
 						titleScore += e.TypoWeight
 					}
@@ -284,6 +301,12 @@ func phase2SupplementCandidates(docs []EvalDocument, idx *phase2EvalIndex, analy
 			}
 		}
 		if !titleHit && !bodyHit && !tagHit {
+			continue
+		}
+		// A multi-content full-dictionary query only accepts strong supplement
+		// matches (at least 3 matched terms/tokens) so weak one-field matches
+		// cannot dilute dense semantic/grouping results.
+		if MultiContentFullDictionaryQuery(analysis) && matched < 3 {
 			continue
 		}
 		if matchScore <= 0 {
@@ -343,13 +366,12 @@ func FilterPhase2SupplementCandidates(supp []LiteralCandidate, semantic []Semant
 		semIDs[sc.PostID] = true
 	}
 	typoOrPinyin := len(analysis.PinyinTokens) > 0 || len(analysis.SuggestedTerms) > 0 || len(analysis.PinyinMatches) > 0
-	// A query that is exactly one dictionary term/alias must keep bidirectional
-	// alias recall active even when the semantic route is dense.
-	fullDictionaryQuery := false
-	if len(analysis.DictionaryMatches) == 1 {
-		m := analysis.DictionaryMatches[0]
-		fullDictionaryQuery = m.Start == 0 && m.End == utf8.RuneCountInString(analysis.Normalized)
-	}
+	// A query fully covered by dictionary matches with one content term (for
+	// example 高等数学, 求购台灯 or 求购高数) keeps bidirectional alias/content
+	// recall active even when semantic is dense. Multi-content dictionary
+	// phrases (e.g. 寝室整理箱) still get recall terms, but only supplement a
+	// sparse semantic route so their expanded terms cannot dilute grouping.
+	fullDictionaryQuery := dictionaryMatchesCoverQuery(analysis)
 	keepNew := typoOrPinyin || fullDictionaryQuery || len(semantic) < 3
 	filtered := make([]LiteralCandidate, 0, len(supp))
 	for _, sc := range supp {
@@ -362,6 +384,54 @@ func FilterPhase2SupplementCandidates(supp []LiteralCandidate, semantic []Semant
 		filtered = append(filtered, sc)
 	}
 	return filtered
+}
+
+// MultiContentFullDictionaryQuery reports a query fully covered by dictionary
+// matches with two or more non-intent content terms (e.g. 高数 教材). Such
+// queries keep full-dictionary alias recall but require strong supplement matches.
+func MultiContentFullDictionaryQuery(analysis QueryAnalysis) bool {
+	return dictionaryMatchesCoverQuery(analysis) && nonIntentDictionaryMatchCount(analysis) > 1
+}
+
+func nonIntentDictionaryMatchCount(analysis QueryAnalysis) int {
+	count := 0
+	for _, m := range analysis.DictionaryMatches {
+		if m.Entry.Category != "意图" {
+			count++
+		}
+	}
+	return count
+}
+
+func dictionaryMatchesCoverQuery(analysis QueryAnalysis) bool {
+	runes := []rune(analysis.Normalized)
+	if len(runes) == 0 || len(analysis.DictionaryMatches) == 0 {
+		return false
+	}
+	covered := make([]bool, len(runes))
+	nonIntent := 0
+	for _, m := range analysis.DictionaryMatches {
+		if m.Entry.Category != "意图" {
+			nonIntent++
+		}
+		for i := m.Start; i < m.End && i < len(covered); i++ {
+			if i >= 0 {
+				covered[i] = true
+			}
+		}
+	}
+	if nonIntent == 0 {
+		return false
+	}
+	for i, r := range runes {
+		if unicode.IsSpace(r) || unicode.IsPunct(r) || unicode.IsSymbol(r) {
+			continue
+		}
+		if !covered[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func maxIntLocal(a, b int) int {

@@ -898,10 +898,11 @@ paths:
     post:
       operationId: submitPostSearchFeedback
       summary: Submit anonymized search click/dwell/page feedback
-      description: Optional phase-two feedback endpoint. Requires an authenticated ordinary C session. The server
-        stores only the SHA-256 of the normalized keyword plus bounded metadata (mode, postId, position, dwellMs);
-        raw keywords and post content are never persisted or logged in the feedback row. Bounded values reject
-        malformed requests with 400.
+      description: Optional phase-two feedback endpoint. Requires an authenticated ordinary C session and
+        search.feedbackEnabled=true. When feedback is disabled the server returns 409 SEARCH_FEEDBACK_DISABLED and
+        writes no row. When enabled, the server stores only the SHA-256 of the normalized keyword plus bounded
+        metadata (mode, experimentGroup, postId, position, dwellMs); raw keywords and post content are never
+        persisted or logged in the feedback row. Bounded values reject malformed requests with 400.
       security:
       - bearerAuth: []
       requestBody:
@@ -933,6 +934,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/RateLimited'
         '503':

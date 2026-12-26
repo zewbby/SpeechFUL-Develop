@@ -138,10 +138,18 @@ func (s *searchServices) experimentAssignment(accountID string, cfg searchreleva
 	}
 	s.experimentMu.RLock()
 	enabled := s.experimentEnabled
+	rollback := s.experimentRollback
 	name := s.experimentName
 	percent := s.experimentTreatmentPercent
 	whitelisted := s.experimentAccounts[accountID]
 	s.experimentMu.RUnlock()
+	// An explicit ADMIN disable is a one-click rollback to phase-one: every
+	// account runs control (phase-one hybrid). Unconfigured startup state keeps
+	// the pre-experiment full phase-two path for deployments that never enable
+	// an experiment.
+	if rollback {
+		return "control", false
+	}
 	if !enabled {
 		return "", true
 	}
@@ -274,6 +282,7 @@ func (c *Community) SetSearchExperimentAudited(ctx context.Context, bearer [32]b
 		}
 		s.experimentMu.Lock()
 		s.experimentEnabled = enabled
+		s.experimentRollback = !enabled
 		s.experimentName = name
 		s.experimentTreatmentPercent = treatmentPercent
 		s.experimentAccounts = next
@@ -525,6 +534,9 @@ func (c *Community) RecordSearchFeedback(ctx context.Context, bearer [32]byte, i
 	if c == nil || c.posts == nil || c.posts.search == nil {
 		return PostResponse{}, ErrAuthorizationUnavailable
 	}
+	if !c.posts.search.effectiveConfig().FeedbackEnabled {
+		return PostResponse{}, postError("SEARCH_FEEDBACK_DISABLED", 409)
+	}
 	keyword, queryLen, err := validateSearchFeedbackInput(in)
 	if err != nil {
 		return PostResponse{}, err
@@ -532,10 +544,11 @@ func (c *Community) RecordSearchFeedback(ctx context.Context, bearer [32]byte, i
 	hash := sha256.Sum256([]byte(searchrelevance.NormalizeQuery(keyword)))
 	queryHash := hex.EncodeToString(hash[:])
 	response, err := c.withPostSession(ctx, bearer, func(tx pgx.Tx, account uuid.UUID, _ AuthorizationDecision, _ restriction) (any, error) {
+		_, group := c.posts.search.configForAccount(account.String(), time.Now().UTC())
 		_, err := tx.Exec(ctx, `INSERT INTO c_posts.post_search_feedback_events
- (event_type,query_sha256,query_len,mode,post_id,position,dwell_ms)
- VALUES($1,$2,$3,$4,NULLIF($5::text,'')::uuid,$6,$7)`,
-			in.Event, queryHash, queryLen, in.Mode, in.PostID, nullableInt(in.Position), nullableInt(in.DwellMs))
+ (event_type,query_sha256,query_len,mode,experiment_group,post_id,position,dwell_ms)
+ VALUES($1,$2,$3,$4,$5,NULLIF($6::text,'')::uuid,$7,$8)`,
+			in.Event, queryHash, queryLen, in.Mode, group, in.PostID, nullableInt(in.Position), nullableInt(in.DwellMs))
 		if err != nil {
 			return nil, err
 		}
@@ -853,21 +866,25 @@ func (c *Community) loadPhase2Content(ctx context.Context, ids []string, account
 // set. The final C Gate projection still re-verifies current visible content.
 const phase2SupplementSQLBase = `
 WITH matched_ids AS MATERIALIZED (
+ -- Bound each branch before UNION so high-frequency recall terms (for example
+ -- a common dictionary alias) cannot materialize the full corpus; the outer
+ -- LIMIT caps the combined prefilter set passed to field-hit scoring.
  SELECT post_id FROM (
-  SELECT d.post_id FROM c_posts.post_search_documents d
-  WHERE __TERM_FILTER__
+  (SELECT d.post_id FROM c_posts.post_search_documents d
+   WHERE __TERM_FILTER__ LIMIT 1200)
   UNION
-  SELECT a.post_id FROM c_posts.post_search_alias_documents a
-  WHERE __ALIAS_FILTER__
+  (SELECT a.post_id FROM c_posts.post_search_alias_documents a
+   WHERE __ALIAS_FILTER__ LIMIT 1200)
   UNION
-  SELECT a.post_id FROM c_posts.post_search_alias_documents a
-  WHERE __PINYIN_FILTER__
+  (SELECT a.post_id FROM c_posts.post_search_alias_documents a
+   WHERE __PINYIN_FILTER__ LIMIT 1200)
  ) u LIMIT 1200
 ),
 candidates AS (
  SELECT p.post_id, p.channel_id, p.published_at, p.publication_ordinal, p.owner_account_id,
   d.title_norm, d.body_norm, d.tags_norm, COALESCE(a.alias_text,'') AS alias_text,
-  (a.title_pinyin || ' ' || a.body_pinyin || ' ' || a.tags_pinyin) AS pinyin_text
+  (a.title_pinyin || ' ' || a.body_pinyin || ' ' || a.tags_pinyin) AS pinyin_text,
+  (a.title_initials || ' ' || a.body_initials || ' ' || a.tags_initials) AS initials_text
  FROM matched_ids m
  JOIN c_posts.posts p ON p.post_id=m.post_id
  JOIN c_posts.publication_tasks t ON t.post_id=p.post_id
@@ -890,7 +907,8 @@ scored AS (
     WHERE EXISTS(SELECT 1 FROM unnest(c.tags_norm) tg WHERE strpos(tg, term)>0)) AS tag_hits,
   (SELECT count(*) FROM unnest($1::text[]) term WHERE strpos(c.alias_text, term)>0) AS alias_hits,
   (cardinality($6::text[]) > 0 AND NOT EXISTS(
-     SELECT 1 FROM unnest($6::text[]) tok WHERE strpos(c.pinyin_text, tok)=0)) AS pinyin_match
+     SELECT 1 FROM unnest($6::text[]) tok
+     WHERE strpos(c.pinyin_text, tok)=0 AND strpos(c.initials_text, tok)=0)) AS pinyin_match
  FROM candidates c
 )
 SELECT post_id, channel_id, published_at, publication_ordinal, owner_account_id,
@@ -959,8 +977,10 @@ func (c *Community) loadPhase2SupplementalCandidates(ctx context.Context, tx pgx
 		for _, tok := range pinyinTokens {
 			next++
 			args = append(args, "%"+escapePostgresLike(tok)+"%")
-			ors = append(ors, fmt.Sprintf("(a.title_pinyin || ' ' || a.body_pinyin || ' ' || a.tags_pinyin) LIKE $%d", next))
+			ors = append(ors, fmt.Sprintf("((a.title_pinyin || ' ' || a.body_pinyin || ' ' || a.tags_pinyin) LIKE $%d OR (a.title_initials || ' ' || a.body_initials || ' ' || a.tags_initials) LIKE $%d)", next, next))
 		}
+		// Token-wise AND; each token may match full pinyin or initials. Both
+		// concatenated expressions have GIN trigram indexes in migration 0061.
 		pinyinFilter = "(" + strings.Join(ors, " AND ") + ")"
 	}
 	sql := strings.Replace(phase2SupplementSQLBase, "__TERM_FILTER__", termFilter, 1)
@@ -996,6 +1016,12 @@ func (c *Community) loadPhase2SupplementalCandidates(ctx context.Context, tx pgx
 			item.ExpansionSource = "pinyin"
 		}
 		hits := titleHits + bodyHits + tagHits + aliasHits
+		// Match the offline pipeline: multi-content full-dictionary queries
+		// require a strong supplement match so weak one-field matches cannot
+		// dilute dense semantic/grouping results.
+		if searchrelevance.MultiContentFullDictionaryQuery(analysis) && hits < 3 {
+			continue
+		}
 		weight := cfg.ExpansionWeight + 0.12*float64(hits-1)
 		if pinyinMatch && weight < cfg.TypoWeight {
 			weight = cfg.TypoWeight
@@ -1029,19 +1055,17 @@ func verifyPhase2SupplementMatch(analysis searchrelevance.QueryAnalysis, title, 
 		text := title + " " + strings.Join(tags, " ") + " " + body
 		py := searchrelevance.PinyinFull(text)
 		pyInitials := searchrelevance.PinyinInitials(text)
-		allFull, allInitials := true, true
+		allMatch := true
 		for _, tok := range analysis.PinyinTokens {
 			if len(tok) < 2 {
 				continue
 			}
-			if !strings.Contains(py, tok) {
-				allFull = false
-			}
-			if !strings.Contains(pyInitials, tok) {
-				allInitials = false
+			if !strings.Contains(py, tok) && !strings.Contains(pyInitials, tok) {
+				allMatch = false
+				break
 			}
 		}
-		if allFull || allInitials {
+		if allMatch {
 			return true
 		}
 	}

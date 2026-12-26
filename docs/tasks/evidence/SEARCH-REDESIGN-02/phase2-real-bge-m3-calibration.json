@@ -226,8 +226,8 @@
   "phase2": {
     "colloquial": {
       "queries": 12,
-      "ndcgAt10": 0.7374771851577081,
-      "ndcgAt20": 0.7710116301220555,
+      "ndcgAt10": 0.722510065850433,
+      "ndcgAt20": 0.764485999286396,
       "recallAt50": 0.9791666666666666,
       "mrrAt10": 0.7708333333333334,
       "zeroResultRate": 0,
@@ -286,8 +286,8 @@
     },
     "overall": {
       "queries": 86,
-      "ndcgAt10": 0.7999780830901985,
-      "ndcgAt20": 0.8109665064894702,
+      "ndcgAt10": 0.7978896478380206,
+      "ndcgAt20": 0.8100559533496107,
       "recallAt50": 0.8808139534883721,
       "mrrAt10": 0.8149224806201549,
       "zeroResultRate": 0.11627906976744186,
@@ -350,8 +350,8 @@
   },
   "phase2Overall": {
     "queries": 86,
-    "ndcgAt10": 0.7999780830901985,
-    "ndcgAt20": 0.8109665064894702,
+    "ndcgAt10": 0.7978896478380206,
+    "ndcgAt20": 0.8100559533496107,
     "recallAt50": 0.8808139534883721,
     "mrrAt10": 0.8149224806201549,
     "zeroResultRate": 0.11627906976744186,
@@ -386,7 +386,7 @@
     "pinyinTop10Improvement": 11,
     "pinyinZeroResultDrop": 0.9166666666666666,
     "pinyinPass": true,
-    "overallNdcgImprovement": 0.2965224853262339,
+    "overallNdcgImprovement": 0.293137763518435,
     "overallRecallNoDecrease": true,
     "overallPass": true,
     "garbagePass": true,

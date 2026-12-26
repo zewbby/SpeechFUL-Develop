@@ -55,6 +55,8 @@ CREATE TABLE c_posts.post_search_alias_documents (
 );
 CREATE INDEX post_search_alias_documents_pinyin_trgm_idx ON c_posts.post_search_alias_documents
     USING gin ((title_pinyin || ' ' || body_pinyin || ' ' || tags_pinyin) public.gin_trgm_ops);
+CREATE INDEX post_search_alias_documents_initials_trgm_idx ON c_posts.post_search_alias_documents
+    USING gin ((title_initials || ' ' || body_initials || ' ' || tags_initials) public.gin_trgm_ops);
 CREATE INDEX post_search_alias_documents_alias_trgm_idx ON c_posts.post_search_alias_documents
     USING gin (alias_text public.gin_trgm_ops);
 CREATE INDEX post_search_alias_documents_alias_key_trgm_idx ON c_posts.post_search_alias_documents

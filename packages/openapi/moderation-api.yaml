@@ -1329,8 +1329,9 @@ paths:
       summary: Configure the phase-two query-understanding/rerank A/B experiment
       description: Ordinary ADMIN role required. Treatment accounts receive phase-two understanding/rerank;
         control accounts keep the phase-one hybrid configuration. Assignment is deterministic by experiment name and
-        account id with a whitelist override. Changes are process-local (same coordination constraint as rollout),
-        audited, and reversible by setting enabled=false or treatmentPercent=0.
+        account id with a whitelist override. enabled=false explicitly rolls all accounts back to phase-one hybrid
+        (control) and changes the cursor binding so old phase-two cursors become invalid; re-enabling restores the
+        supplied assignment. Changes are process-local (same coordination constraint as rollout) and audited.
       security:
       - bearerAuth: []
       requestBody:

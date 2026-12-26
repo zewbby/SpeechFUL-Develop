@@ -17,7 +17,7 @@ concurrency:
 jobs:
   feed-postgres:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,6 +55,7 @@ jobs:
           test -z "$(gofmt -l internal/authprivacyhttp/post_share*.go internal/authprivacyhttp/endpoints.go internal/authprivacyhttp/posts_endpoints.go internal/authprivacyhttp/endtoend_postgres_test.go internal/authprivacyruntime/server.go)"
           test -z "$(gofmt -l internal/authprivacy/community_post_reposts*.go internal/authprivacyhttp/post_reposts*.go internal/posts/reposts.go)"
           test -z "$(gofmt -l internal/rankings internal/authprivacy/community_rank*.go internal/authprivacyhttp/rankings*.go internal/authprivacyruntime/rankings*.go)"
+          test -z "$(gofmt -l internal/searchrelevance)"
           go build -mod=readonly ./...
           go vet -mod=readonly ./...
       - name: Real SQL, migration upgrade, least privilege and TLS HTTP regression
@@ -66,6 +67,16 @@ jobs:
           export FEED_GOOSE="$(go env GOPATH)/bin/goose"
           export POST_MEDIA_PYTHON="$RUNNER_TEMP/feed-image-python/bin/python"
           export POST_MEDIA_FIXTURES="$RUNNER_TEMP/feed-media-fixtures"
+          sh services/api/authlab/run-feed-isolated.sh
+      - name: Phase-two search PostgreSQL regression, initials, experiments, feedback and runtime role
+        env:
+          PGPORT: '55439'
+          FEED_TEST_PATTERN: '^(TestPhase2.*|TestHybrid.*|TestPostSchema.*|TestModerationLifecycleCommonCStartupWithoutFeaturesPostgres)$'
+          FEED_TEST_TIMEOUT: '20m'
+          FEED_TEST_RACE: '0'
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          export FEED_GOOSE="$(go env GOPATH)/bin/goose"
           sh services/api/authlab/run-feed-isolated.sh
       - name: Independent checkpoint, cancellation, recovery and C/V Gate regression
         env:

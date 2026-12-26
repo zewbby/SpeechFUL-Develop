@@ -825,7 +825,7 @@ func (b *boundary) postFailure(w http.ResponseWriter, err error) {
 		}
 		if status == 0 {
 			switch failure.Code {
-			case "COMMAND_CONFLICT", "COMMAND_SEALED", "RESULT_EXPIRED", "SEARCH_NOT_PREWARMED":
+			case "COMMAND_CONFLICT", "COMMAND_SEALED", "RESULT_EXPIRED", "SEARCH_NOT_PREWARMED", "SEARCH_FEEDBACK_DISABLED":
 				status = 409
 			case "CURSOR_INVALID", "MALFORMED_REQUEST", "SEARCH_CONFIGURATION_INVALID":
 				status = 400

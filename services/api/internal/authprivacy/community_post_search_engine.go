@@ -44,6 +44,7 @@ type searchServices struct {
 
 	experimentMu               sync.RWMutex
 	experimentEnabled          bool
+	experimentRollback         bool
 	experimentName             string
 	experimentTreatmentPercent int
 	experimentAccounts         map[string]bool
