@@ -3,7 +3,7 @@
 - 模式：常规
 - 负责人／状态维护人：当前 Session（ZCode）
 - 执行 Session（指挥模式）：无
-- 分支／Worktree／PR：`codex/feat/search-understanding-rerank`；工作区 `C:\Users\24237\.zcode\workspace\default\SpeechFUL-Develop-phase2`；基线 `origin/main` @ `0c0f4c7`（阶段一 PR #57 合并提交；`git fetch origin` 因网络不可达失败，本地 `origin/main` 已在 `0c0f4c7`）；首轮实现提交 `5987991f2606a5f1e515cf7fd1776cf9fd8efe38`、任务记录提交 `21a68b8`；复核返工本地提交见最终报告/`git log`；**未 push、未建 PR、未合并、未部署**
+- 分支／Worktree／PR：`codex/feat/search-understanding-rerank`；工作区 `C:\Users\24237\.zcode\workspace\default\SpeechFUL-Develop-phase2`；基线 `origin/main` @ `0c0f4c7`（阶段一 PR #57 合并提交；`git fetch origin` 因网络不可达失败，本地 `origin/main` 已在 `0c0f4c7`）；首轮实现提交 `5987991f2606a5f1e515cf7fd1776cf9fd8efe38`、任务记录提交 `21a68b8`；复核返工实现/资产/证据提交 `738e2d8eea2dbccf462d69638955bc4cfc922cd0`（本地；本任务记录更新随后提交，见 `git log`）；**未 push、未建 PR、未合并、未部署**
 - 授权依据与边界：用户 2026-12-25 阶段二指令 + 2026-12-26 复核返工指令；只做阶段二，不混入阶段三/四（评论/OCR/结构化筛选分面/用户搜索/百万级/多模态/全局个性化）；允许本地提交；**不 push、不建 PR、不合并、不部署**；保留已有工作；不提交凭据/模型权重/Ollama 二进制/日志/缓存；外部托管模型/API 未授权、未调用；重排仅本地确定性 stub + 本地 `httptest` HTTP 适配器；阶段一 `search-eval-v2` 资产原始内容未修改；新增阶段二/组合/独立标注资产独立版本、校准/留出归一化文本互不重叠；模型/词典/阈值变化重跑报告。
 - 更新日期：2026-12-26
 - 状态：首轮实现 + 复核返工已完成并本地提交；验证分项：Go 静态/单元/竞态、OpenAPI/契约、冻结理解标注集（含独立标注集）、真实本地 Ollama bge-m3 校准/留出 + v2 回归 + 合并 holdout、迁移/授权/角色审计、真实 PG 阶段二/阶段一回归与复核场景、10 万性能见验证摘要；Flutter analyze/test 因环境无 SDK 未执行（BLOCKED/NOT_RUN）；真实线上 A/B/影子流量未执行（NOT_RUN）；外部托管/真实神经重排未执行（NOT_RUN）；未合并/未发布。
@@ -88,7 +88,7 @@
 
 | 项目 | 被测版本／环境 | 结果与证据 |
 | --- | --- | --- |
-| 实现 | 首轮 `5987991` + 复核返工工作区（本地提交见 `git log`） | 阶段二全部范围与复核 P1/P2/P3 修复已完成 |
+| 实现 | 首轮 `5987991` + 复核返工 `738e2d8eea2dbccf462d69638955bc4cfc922cd0`（本地） | 阶段二全部范围与复核 P1/P2/P3 修复已完成 |
 | 验证 | WSL2/Go 1.22.2/PG 16.16/本地 Ollama bge-m3；复核返工最终代码 | Go build/vet/单元/竞态 PASS；OpenAPI 13/13 + 契约 30 ops PASS；真实模型校准/留出/v2/合并报告 PASS（均 allPass）；PG 隔离回归 41 PASS/0 FAIL/2 SKIP（19 子测试 PASS）；Goose 62 + grant + 角色审计 AUDIT_OK/RUNTIME_OK；100k 性能 accepted/phase2Accepted/latestAccepted 均 true 且保留 rawSamples；详见 `docs/tasks/evidence/SEARCH-REDESIGN-02/verification-summary.md`；真实线上流量/真实神经重排/Flutter 未执行项如实标注 |
 
 ## 阻碍与下一步
