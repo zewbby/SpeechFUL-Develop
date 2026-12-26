@@ -1,0 +1,651 @@
+{
+  "version": "search-understanding-independent-v1",
+  "queries": [
+    {
+      "id": "ind-cal-001",
+      "split": "calibration",
+      "text": "求购二手山地车 预算300元以内",
+      "expected": {
+        "extractions": [
+          "condition:二手",
+          "price:max=300"
+        ],
+        "negations": [],
+        "intent": "buy"
+      }
+    },
+    {
+      "id": "ind-cal-002",
+      "split": "calibration",
+      "text": "大一上学期高等数学教材九成新",
+      "expected": {
+        "extractions": [
+          "condition:九成新",
+          "grade:大一",
+          "semester:上"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-003",
+      "split": "calibration",
+      "text": "图书馆台灯50元不要二手",
+      "expected": {
+        "extractions": [
+          "building:图书馆",
+          "condition:二手",
+          "price:max=50"
+        ],
+        "negations": [
+          "二手"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-004",
+      "split": "calibration",
+      "text": "宿舍空调800-1200元",
+      "expected": {
+        "extractions": [
+          "building:宿舍",
+          "price:max=1200",
+          "price:min=800"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-005",
+      "split": "calibration",
+      "text": "西门拼车今晚",
+      "expected": {
+        "extractions": [
+          "time:今晚"
+        ],
+        "negations": [],
+        "intent": "carpool"
+      }
+    },
+    {
+      "id": "ind-cal-006",
+      "split": "calibration",
+      "text": "大二下羽毛球拍30块",
+      "expected": {
+        "extractions": [
+          "grade:大二",
+          "semester:下",
+          "price:max=30"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-007",
+      "split": "calibration",
+      "text": "东区快递站失物招领",
+      "expected": {
+        "extractions": [
+          "building:东区",
+          "building:快递站"
+        ],
+        "negations": [],
+        "intent": "lost_found"
+      }
+    },
+    {
+      "id": "ind-cal-008",
+      "split": "calibration",
+      "text": "MATH-203高等数学教材转让",
+      "expected": {
+        "extractions": [
+          "course_code:MATH203"
+        ],
+        "negations": [],
+        "intent": "sell"
+      }
+    },
+    {
+      "id": "ind-cal-009",
+      "split": "calibration",
+      "text": "HN-2027-0042",
+      "expected": {
+        "extractions": [
+          "identifier:HN-2027-0042"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-010",
+      "split": "calibration",
+      "text": "图书馆三楼安静自习座位",
+      "expected": {
+        "extractions": [
+          "building:图书馆"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-011",
+      "split": "calibration",
+      "text": "大四毕业二手教材20元",
+      "expected": {
+        "extractions": [
+          "condition:二手",
+          "grade:大四",
+          "price:max=20"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-012",
+      "split": "calibration",
+      "text": "只收全新台灯不要二手",
+      "expected": {
+        "extractions": [
+          "condition:全新",
+          "condition:二手"
+        ],
+        "negations": [
+          "二手"
+        ],
+        "intent": "buy"
+      }
+    },
+    {
+      "id": "ind-cal-013",
+      "split": "calibration",
+      "text": "有没有人知道图书馆占座规则",
+      "expected": {
+        "extractions": [
+          "building:图书馆"
+        ],
+        "negations": [],
+        "intent": "help"
+      }
+    },
+    {
+      "id": "ind-cal-014",
+      "split": "calibration",
+      "text": "求购自行车不要已售预算150以内",
+      "expected": {
+        "extractions": [
+          "price:max=150",
+          "status:已售"
+        ],
+        "negations": [
+          "已售"
+        ],
+        "intent": "buy"
+      }
+    },
+    {
+      "id": "ind-cal-015",
+      "split": "calibration",
+      "text": "9成新电风扇35元西区3舍",
+      "expected": {
+        "extractions": [
+          "condition:九成新",
+          "price:max=35",
+          "building:西区",
+          "building:3舍"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-016",
+      "split": "calibration",
+      "text": "拼车周五晚上北门",
+      "expected": {
+        "extractions": [
+          "time:周五",
+          "time:晚上"
+        ],
+        "negations": [],
+        "intent": "carpool"
+      }
+    },
+    {
+      "id": "ind-cal-017",
+      "split": "calibration",
+      "text": "周末篮球组队缺人",
+      "expected": {
+        "extractions": [
+          "time:周末"
+        ],
+        "negations": [],
+        "intent": "team"
+      }
+    },
+    {
+      "id": "ind-cal-018",
+      "split": "calibration",
+      "text": "期末考试安排求助",
+      "expected": {
+        "extractions": [
+          "time:期末"
+        ],
+        "negations": [],
+        "intent": "help"
+      }
+    },
+    {
+      "id": "ind-cal-019",
+      "split": "calibration",
+      "text": "预算1000",
+      "expected": {
+        "extractions": [
+          "price:max=1000"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-020",
+      "split": "calibration",
+      "text": "2026考研",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-021",
+      "split": "calibration",
+      "text": "3-4人拼单，预算50元",
+      "expected": {
+        "extractions": [
+          "price:max=50"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-022",
+      "split": "calibration",
+      "text": "1000出",
+      "expected": {
+        "extractions": [
+          "price:max=1000"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-023",
+      "split": "calibration",
+      "text": "价格1000手机",
+      "expected": {
+        "extractions": [
+          "price:max=1000"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-024",
+      "split": "calibration",
+      "text": "除了二手以外都可以",
+      "expected": {
+        "extractions": [
+          "condition:二手"
+        ],
+        "negations": [
+          "二手"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-cal-025",
+      "split": "calibration",
+      "text": "未售出校园卡",
+      "expected": {
+        "extractions": [
+          "status:在售"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-001",
+      "split": "holdout",
+      "text": "求购九成新自行车预算200元",
+      "expected": {
+        "extractions": [
+          "condition:九成新",
+          "price:max=200"
+        ],
+        "negations": [],
+        "intent": "buy"
+      }
+    },
+    {
+      "id": "ind-hold-002",
+      "split": "holdout",
+      "text": "大二下学期大学英语课本",
+      "expected": {
+        "extractions": [
+          "grade:大二",
+          "semester:下"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-003",
+      "split": "holdout",
+      "text": "食堂附近台灯30元",
+      "expected": {
+        "extractions": [
+          "building:食堂",
+          "price:max=30"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-004",
+      "split": "holdout",
+      "text": "宿舍电风扇50-80元不要二手",
+      "expected": {
+        "extractions": [
+          "building:宿舍",
+          "condition:二手",
+          "price:max=80",
+          "price:min=50"
+        ],
+        "negations": [
+          "二手"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-005",
+      "split": "holdout",
+      "text": "南门拼车周末回家",
+      "expected": {
+        "extractions": [
+          "time:周末"
+        ],
+        "negations": [],
+        "intent": "carpool"
+      }
+    },
+    {
+      "id": "ind-hold-006",
+      "split": "holdout",
+      "text": "大三上学期收纳箱15块",
+      "expected": {
+        "extractions": [
+          "grade:大三",
+          "semester:上",
+          "price:max=15"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-007",
+      "split": "holdout",
+      "text": "西区浴室失物招领",
+      "expected": {
+        "extractions": [
+          "building:西区",
+          "building:浴室"
+        ],
+        "negations": [],
+        "intent": "lost_found"
+      }
+    },
+    {
+      "id": "ind-hold-008",
+      "split": "holdout",
+      "text": "PHYS101大学物理教材出售",
+      "expected": {
+        "extractions": [
+          "course_code:PHYS101"
+        ],
+        "negations": [],
+        "intent": "sell"
+      }
+    },
+    {
+      "id": "ind-hold-009",
+      "split": "holdout",
+      "text": "HN-2028-1010",
+      "expected": {
+        "extractions": [
+          "identifier:HN-2028-1010"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-010",
+      "split": "holdout",
+      "text": "北区图书馆自习",
+      "expected": {
+        "extractions": [
+          "building:北区",
+          "building:图书馆"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-011",
+      "split": "holdout",
+      "text": "研一新生二手教材25元",
+      "expected": {
+        "extractions": [
+          "condition:二手",
+          "grade:研一",
+          "price:max=25"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-012",
+      "split": "holdout",
+      "text": "不要二手只想要全新台灯",
+      "expected": {
+        "extractions": [
+          "condition:二手",
+          "condition:全新"
+        ],
+        "negations": [
+          "二手"
+        ],
+        "intent": "buy"
+      }
+    },
+    {
+      "id": "ind-hold-013",
+      "split": "holdout",
+      "text": "请问校园网断网怎么办",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "help"
+      }
+    },
+    {
+      "id": "ind-hold-014",
+      "split": "holdout",
+      "text": "求购台灯拒绝二手预算80元",
+      "expected": {
+        "extractions": [
+          "condition:二手",
+          "price:max=80"
+        ],
+        "negations": [
+          "二手"
+        ],
+        "intent": "buy"
+      }
+    },
+    {
+      "id": "ind-hold-015",
+      "split": "holdout",
+      "text": "8成新台灯20元东区3舍",
+      "expected": {
+        "extractions": [
+          "condition:八成新",
+          "price:max=20",
+          "building:东区",
+          "building:3舍"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-016",
+      "split": "holdout",
+      "text": "拼车明天早上机场",
+      "expected": {
+        "extractions": [
+          "time:明天",
+          "time:早上"
+        ],
+        "negations": [],
+        "intent": "carpool"
+      }
+    },
+    {
+      "id": "ind-hold-017",
+      "split": "holdout",
+      "text": "周五约球三缺一",
+      "expected": {
+        "extractions": [
+          "time:周五"
+        ],
+        "negations": [],
+        "intent": "team"
+      }
+    },
+    {
+      "id": "ind-hold-018",
+      "split": "holdout",
+      "text": "高数期末怎么复习",
+      "expected": {
+        "extractions": [
+          "time:期末"
+        ],
+        "negations": [],
+        "intent": "help"
+      }
+    },
+    {
+      "id": "ind-hold-019",
+      "split": "holdout",
+      "text": "预算800",
+      "expected": {
+        "extractions": [
+          "price:max=800"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-020",
+      "split": "holdout",
+      "text": "2027考研",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-021",
+      "split": "holdout",
+      "text": "2-3人拼单，预算120元",
+      "expected": {
+        "extractions": [
+          "price:max=120"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-022",
+      "split": "holdout",
+      "text": "500出",
+      "expected": {
+        "extractions": [
+          "price:max=500"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-023",
+      "split": "holdout",
+      "text": "售价600平板",
+      "expected": {
+        "extractions": [
+          "price:max=600"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-024",
+      "split": "holdout",
+      "text": "非全新自行车",
+      "expected": {
+        "extractions": [
+          "condition:全新"
+        ],
+        "negations": [
+          "全新"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "ind-hold-025",
+      "split": "holdout",
+      "text": "未售出台灯",
+      "expected": {
+        "extractions": [
+          "status:在售"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    }
+  ]
+}

@@ -343,6 +343,10 @@ func (c *Community) RunSearchVectorWorker(ctx context.Context) {
 				slog.Warn("post_search_sign_index_refresh_failed")
 			}
 			c.refreshDictionaryIfChanged(stepCtx)
+			if err := c.RefreshSearchAliasDocuments(stepCtx, 4); err != nil {
+				slog.Warn("post_search_alias_backfill_failed")
+			}
+			c.pruneSearchFeedbackIfDue(stepCtx)
 			_, _, _ = c.ReclaimExpiredSearchVectorTasks(stepCtx)
 			for i := 0; i < cfg.WorkerBatch; i++ {
 				if stepCtx.Err() != nil {

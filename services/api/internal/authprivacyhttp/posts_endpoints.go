@@ -275,13 +275,15 @@ func (b *boundary) communityPostsPublic(w http.ResponseWriter, r *http.Request, 
 		b.postBad(w, errMalformed)
 		return
 	}
-	if values := r.Header.Values("X-Search-Suggestion"); len(values) > 1 || len(values) == 1 && values[0] != "v1" {
-		b.postBad(w, errMalformed)
-		return
+	if route.kind == postSearchRoute {
+		if values := r.Header.Values("X-Search-Suggestion"); len(values) > 1 || len(values) == 1 && values[0] != "v1" {
+			b.postBad(w, errMalformed)
+			return
+		}
+		route.includeSuggestion = r.Header.Get("X-Search-Suggestion") == "v1"
 	}
 	route.includeTags = r.Header.Get("X-Post-Tags") == "v1" || route.kind == postTagRoute || route.kind == postTagSuggestionsRoute
 	route.includeExplanation = r.Header.Get("X-Search-Explanation") == "v1"
-	route.includeSuggestion = r.Header.Get("X-Search-Suggestion") == "v1"
 	if !route.allows(r.Method) {
 		w.Header().Set("Allow", route.methods)
 		b.postFail(w, 405, "MALFORMED_REQUEST", 0)

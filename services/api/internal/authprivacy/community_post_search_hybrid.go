@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
@@ -829,6 +830,7 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 
 	lexStart := time.Now()
 	literal, trgmFallback, err := c.loadHybridLiteralCandidates(workCtx, tx, literalQuery, account, position.Ceiling, preferences, cfg)
+	var phase2Supplement []searchrelevance.LiteralCandidate
 	if err == nil && phase2Active && analysis.Route != searchrelevance.RouteIdentifier && analysis.Route != searchrelevance.RouteGarbage &&
 		(len(analysis.RecallTerms) > 0 || len(analysis.PinyinTokens) > 0) {
 		if _, spErr := tx.Exec(ctx, `SAVEPOINT search_phase2_supplement`); spErr != nil {
@@ -850,7 +852,7 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 				for _, sc := range supp {
 					if !seen[sc.PostID] {
 						seen[sc.PostID] = true
-						literal = append(literal, sc)
+						phase2Supplement = append(phase2Supplement, sc)
 					}
 				}
 			}
@@ -867,6 +869,7 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 	embeddingMS := sem.embeddingDuration
 	embMeta := sem.embMeta
 	if sem.embedErr != nil {
+		literal = append(literal, phase2Supplement...)
 		fallback, ferr := c.preparePostSearchBound(ctx, account, query, at, searchPrepareBinding{mode: searchrelevance.ModeLexicalFallback, requestMode: requestMode, bind: true})
 		if ferr != nil {
 			return fallback, ferr
@@ -888,33 +891,60 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 	}
 	semantic := sem.candidates
 	semanticMS := sem.semanticDuration
+	phase2Supplement = searchrelevance.FilterPhase2SupplementCandidates(phase2Supplement, semantic, analysis)
+	literal = append(literal, phase2Supplement...)
 	fusionStart := time.Now()
 	fused := searchrelevance.Fuse(literal, semantic, searchrelevance.FusionConfigFrom(cfg))
 	fusionMS := time.Since(fusionStart)
 
 	rerankStatus, rerankReason, rerankUsed := "", "", false
 	rerankMS := 0.0
+	var rerankNormalized map[string]float64
+	rankingFallback := false
 	if phase2Active && len(fused) > 0 {
-		topN := cfg.RerankTopN
-		if topN > len(fused) {
-			topN = len(fused)
-		}
-		ids := make([]string, 0, topN)
-		for i := 0; i < topN; i++ {
-			ids = append(ids, fused[i].PostID)
-		}
-		content, contentErr := c.loadPhase2Content(ctx, ids, account, query, position.Ceiling, preferences)
-		if contentErr != nil {
-			slog.Warn("post_search_phase2_content_fallback", "reason", "content_query_failed")
-			rerankStatus, rerankReason = searchrelevance.RerankStatusError, "content_error"
-		} else {
-			for i := 0; i < topN; i++ {
-				if doc, ok := content[fused[i].PostID]; ok {
+		// Load metadata for the whole fused candidate pool before rerank and
+		// before diversity/status/freshness adjustments and final clipping, so
+		// topN-outside duplicates cannot bypass caps/status penalties.
+		needContent := cfg.RerankEnabled || cfg.DiversityEnabled
+		metadataOK := true
+		if needContent {
+			ids := make([]string, 0, len(fused))
+			for i := range fused {
+				ids = append(ids, fused[i].PostID)
+			}
+			content, contentErr := c.loadPhase2Content(ctx, ids, account, query, position.Ceiling, preferences)
+			if contentErr != nil {
+				metadataOK = false
+				rerankStatus, rerankReason = searchrelevance.RerankStatusError, "content_error"
+				slog.Warn("post_search_phase2_content_fallback", "reason", "content_query_failed")
+			} else {
+				missing := false
+				for i := range fused {
+					doc, ok := content[fused[i].PostID]
+					if !ok {
+						missing = true
+						break
+					}
 					fused[i].Title, fused[i].Body, fused[i].Tags, fused[i].AuthorID = doc.title, doc.body, doc.tags, doc.authorID
 				}
+				if missing {
+					metadataOK = false
+					rerankStatus, rerankReason = searchrelevance.RerankStatusError, "content_missing"
+					slog.Warn("post_search_phase2_content_fallback", "reason", "content_missing")
+				}
 			}
+		}
+		if !metadataOK {
+			// Explicitly fall back to pre-rerank fusion ordering instead of
+			// silently applying diversity/status penalties without metadata.
+			rankingFallback = true
+		} else {
 			if cfg.RerankEnabled && analysis.RerankAllowed && c.posts.search.reranker != nil {
-				req := searchrelevance.RerankRequest{Query: analysis, Model: c.posts.search.reranker.ClientName()}
+				topN := cfg.RerankTopN
+				if topN > len(fused) {
+					topN = len(fused)
+				}
+				req := searchrelevance.RerankRequest{Query: analysis, Model: c.posts.search.reranker.ClientName(), AccountID: account.String()}
 				req.Candidates = make([]searchrelevance.RerankCandidate, 0, topN)
 				for i := 0; i < topN; i++ {
 					fc := fused[i]
@@ -927,6 +957,7 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 				rerankStatus, rerankReason = out.Status, out.Reason
 				rerankMS = float64(out.Latency.Microseconds()) / 1000
 				if out.Status == searchrelevance.RerankStatusOK && len(out.Normalized) > 0 {
+					rerankNormalized = out.Normalized
 					searchrelevance.ApplyRerank(fused, out.Normalized, cfg.RerankScoreScale)
 					rerankUsed = true
 					for i := range fused {
@@ -938,6 +969,16 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 				}
 			}
 			fused, _ = searchrelevance.AdjustRanking(fused, analysis, cfg, at)
+		}
+	}
+	if phase2Active {
+		rankBinding := searchRankBinding(analysis, rerankStatus, rerankUsed, rerankNormalized)
+		if query.Cursor != "" {
+			if position.SearchRankBinding != rankBinding {
+				return prepared, posts.ErrCursorInvalid
+			}
+		} else {
+			position.SearchRankBinding = rankBinding
 		}
 	}
 
@@ -955,6 +996,12 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 		mode = searchrelevance.ModeTrgmFallback
 		degraded = true
 		reason = "trgm_fallback"
+	}
+	if rankingFallback {
+		degraded = true
+		if reason == "" {
+			reason = "phase2_ranking_fallback"
+		}
 	}
 	position.SearchGroups = strings.Join(groupOrder, ",")
 	position.SearchMode = mode
@@ -1242,6 +1289,27 @@ func truncateRerankBody(body string) string {
 		return body
 	}
 	return string(r[:800])
+}
+
+func searchRankBinding(analysis searchrelevance.QueryAnalysis, rerankStatus string, rerankUsed bool, normalized map[string]float64) string {
+	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "%s|%s|%v|", analysisFingerprintString(analysis), rerankStatus, rerankUsed)
+	if len(normalized) > 0 {
+		keys := make([]string, 0, len(normalized))
+		for id := range normalized {
+			keys = append(keys, id)
+		}
+		sort.Strings(keys)
+		for _, id := range keys {
+			_, _ = fmt.Fprintf(h, "%s=%.12g;", id, normalized[id])
+		}
+	}
+	sum := h.Sum(nil)
+	return base64.RawURLEncoding.EncodeToString(sum[:16])
+}
+
+func analysisFingerprintString(analysis searchrelevance.QueryAnalysis) string {
+	return searchrelevance.QueryAnalysisFingerprint(analysis)
 }
 
 func (c *Community) rerankerName() string {

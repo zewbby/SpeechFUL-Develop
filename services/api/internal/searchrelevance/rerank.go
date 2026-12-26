@@ -26,6 +26,7 @@ const (
 	RerankStatusInvalid = "invalid"
 	RerankStatusCircuit = "circuit_open"
 	RerankStatusSkipped = "skipped"
+	RerankStatusBudget  = "budget_rejected"
 )
 
 var (
@@ -53,6 +54,7 @@ type RerankRequest struct {
 	Query      QueryAnalysis
 	Candidates []RerankCandidate
 	Model      string
+	AccountID  string
 }
 
 // RerankResult is the model score for one candidate (higher is more relevant).
@@ -689,6 +691,7 @@ type RerankerService struct {
 	cfg     Config
 	client  Reranker
 	breaker *CircuitBreaker
+	budget  *Budget
 	metrics *Metrics
 
 	mu         sync.Mutex
@@ -719,7 +722,8 @@ func NewRerankerService(cfg Config, client Reranker, metrics *Metrics) (*Reranke
 			ConsecutiveFailures: e.BreakerFailureThreshold, Window: e.BreakerWindow(),
 			FailureRate: e.BreakerFailureRate, MinSamples: e.BreakerMinSamples, OpenDuration: e.BreakerOpen(),
 		}),
-		cache: make(map[string]rerankCacheEntry), inflight: make(map[string]*rerankFlight),
+		budget: NewBudget(e.RerankGlobalQPS, e.RerankAccountQPS, e.RerankMaxInFlight),
+		cache:  make(map[string]rerankCacheEntry), inflight: make(map[string]*rerankFlight),
 		now: time.Now,
 	}
 	s.breaker.SetOnTransition(func(from, to BreakerState) {
@@ -759,9 +763,54 @@ func (s *RerankerService) BreakerState() string {
 	return string(s.breaker.State())
 }
 
+// ClearCache drops cached rerank scores (used when the runtime dictionary
+// snapshot changes; cache keys also include the dictionary digest).
+func (s *RerankerService) ClearCache() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.cache = make(map[string]rerankCacheEntry)
+	s.cacheOrder = nil
+	s.mu.Unlock()
+}
+
+func (s *RerankerService) BudgetSnapshot() BudgetSnapshot {
+	if s == nil || s.budget == nil {
+		return BudgetSnapshot{}
+	}
+	return s.budget.Snapshot()
+}
+
+// QueryAnalysisFingerprint exposes the deterministic analysis fingerprint for
+// cache keys and cursor ranking bindings.
+func QueryAnalysisFingerprint(a QueryAnalysis) string { return queryAnalysisFingerprint(a) }
+
+func queryAnalysisFingerprint(a QueryAnalysis) string {
+	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "dv=%s\x1fdg=%s\x1froute=%s\x1fintent=%s\x1fq=%s\x1flit=%s\x1fphrase=%s",
+		a.DictionaryVersion, a.DictionaryDigest, a.Route, a.Intent, a.Normalized, a.LiteralKeyword, a.QuotedPhrase)
+	for _, tag := range a.Structured.Tags {
+		_, _ = fmt.Fprintf(h, "\x1ft=%s", tag)
+	}
+	for _, neg := range a.Negations {
+		_, _ = fmt.Fprintf(h, "\x1fn=%s", neg.Normalized)
+	}
+	for _, ex := range a.Expansions {
+		_, _ = fmt.Fprintf(h, "\x1fe=%s:%.6f:%s", ex.Term, ex.Weight, ex.Source)
+	}
+	for _, tok := range a.PinyinTokens {
+		_, _ = fmt.Fprintf(h, "\x1fp=%s", tok)
+	}
+	for _, s := range a.SuggestedTerms {
+		_, _ = fmt.Fprintf(h, "\x1fs=%s", s)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:32]
+}
+
 func rerankCacheKey(model string, req RerankRequest) (string, string) {
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%s\x1f%s\x1f%s\x1f%d", model, req.Query.Normalized, req.Query.LiteralKeyword, len(req.Candidates))
+	_, _ = fmt.Fprintf(h, "%s\x1f%s\x1f%s\x1f%d\x1fa=%s", model, req.Query.Normalized, req.Query.LiteralKeyword, len(req.Candidates), queryAnalysisFingerprint(req.Query))
 	for _, c := range req.Candidates {
 		_, _ = fmt.Fprintf(h, "\x1e%s\x1f%s\x1f%s\x1f%s", c.PostID, normalizePhase2(c.Title), strings.Join(c.Tags, ","), normalizePhase2(c.Body))
 	}
@@ -843,6 +892,32 @@ func (s *RerankerService) Rerank(ctx context.Context, req RerankRequest) RerankO
 		s.mu.Unlock()
 		return out
 	}
+	accountID := strings.TrimSpace(req.AccountID)
+	if accountID == "" {
+		accountID = "anonymous"
+	}
+	release, ok := func() (func(), bool) {
+		if s.budget == nil {
+			return func() {}, true
+		}
+		return s.budget.Acquire(accountID)
+	}()
+	if !ok {
+		s.breaker.ReleaseProbe()
+		out.Status = RerankStatusBudget
+		out.Reason = "rerank_budget"
+		out.Latency = s.now().Sub(start)
+		if s.metrics != nil {
+			s.metrics.RecordRerank(RerankStatusBudget, out.Latency, false)
+		}
+		flight.out = out
+		close(flight.done)
+		s.mu.Lock()
+		delete(s.inflight, key)
+		s.mu.Unlock()
+		return out
+	}
+	defer release()
 	timeout := s.cfg.RerankTimeout()
 	callCtx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -919,6 +994,9 @@ func (s *RerankerService) Rerank(ctx context.Context, req RerankRequest) RerankO
 	out.Results = scores
 	out.Normalized = normalizeRerankScores(scores)
 	out.Status = RerankStatusOK
+	if s.metrics != nil {
+		s.metrics.RecordRerankCost(s.cfg.RerankCostPerCall)
+	}
 	// Cache write with bounded capacity/TTL.
 	s.mu.Lock()
 	if len(s.cache) >= s.cfg.RerankCacheCapacity {

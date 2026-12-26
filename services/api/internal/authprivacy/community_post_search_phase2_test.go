@@ -186,10 +186,10 @@ func TestPhase2SearchUnderstandingRerankDiversityFeedbackAndAdminPostgres(t *tes
 		sum := sha256.Sum256([]byte(searchrelevance.NormalizeQuery(kw)))
 		return hex.EncodeToString(sum[:])
 	}
-	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_feedback_events WHERE event_type='search' AND query_sha256=$1`, queryHash("台登")); n < 2 {
+	if n := waitForCount(t, l.cp, `SELECT count(*) FROM c_posts.post_search_feedback_events WHERE event_type='search' AND query_sha256=$1`, 2, queryHash("台登")); n < 2 {
 		t.Fatalf("search feedback events missing: %d", n)
 	}
-	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_feedback_events WHERE event_type='search' AND re_search=true`); n < 1 {
+	if n := waitForCount(t, l.cp, `SELECT count(*) FROM c_posts.post_search_feedback_events WHERE event_type='search' AND re_search=true`, 1); n < 1 {
 		t.Fatal("re-search feedback not recorded")
 	}
 	pos := 0
@@ -246,20 +246,48 @@ func TestPhase2SearchUnderstandingRerankDiversityFeedbackAndAdminPostgres(t *tes
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = l.c.ManageSearchDictionary(ctx, admin.SessionToken, SearchDictionaryInput{
+		Action: "upsert", EntryID: "custom_math_p2", Standard: "专属高数", Aliases: []string{"专属微积分", "专属数学"},
+		Enabled: &enabled, Description: "bidirectional alias term",
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = l.c.ManageSearchDictionary(ctx, admin.SessionToken, SearchDictionaryInput{Action: "publish", Description: "publish snapshot"}); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_dictionary_versions`); n < 2 {
 		t.Fatalf("dictionary version records missing: %d", n)
 	}
-	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_debug_audit WHERE actor_account_id=$1 AND action IN ('dictionary_upsert','dictionary_publish')`, admin.AccountID); n < 2 {
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_debug_audit WHERE actor_account_id=$1 AND action IN ('dictionary_upsert','dictionary_publish')`, admin.AccountID); n < 3 {
 		t.Fatalf("dictionary audit rows missing: %d", n)
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_alias_document_state WHERE singleton AND NOT ready`); n != 1 {
+		t.Fatalf("dictionary publish did not reset alias projection readiness: %d", n)
 	}
 	customPost := phase2Publish(t, l, owner.SessionToken, identity, channels[1], "专属测试词商品", "专属测试词 详情内容", []string{"测试"})
 	processAllVectors(t, l)
+	if err := l.c.RefreshSearchAliasDocuments(ctx, 20); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_alias_document_state WHERE singleton AND ready`); n != 1 {
+		t.Fatalf("alias projection did not become ready after backfill: %d", n)
+	}
 	customPage, _ := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: "专属别名", Limit: 10})
 	if indexOfID(customPage.Items, customPost) < 0 {
 		t.Fatalf("custom dictionary alias expansion did not recall post: %+v", customPage.Items)
+	}
+	// Bidirectional alias recall: document contains one alias; query standard
+	// or a sibling alias must still recall it through alias_text.
+	customAliasPost := phase2Publish(t, l, owner.SessionToken, identity, channels[1], "专属微积分笔记", "专属微积分 复习资料", []string{"学习"})
+	processAllVectors(t, l)
+	if err := l.c.RefreshSearchAliasDocuments(ctx, 20); err != nil {
+		t.Fatal(err)
+	}
+	for _, kw := range []string{"专属高数", "专属数学"} {
+		aliasPage, _ := searchPage(t, l, reader.SessionToken, posts.SearchQuery{Keyword: kw, Limit: 20})
+		if indexOfID(aliasPage.Items, customAliasPost) < 0 {
+			t.Fatalf("bidirectional alias recall %q failed: %+v", kw, aliasPage.Items)
+		}
 	}
 
 	// A/B experiment assignment and rollback via audited admin action.
@@ -285,6 +313,9 @@ func TestPhase2SearchUnderstandingRerankDiversityFeedbackAndAdminPostgres(t *tes
 		t.Fatalf("experiment audit rows: %d", n)
 	}
 
+	if n := waitForCount(t, l.cp, `SELECT count(*) FROM c_posts.post_search_feedback_events WHERE event_type='search'`, 1); n < 1 {
+		t.Fatal("search feedback writer did not persist events")
+	}
 	metricsResp, err := l.c.ReadSearchAdminMetrics(ctx, admin.SessionToken)
 	if err != nil {
 		t.Fatal(err)

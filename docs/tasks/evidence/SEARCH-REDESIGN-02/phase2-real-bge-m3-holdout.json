@@ -1,5 +1,5 @@
 {
-  "version": "search-eval-phase2-v1",
+  "version": "search-eval-phase2-v2",
   "split": "holdout",
   "params": {
     "authorPenalty": 0.75,
@@ -224,8 +224,8 @@
   "phase2": {
     "colloquial": {
       "queries": 8,
-      "ndcgAt10": 0.8891717002850273,
-      "ndcgAt20": 0.9013980397266272,
+      "ndcgAt10": 0.9653774012700348,
+      "ndcgAt20": 0.9653774012700348,
       "recallAt50": 1,
       "mrrAt10": 1,
       "zeroResultRate": 0,
@@ -233,8 +233,8 @@
     },
     "diversity": {
       "queries": 2,
-      "ndcgAt10": 0.6569092143747177,
-      "ndcgAt20": 0.7048888765097718,
+      "ndcgAt10": 0.6172884796196428,
+      "ndcgAt20": 0.6894204052488048,
       "recallAt50": 1,
       "mrrAt10": 0.75,
       "zeroResultRate": 0,
@@ -284,12 +284,12 @@
     },
     "overall": {
       "queries": 58,
-      "ndcgAt10": 0.834227563875305,
-      "ndcgAt20": 0.8460819052280716,
-      "recallAt50": 0.896551724137931,
-      "mrrAt10": 0.8879310344827587,
-      "zeroResultRate": 0.10344827586206896,
-      "top10HitRate": 0.896551724137931,
+      "ndcgAt10": 0.8502611444774926,
+      "ndcgAt20": 0.8527484522578085,
+      "recallAt50": 0.8793103448275862,
+      "mrrAt10": 0.8706896551724138,
+      "zeroResultRate": 0.1206896551724138,
+      "top10HitRate": 0.8793103448275862,
       "exactNonDegraded": 1,
       "templateShareMean": 0.15000000000000002,
       "authorShareMean": 0.15000000000000002,
@@ -299,8 +299,8 @@
     },
     "paraphrase": {
       "queries": 8,
-      "ndcgAt10": 0.7985864878709886,
-      "ndcgAt20": 0.8603092077031841,
+      "ndcgAt10": 0.9665126992549512,
+      "ndcgAt20": 0.9665126992549512,
       "recallAt50": 1,
       "mrrAt10": 1,
       "zeroResultRate": 0,
@@ -308,12 +308,12 @@
     },
     "typo_pinyin": {
       "queries": 8,
-      "ndcgAt10": 0.9461643463462652,
-      "ndcgAt20": 0.9461643463462652,
-      "recallAt50": 1,
-      "mrrAt10": 1,
-      "zeroResultRate": 0,
-      "top10HitRate": 1
+      "ndcgAt10": 0.8281810770319247,
+      "ndcgAt20": 0.8281810770319247,
+      "recallAt50": 0.875,
+      "mrrAt10": 0.875,
+      "zeroResultRate": 0.125,
+      "top10HitRate": 0.875
     }
   },
   "baselineOverall": {
@@ -347,12 +347,12 @@
   },
   "phase2Overall": {
     "queries": 58,
-    "ndcgAt10": 0.834227563875305,
-    "ndcgAt20": 0.8460819052280716,
-    "recallAt50": 0.896551724137931,
-    "mrrAt10": 0.8879310344827587,
-    "zeroResultRate": 0.10344827586206896,
-    "top10HitRate": 0.896551724137931,
+    "ndcgAt10": 0.8502611444774926,
+    "ndcgAt20": 0.8527484522578085,
+    "recallAt50": 0.8793103448275862,
+    "mrrAt10": 0.8706896551724138,
+    "zeroResultRate": 0.1206896551724138,
+    "top10HitRate": 0.8793103448275862,
     "exactNonDegraded": 1,
     "templateShareMean": 0.15000000000000002,
     "authorShareMean": 0.15000000000000002,
@@ -361,19 +361,19 @@
     "coreTargetHitRate": 1
   },
   "routeCounts": {
-    "garbage": 5,
+    "garbage": 4,
     "identifier": 9,
     "long_natural": 15,
     "short_broad": 3,
-    "standard": 26
+    "standard": 27
   },
-  "suggestionRate": 0.22413793103448276,
-  "avgExpansions": 2.413793103448276,
-  "rerankUsed": 44,
-  "rerankSkipped": 14,
+  "suggestionRate": 0.1206896551724138,
+  "avgExpansions": 2.396551724137931,
+  "rerankUsed": 43,
+  "rerankSkipped": 15,
   "rerankStatus": {
-    "": 6,
-    "ok": 44,
+    "": 7,
+    "ok": 43,
     "skipped": 8
   },
   "acceptance": {
@@ -381,9 +381,9 @@
     "constraintNdcgImprovement": 0.5273149522549241,
     "constraintPass": true,
     "pinyinTop10Improvement": 1,
-    "pinyinZeroResultDrop": 1,
+    "pinyinZeroResultDrop": 0.875,
     "pinyinPass": true,
-    "overallNdcgImprovement": 0.248132160784873,
+    "overallNdcgImprovement": 0.2721208522027918,
     "overallRecallNoDecrease": true,
     "overallPass": true,
     "garbagePass": true,

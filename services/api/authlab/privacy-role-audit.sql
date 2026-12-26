@@ -136,7 +136,7 @@ BEGIN
               OR (relation.relname IN ('post_search_pinyin_chars','post_search_alias_documents','post_search_alias_document_state') AND privilege='SELECT')
               OR (relation.relname='post_search_dictionary_entries' AND privilege IN ('SELECT','INSERT','UPDATE'))
               OR (relation.relname='post_search_dictionary_versions' AND privilege IN ('SELECT','INSERT'))
-              OR (relation.relname='post_search_feedback_events' AND privilege IN ('SELECT','INSERT'))
+              OR (relation.relname='post_search_feedback_events' AND privilege IN ('SELECT','INSERT','DELETE'))
               OR (relation.relname='ranking_snapshots' AND privilege IN ('SELECT','INSERT','DELETE'))
               OR (relation.relname='ranking_posts' AND privilege IN ('SELECT','INSERT'))
               OR (relation.relname='ranking_channel_data' AND privilege IN ('SELECT','INSERT','DELETE'))

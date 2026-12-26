@@ -158,7 +158,7 @@ func AdjustRanking(cands []FusedCandidate, analysis QueryAnalysis, cfg Config, n
 		}
 		cands = kept
 	}
-	if e.ClosedStatusPenalty < 1 && e.ClosedStatusPenalty >= 0 && !queryWantsClosed {
+	if e.DiversityEnabled && e.ClosedStatusPenalty < 1 && e.ClosedStatusPenalty >= 0 && !queryWantsClosed {
 		for i := range cands {
 			c := &cands[i]
 			if c.Exact {
@@ -174,6 +174,10 @@ func AdjustRanking(cands []FusedCandidate, analysis QueryAnalysis, cfg Config, n
 		}
 	}
 	if e.FreshnessEnabled {
+		freshnessNow := now
+		if anchor := e.FreshnessAnchor(now); !anchor.IsZero() {
+			freshnessNow = anchor
+		}
 		for i := range cands {
 			c := &cands[i]
 			if c.Exact || c.PublishedAt.IsZero() {
@@ -190,7 +194,7 @@ func AdjustRanking(cands []FusedCandidate, analysis QueryAnalysis, cfg Config, n
 			if hours <= 0 {
 				continue
 			}
-			ageHours := now.Sub(c.PublishedAt).Hours()
+			ageHours := freshnessNow.Sub(c.PublishedAt).Hours()
 			if ageHours <= 0 {
 				continue
 			}

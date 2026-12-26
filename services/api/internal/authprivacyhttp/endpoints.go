@@ -491,6 +491,9 @@ func publicMethodAllowed(service Service, path, method string) bool {
 	if service == CommunityService && isAdminPath(path) {
 		return method == "GET"
 	}
+	if service == CommunityService && isSearchAdminPath(path) {
+		return method == http.MethodPost
+	}
 	if service == CommunityService && isModerationPath(path) {
 		route, e := parseModerationRoute(path)
 		return e == nil && strings.Contains(", "+route.method+",", ", "+method+",")

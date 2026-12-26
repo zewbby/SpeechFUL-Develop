@@ -140,8 +140,16 @@ func TestPhase2RoutesPinyinTypoSuggestionsAndBoundedExpansion(t *testing.T) {
 	if got := AnalyzeQuery("台灯", dict, cfg, now); got.Route != RouteShortBroad || math.Abs(got.SemanticMaxDist-0.55*0.7) > 1e-9 {
 		t.Fatalf("short route: %+v", got)
 	}
-	if got := AnalyzeQuery("不存在的乱码词甲乙丙", dict, cfg, now); got.Route != RouteGarbage || got.SemanticEnabled || len(got.Expansions) != 0 {
+	if got := AnalyzeQuery("asdfghjkl qwerty", dict, cfg, now); got.Route != RouteGarbage || got.SemanticEnabled || len(got.Expansions) != 0 {
 		t.Fatalf("garbage route: %+v", got)
+	}
+	// Single characters, OOV Chinese course names and ASCII English words are
+	// legitimate short/standard queries, not garbage.
+	for _, q := range []string{"学", "手电", "线性代数", "python"} {
+		got := AnalyzeQuery(q, dict, cfg, now)
+		if got.Route == RouteGarbage || !got.SemanticEnabled || !got.RerankAllowed {
+			t.Fatalf("ordinary query %q misrouted: %+v", q, got)
+		}
 	}
 	// Pinyin query resolves through dictionary pinyin and stays bounded.
 	a := AnalyzeQuery("gaoshu fuxi", dict, cfg, now)
@@ -379,7 +387,7 @@ func TestPhase2OfflineAssetsAndUnderstandingAcceptance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if assets.Manifest.Version != "search-eval-phase2-v1" || len(assets.Corpus) < 100 || len(assets.Queries) < 140 {
+	if assets.Manifest.Version != "search-eval-phase2-v2" || len(assets.Corpus) < 100 || len(assets.Queries) < 140 {
 		t.Fatalf("unexpected phase-two assets: %s docs=%d queries=%d", assets.Manifest.Version, len(assets.Corpus), len(assets.Queries))
 	}
 	// Verify v2 fixed assets were not modified.

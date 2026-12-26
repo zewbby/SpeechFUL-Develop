@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime"
 	"sort"
 	"strconv"
 	"testing"
@@ -25,6 +26,15 @@ type hybridPerfCase struct {
 	Literal   searchrelevance.PerfLatency `json:"literal"`
 	CacheHit  searchrelevance.PerfLatency `json:"hybridCacheHit"`
 	CacheMiss searchrelevance.PerfLatency `json:"hybridCacheMiss"`
+}
+
+type hybridPerfRawSample struct {
+	Phase    string  `json:"phase"`
+	Category string  `json:"category"`
+	Mode     string  `json:"mode"`
+	Round    int     `json:"round"`
+	Index    int     `json:"index"`
+	Ms       float64 `json:"ms"`
 }
 
 type hybridPerfReport struct {
@@ -50,6 +60,7 @@ type hybridPerfReport struct {
 	LatestPhase2    searchrelevance.PerfLatency `json:"latestPhase2,omitempty"`
 	LatestAccepted  bool                        `json:"latestAccepted,omitempty"`
 	Phase2Notes     []string                    `json:"phase2Notes,omitempty"`
+	RawSamples      []hybridPerfRawSample       `json:"rawSamples,omitempty"`
 }
 
 func hybridPerfP95(values []float64) float64 {
@@ -330,6 +341,7 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 	for _, tc := range cases {
 		result := hybridPerfCase{Category: tc.category, Keyword: tc.keyword}
 		var literalSamples, hitSamples, missSamples []float64
+		runtime.GC()
 		for round := 0; round < rounds; round++ {
 			// Literal baseline via real SearchPosts mode=lexical.
 			for i := 0; i < samples; i++ {
@@ -337,7 +349,9 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 				if _, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: tc.keyword, Limit: 20, Mode: searchrelevance.RequestModeLexical}); err != nil {
 					t.Fatal(err)
 				}
-				literalSamples = append(literalSamples, float64(time.Since(start).Microseconds())/1000)
+				ms := float64(time.Since(start).Microseconds()) / 1000
+				literalSamples = append(literalSamples, ms)
+				report.RawSamples = append(report.RawSamples, hybridPerfRawSample{Phase: "phase1", Category: tc.category, Mode: "literal", Round: round, Index: i, Ms: ms})
 			}
 			// Warm query-vector cache and run hybrid cache-hit samples.
 			if _, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: tc.keyword, Limit: 20}); err != nil {
@@ -352,7 +366,9 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 				if resp.SearchMode != searchrelevance.ModeHybrid {
 					t.Fatalf("expected hybrid mode, got %s", resp.SearchMode)
 				}
-				hitSamples = append(hitSamples, float64(time.Since(start).Microseconds())/1000)
+				ms := float64(time.Since(start).Microseconds()) / 1000
+				hitSamples = append(hitSamples, ms)
+				report.RawSamples = append(report.RawSamples, hybridPerfRawSample{Phase: "phase1", Category: tc.category, Mode: "hit", Round: round, Index: i, Ms: ms})
 			}
 			// Same query as the cache-hit measurement, but clear the in-process
 			// query-vector cache before every cold sample so literal/semantic
@@ -367,7 +383,9 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 				if resp.SearchMode != searchrelevance.ModeHybrid {
 					t.Fatalf("expected hybrid mode on cold sample, got %s", resp.SearchMode)
 				}
-				missSamples = append(missSamples, float64(time.Since(start).Microseconds())/1000)
+				ms := float64(time.Since(start).Microseconds()) / 1000
+				missSamples = append(missSamples, ms)
+				report.RawSamples = append(report.RawSamples, hybridPerfRawSample{Phase: "phase1", Category: tc.category, Mode: "miss", Round: round, Index: i, Ms: ms})
 			}
 		}
 		result.Literal = hybridPerfLatency(literalSamples)
@@ -414,6 +432,7 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 		for _, tc := range cases {
 			result := hybridPerfCase{Category: "phase2_" + tc.category, Keyword: tc.keyword}
 			var hitSamples, missSamples []float64
+			runtime.GC()
 			if _, err := l.c.SearchPosts(ctx, reader.SessionToken, posts.SearchQuery{Keyword: tc.keyword, Limit: 20}); err != nil {
 				t.Fatal(err)
 			}
@@ -427,7 +446,9 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 					if resp.SearchMode != searchrelevance.ModeHybrid {
 						t.Fatalf("phase2 expected hybrid mode, got %s", resp.SearchMode)
 					}
-					hitSamples = append(hitSamples, float64(time.Since(start).Microseconds())/1000)
+					ms := float64(time.Since(start).Microseconds()) / 1000
+					hitSamples = append(hitSamples, ms)
+					report.RawSamples = append(report.RawSamples, hybridPerfRawSample{Phase: "phase2", Category: tc.category, Mode: "hit", Round: round, Index: i, Ms: ms})
 				}
 				for i := 0; i < samples; i++ {
 					l.c.ClearSearchQueryCache()
@@ -439,7 +460,9 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 					if resp.SearchMode != searchrelevance.ModeHybrid {
 						t.Fatalf("phase2 expected hybrid mode on cold sample, got %s", resp.SearchMode)
 					}
-					missSamples = append(missSamples, float64(time.Since(start).Microseconds())/1000)
+					ms := float64(time.Since(start).Microseconds()) / 1000
+					missSamples = append(missSamples, ms)
+					report.RawSamples = append(report.RawSamples, hybridPerfRawSample{Phase: "phase2", Category: tc.category, Mode: "miss", Round: round, Index: i, Ms: ms})
 				}
 			}
 			result.CacheHit = hybridPerfLatency(hitSamples)
@@ -460,6 +483,7 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 		// sort=latest must remain phase-one lexical and add no regression.
 		var latestLex, latestP2 []float64
 		var refIDs []string
+		runtime.GC()
 		for round := 0; round < rounds; round++ {
 			for i := 0; i < samples; i++ {
 				start := time.Now()
@@ -467,7 +491,9 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				latestLex = append(latestLex, float64(time.Since(start).Microseconds())/1000)
+				ms := float64(time.Since(start).Microseconds()) / 1000
+				latestLex = append(latestLex, ms)
+				report.RawSamples = append(report.RawSamples, hybridPerfRawSample{Phase: "latest", Category: "latest", Mode: "lexical", Round: round, Index: i, Ms: ms})
 				page := resp.Value.(posts.FeedPage)
 				if refIDs == nil {
 					for _, item := range page.Items {
@@ -486,7 +512,9 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 				if resp.SearchMode != searchrelevance.ModeLexicalOnly {
 					t.Fatalf("sort=latest must remain lexical_only, got %s", resp.SearchMode)
 				}
-				latestP2 = append(latestP2, float64(time.Since(start).Microseconds())/1000)
+				ms := float64(time.Since(start).Microseconds()) / 1000
+				latestP2 = append(latestP2, ms)
+				report.RawSamples = append(report.RawSamples, hybridPerfRawSample{Phase: "latest", Category: "latest", Mode: "phase2", Round: round, Index: i, Ms: ms})
 				page := resp.Value.(posts.FeedPage)
 				if len(page.Items) != len(refIDs) {
 					t.Fatal("sort=latest phase2 result changed")
@@ -501,7 +529,7 @@ func TestHybridSearchPerformancePostgres(t *testing.T) {
 		report.LatestLexical = hybridPerfLatency(latestLex)
 		report.LatestPhase2 = hybridPerfLatency(latestP2)
 		report.LatestAccepted = report.LatestPhase2.P95 <= report.LatestLexical.P95*1.10+2
-		report.Phase2Notes = append(report.Phase2Notes, "Phase-two rerank uses the local deterministic cross-encoder stub; feedback writes to anonymized events are enabled; vectors remain mock dense embeddings.")
+		report.Phase2Notes = append(report.Phase2Notes, "Phase-two rerank uses the local deterministic cross-encoder stub; feedback writes to anonymized events are enabled; vectors remain mock dense embeddings; per-sample latency values are retained in rawSamples.")
 		if (!report.Phase2Accepted || !report.LatestAccepted) && os.Getenv("SEARCH_HYBRID_PERF_DIAGNOSTIC") != "1" {
 			t.Errorf("phase2 performance acceptance failed: phase2P95=%.2fms phase1P95=%.2fms latestLex=%.2fms latestP2=%.2fms", report.Phase2TotalHit.P95, phase1P95, report.LatestLexical.P95, report.LatestPhase2.P95)
 		}

@@ -1,0 +1,9 @@
+{
+  "version": "search-understanding-independent-v1",
+  "description": "Independent understanding annotation sample authored separately from the synthetic phase-two generator (varied wording, OOV/course/ASCII and structured edge cases)",
+  "source": "Independent manual annotation for cross-check; not used for rule tuning",
+  "queriesSha256": "2b12a2e9895a2d2498448f5ae0e7c84307c0c45878675f64153cd319bd7749a5",
+  "queryCount": 50,
+  "calibrationCount": 25,
+  "holdoutCount": 25
+}

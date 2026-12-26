@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // fixedPhase2EvalTime is the frozen reference time for phase-two offline
@@ -328,6 +329,41 @@ func phase2SupplementCandidates(docs []EvalDocument, idx *phase2EvalIndex, analy
 	return res
 }
 
+// FilterPhase2SupplementCandidates keeps supplemental recall from diluting an
+// already healthy semantic route: candidates already present in semantic keep
+// their pure semantic score, and new expansion-only candidates are added only
+// when the semantic route is sparse or the query explicitly relies on
+// pinyin/typo recall. Supplemental aliases remain active for sparse routes.
+func FilterPhase2SupplementCandidates(supp []LiteralCandidate, semantic []SemanticCandidate, analysis QueryAnalysis) []LiteralCandidate {
+	if len(supp) == 0 {
+		return supp
+	}
+	semIDs := make(map[string]bool, len(semantic))
+	for _, sc := range semantic {
+		semIDs[sc.PostID] = true
+	}
+	typoOrPinyin := len(analysis.PinyinTokens) > 0 || len(analysis.SuggestedTerms) > 0 || len(analysis.PinyinMatches) > 0
+	// A query that is exactly one dictionary term/alias must keep bidirectional
+	// alias recall active even when the semantic route is dense.
+	fullDictionaryQuery := false
+	if len(analysis.DictionaryMatches) == 1 {
+		m := analysis.DictionaryMatches[0]
+		fullDictionaryQuery = m.Start == 0 && m.End == utf8.RuneCountInString(analysis.Normalized)
+	}
+	keepNew := typoOrPinyin || fullDictionaryQuery || len(semantic) < 3
+	filtered := make([]LiteralCandidate, 0, len(supp))
+	for _, sc := range supp {
+		if semIDs[sc.PostID] {
+			continue
+		}
+		if !keepNew {
+			continue
+		}
+		filtered = append(filtered, sc)
+	}
+	return filtered
+}
+
 func maxIntLocal(a, b int) int {
 	if a > b {
 		return a
@@ -398,8 +434,7 @@ func Phase2Offline(ctx context.Context, docs []EvalDocument, idx *phase2EvalInde
 	}
 	literal, mainSeen := phase2MainLiteralCandidates(docs, idx, analysis, e)
 	supplement := phase2SupplementCandidates(docs, idx, analysis, e, mainSeen)
-	literal = append(literal, supplement...)
-	res.LexCount = len(literal)
+	res.LexCount = len(literal) + len(supplement)
 	var semantic []SemanticCandidate
 	if analysis.SemanticEnabled {
 		sem, err := phase2SemanticCandidates(ctx, docs, cache, keyword, analysis.SemanticMaxDist, e)
@@ -409,6 +444,9 @@ func Phase2Offline(ctx context.Context, docs []EvalDocument, idx *phase2EvalInde
 		semantic = sem
 	}
 	res.SemCount = len(semantic)
+	supplement = FilterPhase2SupplementCandidates(supplement, semantic, analysis)
+	literal = append(literal, supplement...)
+	res.LexCount = len(literal)
 	fused := Fuse(literal, semantic, FusionConfigFrom(e))
 	res.FusedCount = len(fused)
 	if len(fused) == 0 {

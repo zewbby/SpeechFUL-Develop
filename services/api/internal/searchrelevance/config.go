@@ -116,6 +116,10 @@ type Config struct {
 	RerankScoreScale      float64 `json:"rerankScoreScale,omitempty"`
 	RerankCacheTTLSeconds int     `json:"rerankCacheTtlSeconds,omitempty"`
 	RerankCacheCapacity   int     `json:"rerankCacheCapacity,omitempty"`
+	RerankMaxInFlight     int     `json:"rerankMaxInFlight,omitempty"`
+	RerankGlobalQPS       int     `json:"rerankGlobalQps,omitempty"`
+	RerankAccountQPS      int     `json:"rerankAccountQps,omitempty"`
+	RerankCostPerCall     float64 `json:"rerankCostPerCall,omitempty"`
 
 	DiversityEnabled      bool               `json:"diversityEnabled,omitempty"`
 	DiversityTemplateCap  int                `json:"diversityTemplateCap,omitempty"`
@@ -138,6 +142,8 @@ type Config struct {
 	GarbageCoverageThreshold float64 `json:"garbageCoverageThreshold,omitempty"`
 
 	FeedbackEnabled               bool     `json:"feedbackEnabled,omitempty"`
+	FeedbackRetentionDays         int      `json:"feedbackRetentionDays,omitempty"`
+	FeedbackQueueCapacity         int      `json:"feedbackQueueCapacity,omitempty"`
 	ExperimentEnabled             bool     `json:"experimentEnabled,omitempty"`
 	ExperimentName                string   `json:"experimentName,omitempty"`
 	ExperimentTreatmentPercent    int      `json:"experimentTreatmentPercent,omitempty"`
@@ -313,6 +319,24 @@ func (c Config) Effective() Config {
 	if c.RerankCacheCapacity == 0 {
 		c.RerankCacheCapacity = 2048
 	}
+	if c.RerankMaxInFlight == 0 {
+		c.RerankMaxInFlight = 8
+	}
+	if c.RerankGlobalQPS == 0 {
+		c.RerankGlobalQPS = 50
+	}
+	if c.RerankAccountQPS == 0 {
+		c.RerankAccountQPS = 10
+	}
+	if c.RerankCostPerCall == 0 && c.RerankClient == "http" {
+		c.RerankCostPerCall = 0.0005
+	}
+	if c.FeedbackRetentionDays == 0 {
+		c.FeedbackRetentionDays = 30
+	}
+	if c.FeedbackQueueCapacity == 0 {
+		c.FeedbackQueueCapacity = 512
+	}
 	if c.DiversityTemplateCap == 0 {
 		c.DiversityTemplateCap = 2
 	}
@@ -444,6 +468,12 @@ func (c Config) Validate() error {
 	}
 	if len(e.RerankModel) > 128 || strings.ContainsAny(e.RerankModel, "\x00\r\n\t") || e.RerankTimeoutMS < 1 || e.RerankTimeoutMS > 500 || e.RerankTopN < 8 || e.RerankTopN > 100 || e.RerankScoreScale < 0 || e.RerankScoreScale > 1 || e.RerankCacheTTLSeconds < 1 || e.RerankCacheTTLSeconds > 7*24*3600 || e.RerankCacheCapacity < 1 || e.RerankCacheCapacity > 1000000 {
 		return fmt.Errorf("%w: rerank parameters", ErrInvalidConfig)
+	}
+	if e.RerankMaxInFlight < 1 || e.RerankMaxInFlight > 4096 || e.RerankGlobalQPS < 1 || e.RerankGlobalQPS > 100000 || e.RerankAccountQPS < 1 || e.RerankAccountQPS > 100000 || e.RerankCostPerCall < 0 {
+		return fmt.Errorf("%w: rerank budget parameters", ErrInvalidConfig)
+	}
+	if e.FeedbackRetentionDays < 1 || e.FeedbackRetentionDays > 3650 || e.FeedbackQueueCapacity < 1 || e.FeedbackQueueCapacity > 100000 {
+		return fmt.Errorf("%w: feedback parameters", ErrInvalidConfig)
 	}
 	if e.DiversityTemplateCap < 1 || e.DiversityTemplateCap > 50 || e.DiversityAuthorCap < 1 || e.DiversityAuthorCap > 50 || e.TemplatePenalty < 0 || e.TemplatePenalty > 1 || e.AuthorPenalty < 0 || e.AuthorPenalty > 1 || e.ClosedStatusPenalty < 0 || e.ClosedStatusPenalty > 1 || e.FreshnessHalfLifeHrs < 0 || e.FreshnessMinFactor < 0 || e.FreshnessMinFactor > 1 || e.FreshnessBucketSecs < 1 || e.FreshnessBucketSecs > 86400 {
 		return fmt.Errorf("%w: diversity/freshness parameters", ErrInvalidConfig)
@@ -652,6 +682,23 @@ func (c Config) RerankTimeout() time.Duration {
 }
 func (c Config) RerankCacheTTL() time.Duration {
 	return time.Duration(c.Effective().RerankCacheTTLSeconds) * time.Second
+}
+
+// FreshnessAnchor returns the stable bucket-start reference time used for
+// freshness decay so scores do not drift within the same cursor-bound bucket.
+func (c Config) FreshnessAnchor(at time.Time) time.Time {
+	e := c.Effective()
+	if e.FreshnessBucketSecs <= 0 {
+		return time.Time{}
+	}
+	key := e.FreshnessBucketKey
+	if key == 0 {
+		if at.IsZero() {
+			return time.Time{}
+		}
+		key = at.Unix() / int64(e.FreshnessBucketSecs)
+	}
+	return time.Unix(key*int64(e.FreshnessBucketSecs), 0).UTC()
 }
 func (c Config) FreshnessBucket() time.Duration {
 	return time.Duration(c.Effective().FreshnessBucketSecs) * time.Second

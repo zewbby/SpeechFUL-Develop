@@ -121,10 +121,11 @@ var (
 	rePriceNumber      = `(?:\d+(?:\.\d+)?|[零一二两三四五六七八九十百千万]+)`
 	rePriceRange       = regexp.MustCompile(`(` + rePriceNumber + `)\s*(?:元|块|rmb|¥|￥)?\s*(?:-|~|—|到|至)\s*(` + rePriceNumber + `)\s*(元|块|rmb|¥|￥)?`)
 	rePriceMaxSuffix   = regexp.MustCompile(`(` + rePriceNumber + `)\s*(?:元|块|rmb|¥|￥)?\s*(?:以内|以下|之内|封顶)`)
-	rePriceMaxPrefix   = regexp.MustCompile(`(?:预算|最多|不超过|低于|小于|不高于|价格不超过|控制在|价位在?)\s*(?:在)?\s*(` + rePriceNumber + `)\s*(元|块|rmb|¥|￥)?`)
+	rePriceMaxPrefix   = regexp.MustCompile(`(?:预算|最多|不超过|低于|小于|不高于|价格不超过|控制在|价格|售价|价位在?)\s*(?:在)?\s*(` + rePriceNumber + `)\s*(元|块|rmb|¥|￥)?`)
 	rePriceMinSuffix   = regexp.MustCompile(`(` + rePriceNumber + `)\s*(?:元|块|rmb|¥|￥)?\s*(?:以上|起)`)
 	rePriceMinPrefix   = regexp.MustCompile(`(?:至少|不低于|高于|大于|最低)\s*(` + rePriceNumber + `)\s*(元|块|rmb|¥|￥)?`)
 	rePriceSingle      = regexp.MustCompile(`(` + rePriceNumber + `)\s*(?:元|块|rmb|¥|￥)`)
+	rePriceSuffixCue   = regexp.MustCompile(`(?:^|[^0-9a-z])([0-9]{2,6})\s*(元|块|rmb|¥|￥)?\s*(出|收|卖|转)\s*$`)
 	reGradeYear        = regexp.MustCompile(`20\d{2}\s*级`)
 	reDorm             = regexp.MustCompile(`([0-9]+|[一二三四五六七八九十]+)\s*(舍|栋|号楼|号宿舍楼|号公寓)`)
 	reCourseCode       = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])([a-z]{2,4}-?[0-9]{3,4}[a-z]?)(?:[^a-z0-9-]|$)`)
@@ -237,29 +238,33 @@ func AnalyzeQuery(keyword string, dict *Dictionary, cfg Config, now time.Time) (
 	// match. Normalization, dictionary expansion and pinyin supplements feed
 	// only the understanding and supplemental-recall paths.
 	analysis.LiteralKeyword = original
-	// Quotes: use the inner phrase as the authoritative literal keyword and
-	// remember the raw phrase for routing/rerank.
-	if m := reQuotedDouble.FindStringSubmatch(original); len(m) == 2 {
-		analysis.QuotedPhrase = strings.TrimSpace(m[1])
-	} else if m := reQuotedDouble.FindStringSubmatch(normalized); len(m) == 2 {
-		analysis.QuotedPhrase = strings.TrimSpace(m[1])
-	} else if m := reQuotedCJK.FindStringSubmatch(original); len(m) == 2 {
-		analysis.QuotedPhrase = strings.TrimSpace(m[1])
-	} else if m := reQuotedCJK.FindStringSubmatch(normalized); len(m) == 2 {
-		analysis.QuotedPhrase = strings.TrimSpace(m[1])
-	}
-	if analysis.QuotedPhrase != "" {
-		analysis.LiteralKeyword = analysis.QuotedPhrase
+	// Quotes and structured understanding are independently gated by
+	// UnderstandingEnabled so enabling only rerank/dictionary never turns on
+	// extraction/routing side effects.
+	if e.UnderstandingEnabled {
+		// Quotes: use the inner phrase as the authoritative literal keyword and
+		// remember the raw phrase for routing/rerank.
+		if m := reQuotedDouble.FindStringSubmatch(original); len(m) == 2 {
+			analysis.QuotedPhrase = strings.TrimSpace(m[1])
+		} else if m := reQuotedDouble.FindStringSubmatch(normalized); len(m) == 2 {
+			analysis.QuotedPhrase = strings.TrimSpace(m[1])
+		} else if m := reQuotedCJK.FindStringSubmatch(original); len(m) == 2 {
+			analysis.QuotedPhrase = strings.TrimSpace(m[1])
+		} else if m := reQuotedCJK.FindStringSubmatch(normalized); len(m) == 2 {
+			analysis.QuotedPhrase = strings.TrimSpace(m[1])
+		}
+		if analysis.QuotedPhrase != "" {
+			analysis.LiteralKeyword = analysis.QuotedPhrase
+		}
+		analysis.Structured = ExtractStructured(normalized)
+		analysis.Negations = ExtractNegations(normalized)
+		analysis.Intent = ClassifyIntent(normalized)
 	}
 
-	analysis.Structured = ExtractStructured(normalized)
-	analysis.Negations = ExtractNegations(normalized)
-	analysis.Intent = ClassifyIntent(normalized)
-	analysis.DictionaryMatches = dict.DictionaryMatch(normalized, 8)
-	analysis.KnownCoverage = dictionaryCoverage(normalized, analysis.DictionaryMatches)
-
-	// Pinyin / typo hints. Short fragments (single rune) are never expanded.
-	if e.DictionaryEnabled || e.UnderstandingEnabled || e.RerankEnabled {
+	if e.DictionaryEnabled {
+		analysis.DictionaryMatches = dict.DictionaryMatch(normalized, 8)
+		analysis.KnownCoverage = dictionaryCoverage(normalized, analysis.DictionaryMatches)
+		// Pinyin / typo hints. Short fragments (single rune) are never expanded.
 		if IsASCIILetters(normalized) {
 			analysis.PinyinTokens = asciiLetterTokens(normalized)
 			analysis.PinyinMatches = dict.MatchPinyin(normalized, e.MaxExpansions)
@@ -280,6 +285,8 @@ func AnalyzeQuery(keyword string, dict *Dictionary, cfg Config, now time.Time) (
 			analysis.Suggestion = joinLimited(analysis.SuggestedTerms, 2, " ")
 		}
 		analysis.Expansions = buildExpansions(e, dict, analysis)
+	}
+	if e.UnderstandingEnabled || e.DictionaryEnabled {
 		analysis.RecallTerms = buildRecallTerms(e, dict, analysis)
 	}
 
@@ -287,25 +294,28 @@ func AnalyzeQuery(keyword string, dict *Dictionary, cfg Config, now time.Time) (
 	// semantic/rerank; quoted phrases prioritize literal phrase matching;
 	// garbage only uses literal fallback; long natural queries use semantic +
 	// rerank; short/broad queries tighten the semantic threshold.
-	switch {
-	case len(analysis.Structured.Identifiers) > 0 || len(analysis.Structured.CourseCodes) > 0 || identifierKeyword(normalized):
-		analysis.Route = RouteIdentifier
-		analysis.RouteReason = "identifier_or_code"
-	case analysis.QuotedPhrase != "":
-		analysis.Route = RoutePhrase
-		analysis.RouteReason = "quoted_phrase"
-	case looksGarbage(normalized, dict, analysis, e):
-		analysis.Route = RouteGarbage
-		analysis.RouteReason = "garbage_like"
-	case utf8.RuneCountInString(normalized) >= e.LongQueryRunes:
-		analysis.Route = RouteLongNatural
-		analysis.RouteReason = "long_natural_sentence"
-	case hasHan(normalized) && utf8.RuneCountInString(normalized) <= e.ShortQueryRunes:
-		analysis.Route = RouteShortBroad
-		analysis.RouteReason = "short_broad"
-	default:
-		analysis.Route = RouteStandard
-		analysis.RouteReason = "standard"
+	analysis.Route = RouteStandard
+	analysis.RouteReason = "standard"
+	if !e.UnderstandingEnabled {
+		analysis.RouteReason = "understanding_disabled"
+	} else {
+		switch {
+		case len(analysis.Structured.Identifiers) > 0 || len(analysis.Structured.CourseCodes) > 0 || identifierKeyword(normalized):
+			analysis.Route = RouteIdentifier
+			analysis.RouteReason = "identifier_or_code"
+		case analysis.QuotedPhrase != "":
+			analysis.Route = RoutePhrase
+			analysis.RouteReason = "quoted_phrase"
+		case looksGarbage(normalized):
+			analysis.Route = RouteGarbage
+			analysis.RouteReason = "explicit_noise"
+		case utf8.RuneCountInString(normalized) >= e.LongQueryRunes:
+			analysis.Route = RouteLongNatural
+			analysis.RouteReason = "long_natural_sentence"
+		case hasHan(normalized) && utf8.RuneCountInString(normalized) <= e.ShortQueryRunes:
+			analysis.Route = RouteShortBroad
+			analysis.RouteReason = "short_broad"
+		}
 	}
 
 	analysis.SemanticMaxDist = e.MaxCosineDistance
@@ -316,8 +326,8 @@ func AnalyzeQuery(keyword string, dict *Dictionary, cfg Config, now time.Time) (
 		analysis.SemanticEnabled = false
 		analysis.RerankAllowed = false
 		analysis.SemanticMaxDist = 0
-		// Exact/identifier and garbage routes never expand: arbitrary synonym
-		// or typo expansion would create false recall for codes or gibberish.
+		// Exact/identifier and explicit-noise routes never expand: arbitrary
+		// synonym or typo expansion would create false recall for codes/garbage.
 		analysis.Expansions = nil
 		analysis.RecallTerms = nil
 		analysis.SuggestedTerms = nil
@@ -328,9 +338,6 @@ func AnalyzeQuery(keyword string, dict *Dictionary, cfg Config, now time.Time) (
 	if !e.RerankEnabled {
 		analysis.RerankAllowed = false
 	}
-	if len(analysis.Expansions) == 0 && analysis.Route != RouteIdentifier {
-		// Still record route even with empty expansion; no implicit expansion.
-	}
 	return analysis
 }
 
@@ -338,6 +345,11 @@ func AnalyzeQuery(keyword string, dict *Dictionary, cfg Config, now time.Time) (
 // traditional-to-simplified, Unicode lower, whitespace collapse and trim.
 // Phase-one NormalizeQuery is intentionally unchanged so content hashes and
 // literal matching semantics stay stable.
+// NormalizePhase2Query exposes production query normalization (NFKC,
+// traditional-to-simplified, Unicode lower, whitespace collapse) for frozen
+// asset validation and deterministic generators.
+func NormalizePhase2Query(s string) string { return normalizePhase2(s) }
+
 func normalizePhase2(s string) string {
 	s = strings.TrimSpace(s)
 	s = norm.NFKC.String(s)
@@ -492,17 +504,23 @@ func buildRecallTerms(e Config, dict *Dictionary, a QueryAnalysis) []Expansion {
 		seen[term] = true
 		out = append(out, Expansion{Term: term, Source: source, Weight: weight})
 	}
-	for _, m := range a.DictionaryMatches {
-		if m.Entry.Category == "意图" {
+	for mi, m := range a.DictionaryMatches {
+		if m.Entry.Category == "意图" || mi > 0 {
 			continue
 		}
-		// The surface term actually present in the query is the strongest
-		// recall hint; its standard form is a lower-weight hint. Other aliases
-		// stay out of SQL recall terms (they remain rerank features) so a
-		// generic alias such as 学习/宿舍 cannot scan the whole corpus.
+		// Surface term, standard form and sibling aliases are all bounded
+		// recall hints so standard<->alias<->alias recall is bidirectional
+		// (e.g. document 高数笔记, query 高等数学/微积分). The SQL prefilter is
+		// bounded by candidate LIMIT and the final C Gate re-verifies content.
 		add(m.Term, "match", 0.5)
 		if m.Entry.Standard != m.Term {
 			add(m.Entry.Standard, "match", 0.3)
+		}
+		for _, alias := range m.Entry.Aliases {
+			if alias == m.Term || alias == m.Entry.Standard {
+				continue
+			}
+			add(alias, "alias", 0.35)
 		}
 	}
 	for _, tag := range a.Structured.Tags {
@@ -572,43 +590,177 @@ func dictionaryCoverage(normalized string, matches []Match) float64 {
 	return float64(covered) / float64(total)
 }
 
-func looksGarbage(normalized string, dict *Dictionary, a QueryAnalysis, e Config) bool {
+func looksGarbage(normalized string) bool {
 	if normalized == "" {
 		return true
 	}
-	if !hasHan(normalized) {
-		// Pure ASCII/pinyin queries are accepted when the dictionary resolves
-		// them; random Latin symbols/lorem text are literal-only fallback.
-		if IsASCIILetters(normalized) {
-			return len(a.PinyinMatches) == 0
+	runes := []rune(normalized)
+	effective, symbols, bad := 0, 0, 0
+	for _, r := range runes {
+		switch {
+		case unicode.IsSpace(r):
+			continue
+		case r == utf8.RuneError || unicode.IsControl(r) || unicode.Is(unicode.Co, r) || unicode.Is(unicode.Cs, r) || unicode.Is(unicode.Cf, r):
+			bad++
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			effective++
+		case unicode.IsPunct(r) || unicode.IsSymbol(r):
+			symbols++
+		default:
+			bad++
 		}
-		// Numeric/identifier-shaped strings were already routed identifier;
-		// anything remaining without Han and without a dictionary match that
-		// is mostly punctuation/symbols is garbage.
-		if len(a.DictionaryMatches) == 0 && len(a.Structured.Identifiers) == 0 && len(a.Structured.CourseCodes) == 0 {
-			bad, total := 0, 0
-			for _, r := range normalized {
-				if unicode.IsSpace(r) {
-					continue
-				}
-				total++
-				if unicode.IsPunct(r) || unicode.IsSymbol(r) {
-					bad++
+	}
+	if effective == 0 || bad > 0 {
+		return true
+	}
+	if effective <= 1 && float64(symbols)/float64(effective+symbols) >= 0.8 {
+		return true
+	}
+	total := len(runes)
+	if total == 0 {
+		return true
+	}
+	maxRun, runLen := 1, 1
+	for i := 1; i < total; i++ {
+		if runes[i] == runes[i-1] {
+			runLen++
+			if runLen > maxRun {
+				maxRun = runLen
+			}
+		} else {
+			runLen = 1
+		}
+	}
+	if maxRun >= 4 {
+		return true
+	}
+	if total >= 6 {
+		for period := 1; period <= 4 && period*2 < total; period++ {
+			matches := 0
+			for i := period; i < total; i++ {
+				if runes[i] == runes[i%period] {
+					matches++
 				}
 			}
-			if total == 0 || float64(bad)/float64(total) >= 0.3 {
+			if matches >= total-period-1 {
 				return true
 			}
 		}
+		unique := map[rune]bool{}
+		for _, r := range runes {
+			if !unicode.IsSpace(r) {
+				unique[r] = true
+			}
+		}
+		if total >= 8 && float64(len(unique))/float64(total) <= 0.34 {
+			return true
+		}
+	}
+	lower := strings.ToLower(normalized)
+	for _, row := range []string{"qwertyuiop", "asdfghjkl", "zxcvbnm"} {
+		for _, tok := range strings.FieldsFunc(lower, func(r rune) bool { return !(r >= 'a' && r <= 'z') }) {
+			if len(tok) >= 3 && strings.Contains(row, tok) {
+				return true
+			}
+		}
+	}
+	noiseWords := map[string]bool{"lorem": true, "ipsum": true, "dolor": true, "gibberish": true, "foo": true, "bar": true, "baz": true, "qux": true}
+	tokens := strings.FieldsFunc(lower, func(r rune) bool { return !(r >= 'a' && r <= 'z') })
+	if len(tokens) > 0 {
+		noise, repeated := 0, 0
+		seen := map[string]int{}
+		for _, tok := range tokens {
+			if noiseWords[tok] {
+				noise++
+			}
+			hasVowel := strings.ContainsAny(tok, "aeiouy")
+			if len(tok) >= 4 && !hasVowel {
+				noise++
+			}
+			seen[tok]++
+			if seen[tok] >= 3 && len(tok) >= 3 {
+				repeated++
+			}
+		}
+		if len(tokens) >= 2 && noise >= 2 {
+			return true
+		}
+		if len(tokens) == 1 && noiseWords[tokens[0]] {
+			return true
+		}
+		if repeated > 0 && repeated*2 >= len(tokens) {
+			return true
+		}
+	}
+	if total >= 64 {
+		unique := map[rune]bool{}
+		for _, r := range runes {
+			if !unicode.IsSpace(r) {
+				unique[r] = true
+			}
+		}
+		if float64(len(unique))/float64(total) < 0.2 {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAnyPrefix(s string, prefixes ...string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAnySuffix(s string, suffixes ...string) bool {
+	for _, p := range suffixes {
+		if strings.HasSuffix(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func isYearValue(s string) bool {
+	if len(s) != 4 {
 		return false
 	}
-	// Han text: lots of unmatched characters in a short query look like
-	// gibberish, unless a bounded typo suggestion recovered a known term.
-	if len(a.SuggestedTerms) > 0 {
+	var y int
+	if _, err := fmt.Sscanf(s, "%d", &y); err != nil {
 		return false
 	}
-	if utf8.RuneCountInString(normalized) <= e.LongQueryRunes && len(a.Structured.Tags) == 0 {
-		if a.KnownCoverage < e.GarbageCoverageThreshold {
+	return y >= 1900 && y <= 2100
+}
+
+// localPriceCue checks only the immediate clause around a numeric range so a
+// distant budget word cannot turn "3-4人拼单" into a price range.
+func localPriceCue(normalized string, start, end int) bool {
+	before := []rune(normalized[:start])
+	for i := len(before) - 1; i >= 0; i-- {
+		if unicode.IsSpace(before[i]) || unicode.IsPunct(before[i]) {
+			before = before[i+1:]
+			break
+		}
+	}
+	if len(before) > 8 {
+		before = before[len(before)-8:]
+	}
+	after := []rune(normalized[end:])
+	for i, r := range after {
+		if unicode.IsSpace(r) || unicode.IsPunct(r) {
+			after = after[:i]
+			break
+		}
+	}
+	if len(after) > 6 {
+		after = after[:6]
+	}
+	near := string(before) + "|" + string(after)
+	for _, cue := range []string{"预算", "价格", "售价", "价位", "费用", "定价", "标价", "元", "块", "¥", "￥", "rmb", "以内", "以下", "不超过", "最多", "低于", "小于", "控制"} {
+		if strings.Contains(near, cue) {
 			return true
 		}
 	}
@@ -704,18 +856,27 @@ func ExtractStructured(normalized string) StructuredExtraction {
 		if overlapsMasked(byteToRune(start), byteToRune(end)) {
 			continue
 		}
-		// Numeric quantities (prices, dates, grades, dorm numbers, counts) are
-		// not identifiers. Only standalone codes survive this guard.
-		afterRunes := []rune(normalized[end:])
-		beforeRunes := []rune(normalized[:start])
-		if len(afterRunes) > 0 && strings.ContainsRune("元块级年月日号栋舍楼点分折成岁个件台本辆张门班期周:：/-", afterRunes[0]) {
+		// Numeric quantities (prices, dates, grades, dorm numbers, counts,
+		// years in phrases like 2026考研) are not identifiers. Only standalone
+		// or explicitly coded values survive this local guard.
+		afterStr := normalized[end:]
+		afterRunes := []rune(afterStr)
+		beforeStr := normalized[:start]
+		beforeRunes := []rune(beforeStr)
+		if len(afterRunes) > 0 && strings.ContainsRune("元块级年月日号栋舍楼点分折成岁个件台本辆张门班期周出收卖转租求换借:：/-", afterRunes[0]) {
 			continue
 		}
-		afterStr := string(afterRunes)
-		if strings.HasPrefix(afterStr, "以内") || strings.HasPrefix(afterStr, "以下") || strings.HasPrefix(afterStr, "以上") || strings.HasPrefix(afterStr, "起") || strings.HasPrefix(afterStr, "左右") {
+		if hasAnyPrefix(afterStr, "以内", "以下", "以上", "起", "左右", "出", "收", "卖", "转", "租", "求购", "出售", "转让") {
 			continue
 		}
-		if len(beforeRunes) > 0 && strings.ContainsRune("第共约预算不超低高多大满", beforeRunes[len(beforeRunes)-1]) {
+		val := normalized[start:end]
+		if isYearValue(val) && hasAnyPrefix(afterStr, "考研", "高考", "入学", "毕业", "届", "新生", "春季", "秋季", "学期") {
+			continue
+		}
+		if len(beforeRunes) > 0 && strings.ContainsRune("第共约预算不超低高多大满价格售费定押原现标报出", beforeRunes[len(beforeRunes)-1]) {
+			continue
+		}
+		if hasAnySuffix(beforeStr, "预算", "价格", "售价", "价位", "费用", "定金", "押金", "原价", "现价", "标价", "出价", "报价", "最低", "最高", "最多", "不超过", "不高于", "低于", "小于", "控制在", "入手", "只需", "只要") {
 			continue
 		}
 		// Skip ranges such as 20-50 or 7:30 (surrounded by range punctuation).
@@ -725,7 +886,6 @@ func ExtractStructured(normalized string) StructuredExtraction {
 		if len(beforeRunes) > 0 && (beforeRunes[len(beforeRunes)-1] == '-' || beforeRunes[len(beforeRunes)-1] == '~' || beforeRunes[len(beforeRunes)-1] == ':' || beforeRunes[len(beforeRunes)-1] == '：') {
 			continue
 		}
-		val := normalized[start:end]
 		addUnique(&out.Identifiers, val)
 		addTag("identifier:" + val)
 		addMask(byteToRune(start), byteToRune(end))
@@ -946,22 +1106,26 @@ func ExtractStructured(normalized string) StructuredExtraction {
 			moneySeen = true
 		}
 	}
-	for _, m := range rePriceRange.FindAllStringSubmatch(normalized, -1) {
-		// Require explicit currency or a price cue in the query; otherwise
-		// ranges like "3-4成新" are not prices.
+	for _, loc := range rePriceRange.FindAllStringSubmatchIndex(normalized, -1) {
+		m := make([]string, len(loc)/2)
+		for i := range m {
+			if loc[2*i] >= 0 {
+				m[i] = normalized[loc[2*i]:loc[2*i+1]]
+			}
+		}
+		// Require explicit currency or a *local* price cue near the range;
+		// otherwise "3-4人拼单，预算50元" misreads 3-4 as a price range.
 		hasCurrency := m[3] != ""
-		hasCue := strings.ContainsAny(normalized, "预算价格价位元块¥￥rmb") || strings.Contains(normalized, "以内") || strings.Contains(normalized, "以下")
-		if !hasCurrency && !hasCue {
+		hasLocalCue := localPriceCue(normalized, loc[0], loc[1])
+		if !hasCurrency && !hasLocalCue {
 			continue
 		}
 		// Guard suffix not followed by 成/号/楼/月/日/点/岁/级.
-		if idx := strings.Index(normalized, m[0]); idx >= 0 {
-			after := []rune(normalized[idx+len(m[0]):])
-			if len(after) > 0 {
-				switch after[0] {
-				case '成', '号', '楼', '月', '日', '点', '岁', '级', '舍', '栋':
-					continue
-				}
+		after := []rune(normalized[loc[1]:])
+		if len(after) > 0 {
+			switch after[0] {
+			case '成', '号', '楼', '月', '日', '点', '岁', '级', '舍', '栋', '人', '个', '件', '台', '次', '天':
+				continue
 			}
 		}
 		a, ok1 := parseMoney(m[1])
@@ -984,6 +1148,12 @@ func ExtractStructured(normalized string) StructuredExtraction {
 			// Skip values already part of a range match (same full text).
 			if priceRangeMatched && strings.Contains(re.re.FindString(normalized), "-") {
 				// no-op; separate matches coexist
+			}
+			if idx := strings.Index(normalized, m[0]); idx >= 0 && idx+len(m[0]) < len(normalized) {
+				next := []rune(normalized[idx+len(m[0]):])
+				if len(next) > 0 && (next[0] == '-' || next[0] == '~' || next[0] == '—' || next[0] == '到' || next[0] == '至') {
+					continue
+				}
 			}
 			v, ok := parseMoney(m[1])
 			if !ok {
@@ -1017,6 +1187,14 @@ func ExtractStructured(normalized string) StructuredExtraction {
 			val := v
 			recordPrice(nil, &val)
 			break
+		}
+	}
+	if !moneySeen {
+		if m := rePriceSuffixCue.FindStringSubmatch(normalized); len(m) >= 2 {
+			if v, ok := parseMoney(m[1]); ok {
+				val := v
+				recordPrice(nil, &val)
+			}
 		}
 	}
 	// Deterministic ordering.
@@ -1419,27 +1597,54 @@ func anyTrue(b []bool) bool {
 
 // StatusTagsFromText extracts canonical status markers from document text for
 // ranking and rerank features.
-func StatusTagsFromText(text string) []string {
-	norm := normalizePhase2(text)
-	out := make([]string, 0, 2)
-	for term, canonical := range statusLexicon {
-		if strings.Contains(norm, term) {
-			out = appendUniqueString(out, canonical)
-		}
+func longestLexiconValues(normalized string, lex map[string]string) []string {
+	runes := []rune(normalized)
+	terms := make([]string, 0, len(lex))
+	for k := range lex {
+		terms = append(terms, k)
 	}
+	sort.SliceStable(terms, func(i, j int) bool {
+		if utf8.RuneCountInString(terms[i]) != utf8.RuneCountInString(terms[j]) {
+			return utf8.RuneCountInString(terms[i]) > utf8.RuneCountInString(terms[j])
+		}
+		return terms[i] < terms[j]
+	})
+	used := make([]bool, len(runes))
+	out := make([]string, 0, 2)
+	for pos := 0; pos < len(runes); {
+		matched, matchedLen := "", 0
+		for _, term := range terms {
+			l := utf8.RuneCountInString(term)
+			if l == 0 || pos+l > len(runes) {
+				continue
+			}
+			if string(runes[pos:pos+l]) == term && !anyTrue(used[pos:pos+l]) {
+				matched, matchedLen = term, l
+				break
+			}
+		}
+		if matched == "" {
+			pos++
+			continue
+		}
+		for i := pos; i < pos+matchedLen; i++ {
+			used[i] = true
+		}
+		out = appendUniqueString(out, lex[matched])
+		pos += matchedLen
+	}
+	return out
+}
+
+func StatusTagsFromText(text string) []string {
+	out := longestLexiconValues(normalizePhase2(text), statusLexicon)
 	sort.Strings(out)
 	return out
 }
 
 // ConditionsFromText extracts condition markers from document text.
 func ConditionsFromText(text string) []string {
-	norm := normalizePhase2(text)
-	out := make([]string, 0, 2)
-	for term, canonical := range conditionLexicon {
-		if strings.Contains(norm, term) {
-			out = appendUniqueString(out, canonical)
-		}
-	}
+	out := longestLexiconValues(normalizePhase2(text), conditionLexicon)
 	sort.Strings(out)
 	return out
 }

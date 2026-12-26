@@ -50,12 +50,15 @@ CREATE TABLE c_posts.post_search_alias_documents (
     body_initials text NOT NULL DEFAULT '',
     tags_initials text NOT NULL DEFAULT '',
     alias_text text NOT NULL DEFAULT '',
+    alias_key text NOT NULL DEFAULT '',
     updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX post_search_alias_documents_pinyin_trgm_idx ON c_posts.post_search_alias_documents
     USING gin ((title_pinyin || ' ' || body_pinyin || ' ' || tags_pinyin) public.gin_trgm_ops);
 CREATE INDEX post_search_alias_documents_alias_trgm_idx ON c_posts.post_search_alias_documents
     USING gin (alias_text public.gin_trgm_ops);
+CREATE INDEX post_search_alias_documents_alias_key_trgm_idx ON c_posts.post_search_alias_documents
+    USING gin (alias_key public.gin_trgm_ops);
 
 CREATE TABLE c_posts.post_search_feedback_events (
     id bigserial PRIMARY KEY,
@@ -76,6 +79,7 @@ CREATE TABLE c_posts.post_search_feedback_events (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX post_search_feedback_events_created_idx ON c_posts.post_search_feedback_events(created_at);
+CREATE INDEX post_search_feedback_events_type_created_idx ON c_posts.post_search_feedback_events(event_type, created_at);
 CREATE INDEX post_search_feedback_events_query_idx ON c_posts.post_search_feedback_events(query_sha256);
 
 ALTER TABLE c_posts.post_search_debug_audit DROP CONSTRAINT post_search_debug_audit_action_check;
@@ -83,15 +87,28 @@ ALTER TABLE c_posts.post_search_debug_audit
     ADD CONSTRAINT post_search_debug_audit_action_check
     CHECK (action IN ('debug_search','set_rollout','set_experiment','dictionary_upsert','dictionary_publish','feedback_view'));
 
--- Mirrors searchrelevance.PinyinFull/PinyinInitials. Input is already
--- normalized lower-case text; non-ASCII/non-table characters are skipped.
+-- Mirrors searchrelevance.PinyinFull/PinyinInitials exactly: Han characters
+-- in the static table map to syllables (full or first letter); unknown Han
+-- characters fall back to the original rune for full pinyin and are skipped
+-- for initials; ASCII letters/digits are retained; other runes are skipped.
 CREATE FUNCTION c_posts.post_search_pinyin(input text, initial_only boolean)
 RETURNS text LANGUAGE sql IMMUTABLE SET search_path=pg_catalog AS $$
-SELECT COALESCE(string_agg(CASE WHEN initial_only THEN left(p.py,1) ELSE p.py END, '' ORDER BY c.ord), '')
-FROM unnest(regexp_split_to_array(lower(COALESCE(input,'')), '')) WITH ORDINALITY AS c(ch, ord)
-LEFT JOIN c_posts.post_search_pinyin_chars p ON p.ch=c.ch
-WHERE c.ch <> '' AND p.ch IS NOT NULL
-   OR (c.ch <> '' AND c.ch ~ '^[a-z0-9]$')
+SELECT COALESCE(string_agg(
+    CASE
+        WHEN p.py IS NOT NULL THEN CASE WHEN initial_only THEN left(p.py, 1) ELSE p.py END
+        WHEN c.ch ~ '^[a-z0-9]$' THEN c.ch
+        WHEN NOT initial_only AND char_length(c.ch) = 1
+             AND c.ch COLLATE "C" >= '一' AND c.ch COLLATE "C" <= '鿿' THEN c.ch
+        ELSE NULL
+    END, '' ORDER BY c.ord), '')
+FROM unnest(regexp_split_to_array(lower(COALESCE(input, '')), '')) WITH ORDINALITY AS c(ch, ord)
+LEFT JOIN c_posts.post_search_pinyin_chars p ON p.ch = c.ch
+WHERE c.ch <> '' AND (
+    p.ch IS NOT NULL
+    OR c.ch ~ '^[a-z0-9]$'
+    OR (NOT initial_only AND char_length(c.ch) = 1
+        AND c.ch COLLATE "C" >= '一' AND c.ch COLLATE "C" <= '鿿')
+)
 $$;
 
 CREATE FUNCTION c_posts.refresh_post_search_alias_document(selected uuid) RETURNS void
@@ -116,7 +133,7 @@ BEGIN
     INSERT INTO c_posts.post_search_alias_documents(
         post_id, source_version, content_revision,
         title_pinyin, body_pinyin, tags_pinyin,
-        title_initials, body_initials, tags_initials, alias_text, updated_at)
+        title_initials, body_initials, tags_initials, alias_text, alias_key, updated_at)
     VALUES(
         selected, doc.source_version, doc.content_revision,
         c_posts.post_search_pinyin(doc.title_norm, false),
@@ -125,13 +142,13 @@ BEGIN
         c_posts.post_search_pinyin(doc.title_norm, true),
         c_posts.post_search_pinyin(doc.body_norm, true),
         c_posts.post_search_pinyin(array_to_string(doc.tags_norm, ' '), true),
-        alias_terms, now())
+        alias_terms, encode(convert_to(alias_terms, 'UTF8'), 'hex'), now())
     ON CONFLICT(post_id) DO UPDATE SET
         source_version=EXCLUDED.source_version, content_revision=EXCLUDED.content_revision,
         title_pinyin=EXCLUDED.title_pinyin, body_pinyin=EXCLUDED.body_pinyin,
         tags_pinyin=EXCLUDED.tags_pinyin, title_initials=EXCLUDED.title_initials,
         body_initials=EXCLUDED.body_initials, tags_initials=EXCLUDED.tags_initials,
-        alias_text=EXCLUDED.alias_text, updated_at=now()
+        alias_text=EXCLUDED.alias_text, alias_key=EXCLUDED.alias_key, updated_at=now()
     WHERE (post_search_alias_documents.source_version, post_search_alias_documents.content_revision,
            post_search_alias_documents.title_pinyin, post_search_alias_documents.body_pinyin,
            post_search_alias_documents.tags_pinyin, post_search_alias_documents.title_initials,
@@ -187,14 +204,21 @@ BEGIN
     FOR selected IN SELECT post_id FROM c_posts.posts WHERE post_id>last_id ORDER BY post_id LIMIT batch_size LOOP
         PERFORM 1 FROM c_posts.posts WHERE post_id=selected FOR NO KEY UPDATE SKIP LOCKED;
         IF NOT FOUND THEN
-            IF processed=0 THEN RETURN -1; ELSE EXIT; END IF;
+            -- A locked row must never be skipped permanently or mark the
+            -- projection ready: keep the cursor at the last processed row.
+            UPDATE c_posts.post_search_alias_document_state
+               SET last_post_id=last_id, ready=false WHERE singleton;
+            RETURN -1;
         END IF;
         PERFORM c_posts.refresh_post_search_alias_document(selected);
         last_id := selected;
         processed := processed+1;
     END LOOP;
+    -- The loop scanned fewer than batch_size rows, which means the end of the
+    -- posts table was reached. If a full batch was processed stay not-ready so
+    -- the next call can verify the tail/end instead of assuming completion.
     UPDATE c_posts.post_search_alias_document_state
-       SET last_post_id=last_id, ready=(ready OR processed<batch_size) WHERE singleton;
+       SET last_post_id=last_id, ready=(processed < batch_size) WHERE singleton;
     RETURN processed;
 END
 $$;
@@ -222,7 +246,7 @@ DO $$ BEGIN
         GRANT SELECT ON c_posts.post_search_pinyin_chars,c_posts.post_search_alias_documents,c_posts.post_search_alias_document_state,c_posts.post_search_dictionary_versions TO hnuhole_c_runtime;
         GRANT SELECT,INSERT,UPDATE ON c_posts.post_search_dictionary_entries TO hnuhole_c_runtime;
         GRANT SELECT,INSERT ON c_posts.post_search_dictionary_versions TO hnuhole_c_runtime;
-        GRANT SELECT,INSERT ON c_posts.post_search_feedback_events TO hnuhole_c_runtime;
+        GRANT SELECT,INSERT,DELETE ON c_posts.post_search_feedback_events TO hnuhole_c_runtime;
         GRANT USAGE,SELECT ON SEQUENCE c_posts.post_search_dictionary_version_seq,c_posts.post_search_feedback_events_id_seq TO hnuhole_c_runtime;
     END IF;
 END $$;

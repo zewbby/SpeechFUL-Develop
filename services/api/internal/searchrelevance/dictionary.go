@@ -499,6 +499,15 @@ func (d *Dictionary) MatchPinyin(query string, maxEntries int) []PinyinMatch {
 	return out
 }
 
+func isKnownNonDictionaryTerm(term string) bool {
+	for _, lex := range []map[string]string{timeLexicon, gradeLexicon, semesterLexicon, buildingLexicon, conditionLexicon, statusLexicon} {
+		if _, ok := lex[term]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // TypoSuggestion finds a dictionary term within edit distance 1 of an
 // unmatched CJK query fragment (length >= 2; short tokens are not expanded).
 func (d *Dictionary) TypoSuggestion(normalized string, matched []Match, max int) []string {
@@ -560,6 +569,11 @@ func (d *Dictionary) TypoSuggestion(normalized string, matched []Match, max int)
 		if _, ok := d.byTerm[cand]; ok {
 			continue
 		}
+		// Do not "correct" a legitimate structured term that is simply not part
+		// of the campus dictionary (for example 周末 -> 期末 was a false typo).
+		if isKnownNonDictionaryTerm(cand) {
+			continue
+		}
 		candPy := PinyinFull(cand)
 		for _, e := range d.Entries {
 			if !e.Enabled {
@@ -578,7 +592,11 @@ func (d *Dictionary) TypoSuggestion(normalized string, matched []Match, max int)
 				}
 				// Tie-break homophone/typo ambiguity with pinyin distance so a
 				// one-character typo prefers the homophonic standard term.
-				score := ed*10 + levenshtein(candPy, PinyinFull(term))
+				pyDist := levenshtein(candPy, PinyinFull(term))
+				if ed == 1 && pyDist > 1 {
+					continue
+				}
+				score := ed*10 + pyDist
 				if score < bestScore {
 					bestScore = score
 					best = term

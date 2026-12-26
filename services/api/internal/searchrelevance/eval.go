@@ -1,7 +1,10 @@
 package searchrelevance
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -62,23 +65,53 @@ var EvalCategories = []string{"exact", "identifier", "paraphrase", "colloquial",
 // qrels.json and manifest.json. It rejects duplicate ids and invalid grades.
 func LoadEvalAssets(dir string) (EvalAssets, error) {
 	var a EvalAssets
-	read := func(name string, out any) error {
+	rawManifest, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		return a, err
+	}
+	if err = json.Unmarshal(rawManifest, &a.Manifest); err != nil {
+		return a, err
+	}
+	read := func(name string, out any) ([]byte, error) {
+		raw, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return nil, err
+		}
+		return raw, json.Unmarshal(raw, out)
+	}
+	verifyHash := func(name, expected string) error {
+		if expected == "" {
+			return fmt.Errorf("evaluation manifest missing %s hash", name)
+		}
 		raw, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			return err
 		}
-		return json.Unmarshal(raw, out)
+		// Manifest hashes are defined over canonical LF bytes; Windows
+		// checkouts may introduce CRLF without changing the frozen asset.
+		canonical := bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n"))
+		sum := sha256.Sum256(canonical)
+		if !strings.EqualFold(hex.EncodeToString(sum[:]), expected) {
+			return fmt.Errorf("evaluation asset %s sha256 mismatch", name)
+		}
+		return nil
 	}
-	if err := read("manifest.json", &a.Manifest); err != nil {
+	if err := verifyHash("corpus.json", a.Manifest.CorpusSHA256); err != nil {
 		return a, err
 	}
-	if err := read("corpus.json", &a.Corpus); err != nil {
+	if err := verifyHash("queries.json", a.Manifest.QueriesSHA256); err != nil {
 		return a, err
 	}
-	if err := read("queries.json", &a.Queries); err != nil {
+	if err := verifyHash("qrels.json", a.Manifest.QrelsSHA256); err != nil {
 		return a, err
 	}
-	if err := read("qrels.json", &a.Qrels); err != nil {
+	if _, err := read("corpus.json", &a.Corpus); err != nil {
+		return a, err
+	}
+	if _, err := read("queries.json", &a.Queries); err != nil {
+		return a, err
+	}
+	if _, err := read("qrels.json", &a.Qrels); err != nil {
 		return a, err
 	}
 	if len(a.Corpus) == 0 || len(a.Queries) == 0 {
@@ -92,11 +125,22 @@ func LoadEvalAssets(dir string) (EvalAssets, error) {
 		docIDs[d.PostID] = true
 	}
 	seenQ := make(map[string]bool, len(a.Queries))
+	normBySplit := map[string]map[string]string{"calibration": {}, "holdout": {}}
 	for _, q := range a.Queries {
 		if q.ID == "" || seenQ[q.ID] || q.Text == "" || !validEvalCategory(q.Category) || (q.Split != "calibration" && q.Split != "holdout") {
 			return a, fmt.Errorf("invalid evaluation query %q", q.ID)
 		}
 		seenQ[q.ID] = true
+		norm := normalizePhase2(q.Text)
+		if prev, ok := normBySplit[q.Split][norm]; ok {
+			return a, fmt.Errorf("duplicate normalized query text %s/%s", prev, q.ID)
+		}
+		normBySplit[q.Split][norm] = q.ID
+	}
+	for norm, id := range normBySplit["calibration"] {
+		if other, ok := normBySplit["holdout"][norm]; ok {
+			return a, fmt.Errorf("normalized calibration/holdout overlap %s/%s", id, other)
+		}
 	}
 	for _, j := range a.Qrels {
 		if !seenQ[j.QueryID] || !docIDs[j.PostID] || j.Grade < 0 || j.Grade > 3 {

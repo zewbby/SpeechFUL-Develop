@@ -53,6 +53,10 @@ type searchServices struct {
 
 	miningMu    sync.Mutex
 	miningTerms map[string]miningCandidate
+
+	feedbackCh        chan searchFeedbackEvent
+	feedbackPruneMu   sync.Mutex
+	lastFeedbackPrune time.Time
 }
 
 func (c *Community) newSearchServices(ctx context.Context, config PostConfig) (*searchServices, error) {
@@ -160,13 +164,18 @@ func (c *Community) newSearchServices(ctx context.Context, config PostConfig) (*
 	if dict == nil {
 		dict = searchrelevance.DefaultDictionary()
 	}
-	return &searchServices{
+	svc := &searchServices{
 		cfg: e, environment: environment, embedding: service, metrics: metrics,
 		enabled: e.Enabled, rolloutPercent: e.RolloutPercent, rolloutAccounts: accounts,
 		dictionary: dict, reranker: rerankerSvc,
 		experimentEnabled: e.ExperimentEnabled, experimentName: e.ExperimentName,
 		experimentTreatmentPercent: e.ExperimentTreatmentPercent, experimentAccounts: expAccounts,
-	}, nil
+	}
+	if e.FeedbackEnabled {
+		svc.feedbackCh = make(chan searchFeedbackEvent, e.FeedbackQueueCapacity)
+		go c.runSearchFeedbackWriter(svc)
+	}
+	return svc, nil
 }
 
 // readSearchSecretFile loads a small secret file that must not be readable by
@@ -554,7 +563,8 @@ func (c *Community) ReadSearchAdminMetrics(ctx context.Context, bearer [32]byte)
 			"clickRate": feedback.ClickRate, "reSearchRate": feedback.ReSearchRate,
 			"zeroResultRate": feedback.ZeroResultRate, "continuationRate": feedback.ContinuationRate,
 			"rerankFailureRate": snap.RerankFailureRate, "degradedRate": 0,
-			"estimatedCost": snap.EstimatedCost,
+			"estimatedCost": snap.EstimatedCost, "rerankCost": snap.RerankCost,
+			"feedbackDropped": float64(snap.FeedbackDropped),
 		}
 		if snap.SearchTotal > 0 {
 			guardrails["degradedRate"] = float64(snap.DegradedTotal) / float64(snap.SearchTotal)

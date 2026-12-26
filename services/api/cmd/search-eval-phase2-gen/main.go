@@ -12,9 +12,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/searchrelevance"
 )
@@ -72,15 +72,15 @@ func docID(n int) string     { return fmt.Sprintf("40000000-0000-4000-8000-%012d
 func channelID(n int) string { return fmt.Sprintf("30000000-0000-4000-8000-%012d", n) }
 
 func normText(s string) string {
-	s = strings.TrimSpace(strings.ToLower(s))
-	var b strings.Builder
-	for _, r := range s {
-		if unicode.IsSpace(r) {
-			continue
-		}
-		b.WriteRune(r)
+	return searchrelevance.NormalizePhase2Query(s)
+}
+
+func stripPrefixRunes(s, prefix string) string {
+	rs, rp := []rune(s), []rune(prefix)
+	if len(rs) >= len(rp) && string(rs[:len(rp)]) == prefix {
+		return string(rs[len(rp):])
 	}
-	return b.String()
+	return s
 }
 
 func main() {
@@ -173,7 +173,7 @@ func main() {
 		corpus = append(corpus, searchrelevance.EvalDocument{
 			PostID: id, ChannelID: channelID(i % 6),
 			Title: qualityTitles[i],
-			Body:  fmt.Sprintf("高数复习资料与高等数学重点笔记整理，%s，适合期末复习。", qualityTitles[i][7:]),
+			Body:  fmt.Sprintf("高数复习资料与高等数学重点笔记整理，%s，适合期末复习。", stripPrefixRunes(qualityTitles[i], "高数复习资料")),
 			Tags:  []string{"高数", "复习"}, AuthorID: fmt.Sprintf("quality-author-%02d", i+1),
 			PublishedAt: base.Add(time.Duration(120+i) * 24 * time.Hour), Ordinal: int64(seq),
 		})
@@ -270,8 +270,13 @@ func main() {
 		qid := fmt.Sprintf("p2-%03d", len(queries)+1)
 		querySeen[norm] = qid
 		queries = append(queries, searchrelevance.EvalQuery{ID: qid, Text: text, Category: category, Split: split})
-		for post, grade := range judgments {
-			qrels = append(qrels, searchrelevance.EvalJudgment{QueryID: qid, PostID: post, Grade: grade})
+		judgedPosts := make([]string, 0, len(judgments))
+		for post := range judgments {
+			judgedPosts = append(judgedPosts, post)
+		}
+		sort.Strings(judgedPosts)
+		for _, post := range judgedPosts {
+			qrels = append(qrels, searchrelevance.EvalJudgment{QueryID: qid, PostID: post, Grade: judgments[post]})
 		}
 		return qid
 	}
@@ -414,7 +419,7 @@ func main() {
 	qrelsRaw := writeJSON("qrels.json", qrels)
 	sha := func(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
 	manifest := map[string]any{
-		"version":            "search-eval-phase2-v1",
+		"version":            "search-eval-phase2-v2",
 		"description":        "Fixed synthetic phase-two evaluation set: structured attributes, negation, pinyin/typo, multi-constraint, garbage and diversity slices with disjoint calibration/holdout query texts",
 		"source":             "Deterministic synthetic corpus and queries; no personal or production data",
 		"corpusSha256":       sha(corpusRaw),

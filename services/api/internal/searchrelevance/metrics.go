@@ -122,9 +122,11 @@ type Metrics struct {
 	rerankCacheHits  int64
 	rerankLatencies  []float64
 	rerankBreaker    string
+	rerankCost       float64
 	routeCounts      map[string]int64
 	experimentCounts map[string]int64
 	feedbackCounts   map[string]int64
+	feedbackDropped  int64
 	reSearchTotal    int64
 	suggestionTotal  int64
 }
@@ -331,9 +333,11 @@ type SearchMetricsSnapshot struct {
 	RerankFailureRate    float64                   `json:"rerankFailureRate,omitempty"`
 	RerankLatency        LatencySummary            `json:"rerankLatency,omitempty"`
 	RerankBreakerState   string                    `json:"rerankBreakerState,omitempty"`
+	RerankCost           float64                   `json:"rerankCost,omitempty"`
 	RouteCounts          map[string]int64          `json:"routeCounts,omitempty"`
 	ExperimentCounts     map[string]int64          `json:"experimentCounts,omitempty"`
 	FeedbackCounts       map[string]int64          `json:"feedbackCounts,omitempty"`
+	FeedbackDropped      int64                     `json:"feedbackDropped,omitempty"`
 	ReSearchTotal        int64                     `json:"reSearchTotal,omitempty"`
 	SuggestionTotal      int64                     `json:"suggestionTotal,omitempty"`
 	ZeroResultRate       float64                   `json:"zeroResultRate,omitempty"`
@@ -344,9 +348,9 @@ func (m *Metrics) Snapshot() SearchMetricsSnapshot {
 	defer m.mu.Unlock()
 	s := SearchMetricsSnapshot{
 		RerankTotal: m.rerankTotal, RerankCacheHits: m.rerankCacheHits,
-		RerankByStatus: copyCounts(m.rerankByStatus), RerankBreakerState: m.rerankBreaker,
+		RerankByStatus: copyCounts(m.rerankByStatus), RerankBreakerState: m.rerankBreaker, RerankCost: m.rerankCost,
 		RouteCounts: copyCounts(m.routeCounts), ExperimentCounts: copyCounts(m.experimentCounts),
-		FeedbackCounts: copyCounts(m.feedbackCounts), ReSearchTotal: m.reSearchTotal, SuggestionTotal: m.suggestionTotal,
+		FeedbackCounts: copyCounts(m.feedbackCounts), FeedbackDropped: m.feedbackDropped, ReSearchTotal: m.reSearchTotal, SuggestionTotal: m.suggestionTotal,
 		SearchTotal: m.searchTotal, ZeroResults: m.zeroResults, DegradedTotal: m.degradedTotal,
 		CacheHits: m.cacheHits, CacheMisses: m.cacheMisses,
 		EmbeddingCalls: m.embCalls, EmbeddingErrors: m.embErrors, EmbeddingSuccess: m.embSuccess,
@@ -493,6 +497,22 @@ func (m *Metrics) RecordRerankBreaker(state string) {
 	m.mu.Unlock()
 }
 
+func (m *Metrics) RecordRerankCost(cost float64) {
+	if cost <= 0 {
+		return
+	}
+	m.mu.Lock()
+	m.rerankCost += cost
+	m.cost += cost
+	m.mu.Unlock()
+}
+
+func (m *Metrics) RecordFeedbackDrop() {
+	m.mu.Lock()
+	m.feedbackDropped++
+	m.mu.Unlock()
+}
+
 func (m *Metrics) RecordRoute(route, experimentGroup string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -538,9 +558,11 @@ func (m *Metrics) FillPhase2Metrics(s *SearchMetricsSnapshot) {
 	}
 	s.RerankLatency = summary(m.rerankLatencies)
 	s.RerankBreakerState = m.rerankBreaker
+	s.RerankCost = m.rerankCost
 	s.RouteCounts = copyCounts(m.routeCounts)
 	s.ExperimentCounts = copyCounts(m.experimentCounts)
 	s.FeedbackCounts = copyCounts(m.feedbackCounts)
+	s.FeedbackDropped = m.feedbackDropped
 	s.ReSearchTotal = m.reSearchTotal
 	s.SuggestionTotal = m.suggestionTotal
 	if m.searchTotal > 0 {

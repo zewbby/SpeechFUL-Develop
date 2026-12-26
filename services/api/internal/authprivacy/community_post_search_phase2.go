@@ -88,8 +88,13 @@ func (s *searchServices) setDictionary(dict *searchrelevance.Dictionary) {
 		return
 	}
 	s.dictMu.Lock()
+	changed := s.dictionary == nil || s.dictionary.Digest != dict.Digest
 	s.dictionary = dict
+	reranker := s.reranker
 	s.dictMu.Unlock()
+	if changed && reranker != nil {
+		reranker.ClearCache()
+	}
 }
 
 func (s *searchServices) dictionarySnapshot() *searchrelevance.Dictionary {
@@ -422,6 +427,9 @@ func (c *Community) ManageSearchDictionary(ctx context.Context, bearer [32]byte,
  VALUES($1,$2,$3,$4)`, version, strings.TrimSpace(in.Description), entryCount, account); err != nil {
 				return nil, err
 			}
+			if err := resetAliasDocumentStateTx(ctx, tx); err != nil {
+				return nil, err
+			}
 			if err := c.auditSearchDebug(ctx, tx, account, "", "dictionary_upsert", map[string]any{
 				"entryId": entryID, "version": version, "enabled": enabled,
 			}); err != nil {
@@ -449,6 +457,9 @@ func (c *Community) ManageSearchDictionary(ctx context.Context, bearer [32]byte,
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO c_posts.post_search_dictionary_versions(version,description,entry_count,published_by)
  VALUES($1,$2,$3,$4)`, version, strings.TrimSpace(in.Description), entryCount, account); err != nil {
+				return nil, err
+			}
+			if err := resetAliasDocumentStateTx(ctx, tx); err != nil {
 				return nil, err
 			}
 			if err := c.auditSearchDebug(ctx, tx, account, "", "dictionary_publish", map[string]any{
@@ -543,11 +554,28 @@ func nullableInt(v *int) *int32 {
 	return &n
 }
 
+type searchFeedbackEvent struct {
+	queryHash    string
+	queryLen     int
+	mode         string
+	route        string
+	group        string
+	rerankStatus string
+	resultCount  int
+	continuation bool
+	reSearch     bool
+	latencyMS    float64
+}
+
+// recordSearchEventForAccount enqueues an anonymized search event into the
+// bounded in-process writer queue. Search responses never wait on DB writes;
+// a full queue or slow/failed writer drops events and increments a metric.
 func (c *Community) recordSearchEventForAccount(account string, query posts.SearchQuery, mode, route, group, rerankStatus string, resultCount int, zero, continuation bool, latencyMS float64) {
 	if c == nil || c.posts == nil || c.posts.search == nil {
 		return
 	}
-	cfg := c.posts.search.effectiveConfig()
+	s := c.posts.search
+	cfg := s.effectiveConfig()
 	if !cfg.FeedbackEnabled {
 		return
 	}
@@ -555,19 +583,104 @@ func (c *Community) recordSearchEventForAccount(account string, query posts.Sear
 	hash := sha256.Sum256([]byte(searchrelevance.NormalizeQuery(keyword)))
 	queryHash := hex.EncodeToString(hash[:])
 	reSearch := false
-	if !continuation && c.posts.search.detectReSearch(account, queryHash) {
+	if !continuation && s.detectReSearch(account, queryHash) {
 		reSearch = true
-		c.posts.search.metrics.RecordReSearch()
+		s.metrics.RecordReSearch()
 	}
-	c.posts.search.noteMiningCandidate(keyword, zero, reSearch)
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-	defer cancel()
-	_, err := c.pool.Exec(ctx, `INSERT INTO c_posts.post_search_feedback_events
+	s.noteMiningCandidate(keyword, zero, reSearch)
+	ev := searchFeedbackEvent{
+		queryHash: queryHash, queryLen: utf8.RuneCountInString(keyword),
+		mode: mode, route: route, group: group, rerankStatus: rerankStatus,
+		resultCount: resultCount, continuation: continuation, reSearch: reSearch, latencyMS: latencyMS,
+	}
+	if s.feedbackCh == nil {
+		s.metrics.RecordFeedbackDrop()
+		return
+	}
+	select {
+	case s.feedbackCh <- ev:
+	default:
+		s.metrics.RecordFeedbackDrop()
+		logPhase2Warning("post_search_feedback_dropped", "queue_full")
+	}
+}
+
+// runSearchFeedbackWriter drains the bounded feedback queue asynchronously.
+// It exists for the lifetime of the search service; per-event writes have a
+// hard timeout and failures/drops are observable via metrics.
+func (c *Community) runSearchFeedbackWriter(s *searchServices) {
+	if c == nil || c.pool == nil || s == nil {
+		return
+	}
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case ev, ok := <-s.feedbackCh:
+			if !ok {
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+			_, err := c.pool.Exec(ctx, `INSERT INTO c_posts.post_search_feedback_events
  (event_type,query_sha256,query_len,mode,route,experiment_group,rerank_status,result_count,page_continuation,re_search,latency_ms)
  VALUES('search',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-		queryHash, utf8.RuneCountInString(keyword), mode, route, group, rerankStatus, resultCount, continuation, reSearch, latencyMS)
-	if err == nil {
-		c.posts.search.metrics.RecordFeedback("search")
+				ev.queryHash, ev.queryLen, ev.mode, ev.route, ev.group, ev.rerankStatus, ev.resultCount, ev.continuation, ev.reSearch, ev.latencyMS)
+			cancel()
+			if err != nil {
+				s.metrics.RecordFeedbackDrop()
+				logPhase2Warning("post_search_feedback_dropped", "write_failed")
+				continue
+			}
+			s.metrics.RecordFeedback("search")
+		case <-ticker.C:
+			c.pruneSearchFeedbackIfDue(context.Background())
+		}
+	}
+}
+
+func resetAliasDocumentStateTx(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `UPDATE c_posts.post_search_alias_document_state
+ SET ready=false, last_post_id='00000000-0000-0000-0000-000000000000' WHERE singleton`)
+	return err
+}
+
+// PruneSearchFeedback deletes feedback events older than retentionDays.
+func (c *Community) PruneSearchFeedback(ctx context.Context, retentionDays int) (int64, error) {
+	if c == nil || c.pool == nil {
+		return 0, ErrAuthorizationUnavailable
+	}
+	if retentionDays <= 0 {
+		retentionDays = c.posts.search.effectiveConfig().FeedbackRetentionDays
+	}
+	if retentionDays < 1 || retentionDays > 3650 {
+		retentionDays = 30
+	}
+	tag, err := c.pool.Exec(ctx, `DELETE FROM c_posts.post_search_feedback_events WHERE created_at < now() - make_interval(days => $1)`, retentionDays)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
+func (c *Community) pruneSearchFeedbackIfDue(ctx context.Context) {
+	if c == nil || c.posts == nil || c.posts.search == nil {
+		return
+	}
+	s := c.posts.search
+	if !s.effectiveConfig().FeedbackEnabled {
+		return
+	}
+	s.feedbackPruneMu.Lock()
+	if time.Since(s.lastFeedbackPrune) < time.Hour {
+		s.feedbackPruneMu.Unlock()
+		return
+	}
+	s.lastFeedbackPrune = time.Now()
+	s.feedbackPruneMu.Unlock()
+	pctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if _, err := c.PruneSearchFeedback(pctx, s.effectiveConfig().FeedbackRetentionDays); err != nil {
+		logPhase2Warning("post_search_feedback_prune_failed", "retention_cleanup")
 	}
 }
 
@@ -745,6 +858,9 @@ WITH matched_ids AS MATERIALIZED (
   WHERE __TERM_FILTER__
   UNION
   SELECT a.post_id FROM c_posts.post_search_alias_documents a
+  WHERE __ALIAS_FILTER__
+  UNION
+  SELECT a.post_id FROM c_posts.post_search_alias_documents a
   WHERE __PINYIN_FILTER__
  ) u LIMIT 1200
 ),
@@ -811,9 +927,14 @@ func (c *Community) loadPhase2SupplementalCandidates(ctx context.Context, tx pgx
 	if len(terms) == 0 && len(pinyinTokens) == 0 {
 		return nil, nil
 	}
+	var aliasReady bool
+	if err := tx.QueryRow(ctx, `SELECT ready FROM c_posts.post_search_alias_document_state WHERE singleton`).Scan(&aliasReady); err != nil {
+		return nil, err
+	}
 	args := []any{terms, ceiling, nullablePostID(query.ChannelID), effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs), account, pinyinTokens, cfg.CandidatePool}
 	next := 7
 	termFilter := "false"
+	aliasFilter := "false"
 	if len(terms) > 0 {
 		ors := make([]string, 0, len(terms))
 		for _, term := range terms {
@@ -822,9 +943,18 @@ func (c *Community) loadPhase2SupplementalCandidates(ctx context.Context, tx pgx
 			ors = append(ors, fmt.Sprintf("d.search_key LIKE $%d", next))
 		}
 		termFilter = "(" + strings.Join(ors, " OR ") + ")"
+		if aliasReady {
+			aliasOrs := make([]string, 0, len(terms))
+			for _, term := range terms {
+				next++
+				args = append(args, "%"+hex.EncodeToString([]byte(term))+"%")
+				aliasOrs = append(aliasOrs, fmt.Sprintf("a.alias_key LIKE $%d", next))
+			}
+			aliasFilter = "(" + strings.Join(aliasOrs, " OR ") + ")"
+		}
 	}
 	pinyinFilter := "false"
-	if len(pinyinTokens) > 0 {
+	if aliasReady && len(pinyinTokens) > 0 {
 		ors := make([]string, 0, len(pinyinTokens))
 		for _, tok := range pinyinTokens {
 			next++
@@ -834,6 +964,7 @@ func (c *Community) loadPhase2SupplementalCandidates(ctx context.Context, tx pgx
 		pinyinFilter = "(" + strings.Join(ors, " AND ") + ")"
 	}
 	sql := strings.Replace(phase2SupplementSQLBase, "__TERM_FILTER__", termFilter, 1)
+	sql = strings.Replace(sql, "__ALIAS_FILTER__", aliasFilter, 1)
 	sql = strings.Replace(sql, "__PINYIN_FILTER__", pinyinFilter, 1)
 	hiddenClause := ""
 	if c.posts.hiddenPostsEnabled {
@@ -895,15 +1026,22 @@ func verifyPhase2SupplementMatch(analysis searchrelevance.QueryAnalysis, title, 
 		}
 	}
 	if len(analysis.PinyinTokens) > 0 {
-		py := searchrelevance.PinyinFull(title + " " + strings.Join(tags, " ") + " " + body)
-		allMatch := true
+		text := title + " " + strings.Join(tags, " ") + " " + body
+		py := searchrelevance.PinyinFull(text)
+		pyInitials := searchrelevance.PinyinInitials(text)
+		allFull, allInitials := true, true
 		for _, tok := range analysis.PinyinTokens {
-			if len(tok) >= 2 && !strings.Contains(py, tok) {
-				allMatch = false
-				break
+			if len(tok) < 2 {
+				continue
+			}
+			if !strings.Contains(py, tok) {
+				allFull = false
+			}
+			if !strings.Contains(pyInitials, tok) {
+				allInitials = false
 			}
 		}
-		if allMatch {
+		if allFull || allInitials {
 			return true
 		}
 	}
@@ -945,5 +1083,31 @@ func (c *Community) refreshDictionaryIfChanged(ctx context.Context) {
 	}
 	if dict, err := c.loadSearchDictionary(ctx); err == nil {
 		s.setDictionary(dict)
+		if _, resetErr := c.pool.Exec(ctx, `UPDATE c_posts.post_search_alias_document_state
+ SET ready=false, last_post_id='00000000-0000-0000-0000-000000000000' WHERE singleton`); resetErr != nil {
+			logPhase2Warning("post_search_alias_reset_failed", "dictionary_changed")
+		}
 	}
+}
+
+// RefreshSearchAliasDocuments advances the bounded alias/pinyin projection
+// backfill up to maxBatches batches. It is called by the background worker and
+// by explicit operator/test flows after a dictionary publish resets readiness.
+func (c *Community) RefreshSearchAliasDocuments(ctx context.Context, maxBatches int) error {
+	if c == nil || c.pool == nil {
+		return ErrAuthorizationUnavailable
+	}
+	if maxBatches <= 0 {
+		maxBatches = 4
+	}
+	for i := 0; i < maxBatches; i++ {
+		var processed int
+		if err := c.pool.QueryRow(ctx, `SELECT c_posts.backfill_post_search_alias_documents(500)`).Scan(&processed); err != nil {
+			return err
+		}
+		if processed <= 0 || processed < 500 {
+			return nil
+		}
+	}
+	return nil
 }

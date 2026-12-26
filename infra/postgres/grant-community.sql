@@ -372,7 +372,7 @@ DO $$ BEGIN
    c_posts.post_search_alias_document_state TO hnuhole_c_runtime;
   GRANT SELECT,INSERT,UPDATE ON c_posts.post_search_dictionary_entries TO hnuhole_c_runtime;
   GRANT SELECT,INSERT ON c_posts.post_search_dictionary_versions TO hnuhole_c_runtime;
-  GRANT SELECT,INSERT ON c_posts.post_search_feedback_events TO hnuhole_c_runtime;
+  GRANT SELECT,INSERT,DELETE ON c_posts.post_search_feedback_events TO hnuhole_c_runtime;
   GRANT USAGE,SELECT ON SEQUENCE c_posts.post_search_dictionary_version_seq,c_posts.post_search_feedback_events_id_seq TO hnuhole_c_runtime;
   REVOKE ALL ON FUNCTION c_posts.post_search_pinyin(text,boolean),
    c_posts.refresh_post_search_alias_document(uuid),c_posts.sync_post_search_alias_document(),

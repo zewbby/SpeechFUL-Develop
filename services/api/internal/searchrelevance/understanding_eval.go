@@ -85,7 +85,7 @@ func LoadUnderstandingAssets(dir string) (UnderstandingAssets, error) {
 			return assets, fmt.Errorf("invalid understanding query %q", q.ID)
 		}
 		seen[q.ID] = true
-		norm := NormalizeText(SimplifyChinese(q.Text))
+		norm := normalizePhase2(q.Text)
 		if prev, ok := normBySplit[q.Split][norm]; ok {
 			return assets, fmt.Errorf("duplicate understanding query text %s and %s", prev, q.ID)
 		}
