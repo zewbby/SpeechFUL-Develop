@@ -358,8 +358,8 @@ END $$;
 
 -- 0061: phase-two search dictionary, alias/pinyin projection, feedback events.
 -- Runtime reads the maintained dictionary/alias index, writes dictionary
--- upserts/version rows and inserts anonymized feedback events; all trigger
--- and backfill functions remain owner-only.
+-- upserts/version rows, inserts anonymized feedback events and runs the
+-- owner-defined backfill/reset RPCs; other trigger functions remain owner-only.
 DO $$ BEGIN
  IF to_regclass('c_posts.post_search_dictionary_entries') IS NOT NULL THEN
   REVOKE ALL ON c_posts.post_search_pinyin_chars,c_posts.post_search_dictionary_entries,
@@ -376,7 +376,9 @@ DO $$ BEGIN
   GRANT USAGE,SELECT ON SEQUENCE c_posts.post_search_dictionary_version_seq,c_posts.post_search_feedback_events_id_seq TO hnuhole_c_runtime;
   REVOKE ALL ON FUNCTION c_posts.post_search_pinyin(text,boolean),
    c_posts.refresh_post_search_alias_document(uuid),c_posts.sync_post_search_alias_document(),
-   c_posts.backfill_post_search_alias_documents(integer)
+   c_posts.backfill_post_search_alias_documents(integer),c_posts.reset_post_search_alias_document_state()
    FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  GRANT EXECUTE ON FUNCTION c_posts.backfill_post_search_alias_documents(integer),
+   c_posts.reset_post_search_alias_document_state() TO hnuhole_c_runtime;
  END IF;
 END $$;

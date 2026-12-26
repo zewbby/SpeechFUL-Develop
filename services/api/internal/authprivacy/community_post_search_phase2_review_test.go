@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -329,4 +330,35 @@ func TestPhase2ReviewDiversityBeyondTopNAsyncFeedbackAndLockPostgres(t *testing.
 	if n := waitForCount(t, l.cp, `SELECT count(*) FROM c_posts.post_search_feedback_events WHERE event_type='search'`, 1); n < 1 {
 		t.Fatal("async feedback event was not written after lock release")
 	}
+}
+
+func TestPhase2ReviewRuntimeAliasBackfillAndResetPostgres(t *testing.T) {
+	l := newLab(t)
+	dsn := os.Getenv("AUTHLAB_POSTS_RUNTIME_DSN")
+	if dsn == "" {
+		t.Skip("restricted runtime DSN absent")
+	}
+	ctx := context.Background()
+	runtime, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.Close()
+	var role string
+	if err := runtime.QueryRow(ctx, `SELECT current_user`).Scan(&role); err != nil || role != "hnuhole_c_runtime" {
+		t.Fatalf("expected restricted runtime fixture, got %q: %v", role, err)
+	}
+	if _, err := runtime.Exec(ctx, `SELECT c_posts.reset_post_search_alias_document_state()`); err != nil {
+		t.Fatalf("runtime reset alias document state failed: %v", err)
+	}
+	var processed int
+	if err := runtime.QueryRow(ctx, `SELECT c_posts.backfill_post_search_alias_documents(10)`).Scan(&processed); err != nil {
+		t.Fatalf("runtime alias backfill failed: %v", err)
+	}
+	var ready bool
+	if err := l.cp.QueryRow(ctx, `SELECT ready FROM c_posts.post_search_alias_document_state WHERE singleton`).Scan(&ready); err != nil {
+		t.Fatal(err)
+	}
+	_ = ready
+	_ = processed
 }

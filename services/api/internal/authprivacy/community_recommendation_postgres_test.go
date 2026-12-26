@@ -970,8 +970,8 @@ func TestRecommendationFormalGooseEmptyInstallAndMainlineUpgradePostgres(t *test
 		if got := count(t, l.cp, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`); got != 55 {
 			t.Fatalf("mainline baseline Goose version %d != 55", got)
 		}
-		if e := sharedGooseCommand(t, "../../migrations", l.cp.Config().ConnString(), "up-to", "60"); e != nil {
-			t.Fatal("formal Goose 55->60 failed", e)
+		if e := sharedGooseCommand(t, "../../migrations", l.cp.Config().ConnString(), "up-to", "62"); e != nil {
+			t.Fatal("formal Goose 55->62 failed", e)
 		}
 		if got := count(t, l.cp, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`); got != 62 {
 			t.Fatalf("mainline upgrade Goose version %d != 62", got)

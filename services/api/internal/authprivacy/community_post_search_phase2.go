@@ -36,7 +36,8 @@ func (c *Community) checkPostSearchPhase2Schema(ctx context.Context) error {
  AND to_regprocedure('c_posts.post_search_pinyin(text,boolean)') IS NOT NULL
  AND to_regprocedure('c_posts.refresh_post_search_alias_document(uuid)') IS NOT NULL
  AND to_regprocedure('c_posts.sync_post_search_alias_document()') IS NOT NULL
- AND to_regprocedure('c_posts.backfill_post_search_alias_documents(integer)') IS NOT NULL`).Scan(&ok); err != nil || !ok {
+ AND to_regprocedure('c_posts.backfill_post_search_alias_documents(integer)') IS NOT NULL
+ AND to_regprocedure('c_posts.reset_post_search_alias_document_state()') IS NOT NULL`).Scan(&ok); err != nil || !ok {
 		return errPostSchema
 	}
 	return nil
@@ -639,8 +640,7 @@ func (c *Community) runSearchFeedbackWriter(s *searchServices) {
 }
 
 func resetAliasDocumentStateTx(ctx context.Context, tx pgx.Tx) error {
-	_, err := tx.Exec(ctx, `UPDATE c_posts.post_search_alias_document_state
- SET ready=false, last_post_id='00000000-0000-0000-0000-000000000000' WHERE singleton`)
+	_, err := tx.Exec(ctx, `SELECT c_posts.reset_post_search_alias_document_state()`)
 	return err
 }
 
@@ -1083,8 +1083,7 @@ func (c *Community) refreshDictionaryIfChanged(ctx context.Context) {
 	}
 	if dict, err := c.loadSearchDictionary(ctx); err == nil {
 		s.setDictionary(dict)
-		if _, resetErr := c.pool.Exec(ctx, `UPDATE c_posts.post_search_alias_document_state
- SET ready=false, last_post_id='00000000-0000-0000-0000-000000000000' WHERE singleton`); resetErr != nil {
+		if _, resetErr := c.pool.Exec(ctx, `SELECT c_posts.reset_post_search_alias_document_state()`); resetErr != nil {
 			logPhase2Warning("post_search_alias_reset_failed", "dictionary_changed")
 		}
 	}

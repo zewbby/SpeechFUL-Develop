@@ -47,7 +47,7 @@ BEGIN
 		OR (n.nspname='c_posts' AND p.proname IN ('advance_feed_read_versions','account_thumbnail_storage','erase_source_thumbnails',
           'refresh_post_search_document','sync_post_search_document','backfill_post_search_documents','validate_post_search_documents','current_post_search_documents','record_thumbnail_cache_erasure',
           'post_search_vector_text','post_search_content_hash','refresh_post_search_embedding_state','sync_post_search_embedding_state',
-          'post_search_pinyin','refresh_post_search_alias_document','sync_post_search_alias_document','backfill_post_search_alias_documents')) LOOP
+          'post_search_pinyin','refresh_post_search_alias_document','sync_post_search_alias_document')) LOOP
       IF has_function_privilege(audit_role,relation.oid,'EXECUTE') THEN
         RAISE EXCEPTION 'private trigger function acquired operational execute';
       END IF;

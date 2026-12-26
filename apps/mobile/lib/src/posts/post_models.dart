@@ -377,7 +377,11 @@ class PostsPage<T> {
   // X-Search-Suggestion: v1; legacy responses omit the key and stay null.
   final String? suggestion;
   static PostsPage<T> fromJson<T>(Object? raw, T Function(Object?) decode) {
-    final m = PostJson.record(raw, {'items', 'nextCursor', 'suggestion'});
+    final m = PostJson.record(
+      raw,
+      {'items', 'nextCursor'},
+      optional: {'suggestion'},
+    );
     final items = m['items'];
     final suggestion = m['suggestion'];
     if (items is! List ||

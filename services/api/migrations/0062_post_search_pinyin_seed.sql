@@ -26,5 +26,5 @@ INSERT INTO c_posts.post_search_pinyin_chars(ch, py) VALUES
 
 -- +goose Down
 -- +goose StatementBegin
-DELETE FROM c_posts.post_search_pinyin_chars;
+DO $$ BEGIN RAISE EXCEPTION 'disable phase-two search; keep state until reviewed retirement'; END $$;
 -- +goose StatementEnd

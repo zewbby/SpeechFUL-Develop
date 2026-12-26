@@ -194,7 +194,7 @@ CREATE TRIGGER post_search_alias_document_content AFTER INSERT OR UPDATE OF titl
     ON c_posts.attempt_contents FOR EACH ROW EXECUTE FUNCTION c_posts.sync_post_search_alias_document();
 
 CREATE FUNCTION c_posts.backfill_post_search_alias_documents(batch_size integer DEFAULT 500) RETURNS integer
-LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE last_id uuid; selected uuid; processed integer := 0; complete boolean;
 BEGIN
     IF batch_size IS NULL OR batch_size NOT BETWEEN 1 AND 10000 THEN RAISE EXCEPTION 'invalid alias backfill batch'; END IF;
@@ -223,13 +223,21 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION c_posts.reset_post_search_alias_document_state() RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
+    UPDATE c_posts.post_search_alias_document_state
+       SET ready=false, last_post_id='00000000-0000-0000-0000-000000000000'
+     WHERE singleton
+$$;
+
 REVOKE ALL ON c_posts.post_search_pinyin_chars,c_posts.post_search_dictionary_entries,
     c_posts.post_search_dictionary_versions,c_posts.post_search_alias_documents,
     c_posts.post_search_alias_document_state,c_posts.post_search_feedback_events FROM PUBLIC;
 REVOKE ALL ON SEQUENCE c_posts.post_search_dictionary_version_seq,c_posts.post_search_feedback_events_id_seq FROM PUBLIC;
 REVOKE ALL ON FUNCTION c_posts.post_search_pinyin(text,boolean),
     c_posts.refresh_post_search_alias_document(uuid),c_posts.sync_post_search_alias_document(),
-    c_posts.backfill_post_search_alias_documents(integer) FROM PUBLIC;
+    c_posts.backfill_post_search_alias_documents(integer),
+    c_posts.reset_post_search_alias_document_state() FROM PUBLIC;
 DO $$
 DECLARE role_name text;
 BEGIN
@@ -237,7 +245,7 @@ BEGIN
         IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname=role_name) THEN
             EXECUTE format('REVOKE ALL ON c_posts.post_search_pinyin_chars,c_posts.post_search_dictionary_entries,c_posts.post_search_dictionary_versions,c_posts.post_search_alias_documents,c_posts.post_search_alias_document_state,c_posts.post_search_feedback_events FROM %I', role_name);
             EXECUTE format('REVOKE ALL ON SEQUENCE c_posts.post_search_dictionary_version_seq,c_posts.post_search_feedback_events_id_seq FROM %I', role_name);
-            EXECUTE format('REVOKE ALL ON FUNCTION c_posts.post_search_pinyin(text,boolean),c_posts.refresh_post_search_alias_document(uuid),c_posts.sync_post_search_alias_document(),c_posts.backfill_post_search_alias_documents(integer) FROM %I', role_name);
+            EXECUTE format('REVOKE ALL ON FUNCTION c_posts.post_search_pinyin(text,boolean),c_posts.refresh_post_search_alias_document(uuid),c_posts.sync_post_search_alias_document(),c_posts.backfill_post_search_alias_documents(integer),c_posts.reset_post_search_alias_document_state() FROM %I', role_name);
         END IF;
     END LOOP;
 END $$;
@@ -248,6 +256,8 @@ DO $$ BEGIN
         GRANT SELECT,INSERT ON c_posts.post_search_dictionary_versions TO hnuhole_c_runtime;
         GRANT SELECT,INSERT,DELETE ON c_posts.post_search_feedback_events TO hnuhole_c_runtime;
         GRANT USAGE,SELECT ON SEQUENCE c_posts.post_search_dictionary_version_seq,c_posts.post_search_feedback_events_id_seq TO hnuhole_c_runtime;
+        GRANT EXECUTE ON FUNCTION c_posts.backfill_post_search_alias_documents(integer),
+            c_posts.reset_post_search_alias_document_state() TO hnuhole_c_runtime;
     END IF;
 END $$;
 -- +goose StatementEnd
