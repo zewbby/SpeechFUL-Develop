@@ -46,7 +46,8 @@ BEGIN
       WHERE n.nspname='c_inbox' OR (n.nspname='c_comments' AND p.proname='advance_read_versions')
 		OR (n.nspname='c_posts' AND p.proname IN ('advance_feed_read_versions','account_thumbnail_storage','erase_source_thumbnails',
           'refresh_post_search_document','sync_post_search_document','backfill_post_search_documents','validate_post_search_documents','current_post_search_documents','record_thumbnail_cache_erasure',
-          'post_search_vector_text','post_search_content_hash','refresh_post_search_embedding_state','sync_post_search_embedding_state')) LOOP
+          'post_search_vector_text','post_search_content_hash','refresh_post_search_embedding_state','sync_post_search_embedding_state',
+          'post_search_pinyin','refresh_post_search_alias_document','sync_post_search_alias_document')) LOOP
       IF has_function_privilege(audit_role,relation.oid,'EXECUTE') THEN
         RAISE EXCEPTION 'private trigger function acquired operational execute';
       END IF;
@@ -132,6 +133,10 @@ BEGIN
               OR (relation.relname IN ('post_search_vector_settings','post_search_embedding_state','post_search_embeddings') AND privilege='SELECT')
               OR (relation.relname='post_search_vector_tasks' AND privilege IN ('SELECT','INSERT','DELETE'))
               OR (relation.relname='post_search_debug_audit' AND privilege IN ('SELECT','INSERT'))
+              OR (relation.relname IN ('post_search_pinyin_chars','post_search_alias_documents','post_search_alias_document_state') AND privilege='SELECT')
+              OR (relation.relname='post_search_dictionary_entries' AND privilege IN ('SELECT','INSERT','UPDATE'))
+              OR (relation.relname='post_search_dictionary_versions' AND privilege IN ('SELECT','INSERT'))
+              OR (relation.relname='post_search_feedback_events' AND privilege IN ('SELECT','INSERT','DELETE'))
               OR (relation.relname='ranking_snapshots' AND privilege IN ('SELECT','INSERT','DELETE'))
               OR (relation.relname='ranking_posts' AND privilege IN ('SELECT','INSERT'))
               OR (relation.relname='ranking_channel_data' AND privilege IN ('SELECT','INSERT','DELETE'))
@@ -283,7 +288,7 @@ BEGIN
         allowed := allowed OR (party='c' AND audit_role=runtime_role AND privilege='USAGE'
           AND relation.nspname='c_posts' AND relation.relname IN ('publication_ordinal_seq','acceptance_ordinal_seq','post_reposts_ordinal_seq'));
         allowed := allowed OR (party='c' AND audit_role=runtime_role AND privilege IN ('USAGE','SELECT')
-          AND relation.nspname='c_posts' AND relation.relname IN ('post_search_index_revision_seq','post_search_debug_audit_id_seq'));
+          AND relation.nspname='c_posts' AND relation.relname IN ('post_search_index_revision_seq','post_search_debug_audit_id_seq','post_search_dictionary_version_seq','post_search_feedback_events_id_seq'));
         IF has_sequence_privilege(audit_role,relation.oid,privilege) AND NOT allowed THEN RAISE EXCEPTION 'operational role acquired noncontract sequence privilege'; END IF;
       END LOOP;
     END LOOP;

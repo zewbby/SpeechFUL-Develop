@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -97,6 +98,64 @@ type Config struct {
 
 	TrgmFallbackEnabled bool `json:"trgmFallbackEnabled,omitempty"`
 	DisableTrgmFallback bool `json:"disableTrgmFallback,omitempty"`
+
+	// Phase-two query understanding, dictionary, rerank, diversity, feedback
+	// and experiment controls. Every feature is opt-in and defaults off so
+	// phase-one behavior remains byte-for-byte compatible.
+	UnderstandingEnabled  bool    `json:"understandingEnabled,omitempty"`
+	DictionaryEnabled     bool    `json:"dictionaryEnabled,omitempty"`
+	DictionaryVersion     string  `json:"dictionaryVersion,omitempty"`
+	RerankEnabled         bool    `json:"rerankEnabled,omitempty"`
+	RerankClient          string  `json:"rerankClient,omitempty"` // "local" (stub) or "http"
+	RerankEndpoint        string  `json:"rerankEndpoint,omitempty"`
+	RerankModel           string  `json:"rerankModel,omitempty"`
+	RerankAPIKeyFile      string  `json:"rerankApiKeyFile,omitempty"`
+	RerankAPIKey          string  `json:"-"`
+	RerankTimeoutMS       int     `json:"rerankTimeoutMs,omitempty"`
+	RerankTopN            int     `json:"rerankTopN,omitempty"`
+	RerankScoreScale      float64 `json:"rerankScoreScale,omitempty"`
+	RerankCacheTTLSeconds int     `json:"rerankCacheTtlSeconds,omitempty"`
+	RerankCacheCapacity   int     `json:"rerankCacheCapacity,omitempty"`
+	RerankMaxInFlight     int     `json:"rerankMaxInFlight,omitempty"`
+	RerankGlobalQPS       int     `json:"rerankGlobalQps,omitempty"`
+	RerankAccountQPS      int     `json:"rerankAccountQps,omitempty"`
+	RerankCostPerCall     float64 `json:"rerankCostPerCall,omitempty"`
+
+	DiversityEnabled      bool               `json:"diversityEnabled,omitempty"`
+	DiversityTemplateCap  int                `json:"diversityTemplateCap,omitempty"`
+	DiversityAuthorCap    int                `json:"diversityAuthorCap,omitempty"`
+	TemplatePenalty       float64            `json:"templatePenalty,omitempty"`
+	AuthorPenalty         float64            `json:"authorPenalty,omitempty"`
+	ClosedStatusPenalty   float64            `json:"closedStatusPenalty,omitempty"`
+	FreshnessEnabled      bool               `json:"freshnessEnabled,omitempty"`
+	FreshnessHalfLifeHrs  float64            `json:"freshnessHalfLifeHours,omitempty"`
+	ChannelFreshnessHours map[string]float64 `json:"channelFreshnessHours,omitempty"`
+	FreshnessMinFactor    float64            `json:"freshnessMinFactor,omitempty"`
+	FreshnessBucketSecs   int                `json:"freshnessBucketSeconds,omitempty"`
+
+	LongQueryRunes           int     `json:"longQueryRunes,omitempty"`
+	ShortQueryRunes          int     `json:"shortQueryRunes,omitempty"`
+	MaxExpansions            int     `json:"maxExpansions,omitempty"`
+	ExpansionWeight          float64 `json:"expansionWeight,omitempty"`
+	TypoWeight               float64 `json:"typoWeight,omitempty"`
+	ShortRouteDistanceFactor float64 `json:"shortRouteDistanceFactor,omitempty"`
+	GarbageCoverageThreshold float64 `json:"garbageCoverageThreshold,omitempty"`
+
+	FeedbackEnabled               bool     `json:"feedbackEnabled,omitempty"`
+	FeedbackRetentionDays         int      `json:"feedbackRetentionDays,omitempty"`
+	FeedbackQueueCapacity         int      `json:"feedbackQueueCapacity,omitempty"`
+	ExperimentEnabled             bool     `json:"experimentEnabled,omitempty"`
+	ExperimentName                string   `json:"experimentName,omitempty"`
+	ExperimentTreatmentPercent    int      `json:"experimentTreatmentPercent,omitempty"`
+	ExperimentTreatmentAccountIDs []string `json:"experimentTreatmentAccountIds,omitempty"`
+
+	// FreshnessBucketKey is an internal per-request binding value derived from
+	// the trusted request time; it is never serialized or configured.
+	FreshnessBucketKey int64 `json:"-"`
+
+	RerankFailureRateAlert float64 `json:"rerankFailureRateAlert,omitempty"`
+	ZeroResultRateAlert    float64 `json:"zeroResultRateAlert,omitempty"`
+	ReSearchRateAlert      float64 `json:"reSearchRateAlert,omitempty"`
 }
 
 // Effective fills documented defaults. It never mutates the receiver.
@@ -236,6 +295,105 @@ func (c Config) Effective() Config {
 	if !c.DisableTrgmFallback {
 		c.TrgmFallbackEnabled = true
 	}
+	if c.DictionaryVersion == "" {
+		c.DictionaryVersion = DefaultDictionaryVersion
+	}
+	if c.RerankClient == "" {
+		c.RerankClient = "local"
+	}
+	if c.RerankModel == "" {
+		c.RerankModel = "local-cross-encoder-stub-v1"
+	}
+	if c.RerankTimeoutMS == 0 {
+		c.RerankTimeoutMS = 120
+	}
+	if c.RerankTopN == 0 {
+		c.RerankTopN = 80
+	}
+	if c.RerankScoreScale == 0 {
+		c.RerankScoreScale = 0.05
+	}
+	if c.RerankCacheTTLSeconds == 0 {
+		c.RerankCacheTTLSeconds = 3600
+	}
+	if c.RerankCacheCapacity == 0 {
+		c.RerankCacheCapacity = 2048
+	}
+	if c.RerankMaxInFlight == 0 {
+		c.RerankMaxInFlight = 8
+	}
+	if c.RerankGlobalQPS == 0 {
+		c.RerankGlobalQPS = 50
+	}
+	if c.RerankAccountQPS == 0 {
+		c.RerankAccountQPS = 10
+	}
+	if c.RerankCostPerCall == 0 && c.RerankClient == "http" {
+		c.RerankCostPerCall = 0.0005
+	}
+	if c.FeedbackRetentionDays == 0 {
+		c.FeedbackRetentionDays = 30
+	}
+	if c.FeedbackQueueCapacity == 0 {
+		c.FeedbackQueueCapacity = 512
+	}
+	if c.DiversityTemplateCap == 0 {
+		c.DiversityTemplateCap = 2
+	}
+	if c.DiversityAuthorCap == 0 {
+		c.DiversityAuthorCap = 3
+	}
+	if c.TemplatePenalty == 0 {
+		c.TemplatePenalty = 0.65
+	}
+	if c.AuthorPenalty == 0 {
+		c.AuthorPenalty = 0.75
+	}
+	if c.ClosedStatusPenalty == 0 {
+		c.ClosedStatusPenalty = 0.5
+	}
+	if c.FreshnessHalfLifeHrs == 0 {
+		c.FreshnessHalfLifeHrs = 720
+	}
+	if c.FreshnessMinFactor == 0 {
+		c.FreshnessMinFactor = 0.35
+	}
+	if c.FreshnessBucketSecs == 0 {
+		c.FreshnessBucketSecs = 3600
+	}
+	if c.LongQueryRunes == 0 {
+		c.LongQueryRunes = 12
+	}
+	if c.ShortQueryRunes == 0 {
+		c.ShortQueryRunes = 2
+	}
+	if c.MaxExpansions == 0 {
+		c.MaxExpansions = 4
+	}
+	if c.ExpansionWeight == 0 {
+		c.ExpansionWeight = 0.45
+	}
+	if c.TypoWeight == 0 {
+		c.TypoWeight = 0.35
+	}
+	if c.ShortRouteDistanceFactor == 0 {
+		c.ShortRouteDistanceFactor = 0.7
+	}
+	if c.GarbageCoverageThreshold == 0 {
+		c.GarbageCoverageThreshold = 0.15
+	}
+	if c.ExperimentName == "" {
+		c.ExperimentName = "phase2"
+	}
+	if c.RerankFailureRateAlert == 0 {
+		c.RerankFailureRateAlert = 0.2
+	}
+	if c.ZeroResultRateAlert == 0 {
+		c.ZeroResultRateAlert = 0.8
+	}
+	if c.ReSearchRateAlert == 0 {
+		c.ReSearchRateAlert = 0.3
+	}
 	return c
 }
 
@@ -302,6 +460,35 @@ func (c Config) Validate() error {
 	if e.SearchP95TargetMS <= 0 || e.DegradationRateAlert <= 0 || e.DegradationRateAlert > 1 || e.QueueBacklogAlert < 1 || e.QueueOldestAgeSeconds < 1 || e.ExternalErrorRateAlert <= 0 || e.ExternalErrorRateAlert > 1 || e.CostAlert < 0 {
 		return fmt.Errorf("%w: alert parameters", ErrInvalidConfig)
 	}
+	if e.RerankClient != "local" && e.RerankClient != "http" {
+		return fmt.Errorf("%w: rerankClient", ErrInvalidConfig)
+	}
+	if e.RerankClient == "http" && strings.TrimSpace(e.RerankEndpoint) == "" {
+		return fmt.Errorf("%w: rerankEndpoint", ErrInvalidConfig)
+	}
+	if len(e.RerankModel) > 128 || strings.ContainsAny(e.RerankModel, "\x00\r\n\t") || e.RerankTimeoutMS < 1 || e.RerankTimeoutMS > 500 || e.RerankTopN < 8 || e.RerankTopN > 100 || e.RerankScoreScale < 0 || e.RerankScoreScale > 1 || e.RerankCacheTTLSeconds < 1 || e.RerankCacheTTLSeconds > 7*24*3600 || e.RerankCacheCapacity < 1 || e.RerankCacheCapacity > 1000000 {
+		return fmt.Errorf("%w: rerank parameters", ErrInvalidConfig)
+	}
+	if e.RerankMaxInFlight < 1 || e.RerankMaxInFlight > 4096 || e.RerankGlobalQPS < 1 || e.RerankGlobalQPS > 100000 || e.RerankAccountQPS < 1 || e.RerankAccountQPS > 100000 || e.RerankCostPerCall < 0 {
+		return fmt.Errorf("%w: rerank budget parameters", ErrInvalidConfig)
+	}
+	if e.FeedbackRetentionDays < 1 || e.FeedbackRetentionDays > 3650 || e.FeedbackQueueCapacity < 1 || e.FeedbackQueueCapacity > 100000 {
+		return fmt.Errorf("%w: feedback parameters", ErrInvalidConfig)
+	}
+	if e.DiversityTemplateCap < 1 || e.DiversityTemplateCap > 50 || e.DiversityAuthorCap < 1 || e.DiversityAuthorCap > 50 || e.TemplatePenalty < 0 || e.TemplatePenalty > 1 || e.AuthorPenalty < 0 || e.AuthorPenalty > 1 || e.ClosedStatusPenalty < 0 || e.ClosedStatusPenalty > 1 || e.FreshnessHalfLifeHrs < 0 || e.FreshnessMinFactor < 0 || e.FreshnessMinFactor > 1 || e.FreshnessBucketSecs < 1 || e.FreshnessBucketSecs > 86400 {
+		return fmt.Errorf("%w: diversity/freshness parameters", ErrInvalidConfig)
+	}
+	for ch, hours := range e.ChannelFreshnessHours {
+		if strings.TrimSpace(ch) == "" || len(ch) > 128 || hours < 0 || hours > 24*365*100 {
+			return fmt.Errorf("%w: channel freshness", ErrInvalidConfig)
+		}
+	}
+	if e.LongQueryRunes < 1 || e.LongQueryRunes > 100 || e.ShortQueryRunes < 0 || e.ShortQueryRunes > 20 || e.MaxExpansions < 1 || e.MaxExpansions > 16 || e.ExpansionWeight < 0 || e.ExpansionWeight > 1 || e.TypoWeight < 0 || e.TypoWeight > 1 || e.ShortRouteDistanceFactor <= 0 || e.ShortRouteDistanceFactor > 1 || e.GarbageCoverageThreshold < 0 || e.GarbageCoverageThreshold > 1 {
+		return fmt.Errorf("%w: understanding parameters", ErrInvalidConfig)
+	}
+	if e.ExperimentTreatmentPercent < 0 || e.ExperimentTreatmentPercent > 100 || len(e.ExperimentName) > 64 || strings.ContainsAny(e.ExperimentName, "\x00\r\n\t") || e.RerankFailureRateAlert <= 0 || e.RerankFailureRateAlert > 1 || e.ZeroResultRateAlert <= 0 || e.ZeroResultRateAlert > 1 || e.ReSearchRateAlert <= 0 || e.ReSearchRateAlert > 1 {
+		return fmt.Errorf("%w: experiment/guardrail parameters", ErrInvalidConfig)
+	}
 	return nil
 }
 
@@ -318,7 +505,44 @@ func (c Config) FusionParamsVersion() string {
 		strconv.FormatFloat(e.TitleExactWeight, 'g', -1, 64), strconv.FormatFloat(e.TitleContainsWeight, 'g', -1, 64),
 		strconv.FormatFloat(e.BodyTagWeight, 'g', -1, 64), e.CandidatePool, e.SemanticTopK,
 		strconv.FormatFloat(e.MaxCosineDistance, 'g', -1, 64), e.FormatVersion, e.MaxDocumentCodePoints)
+	if e.Phase2RankingActive() {
+		_, _ = fmt.Fprintf(h, "|p2=%s", e.Phase2ParamsVersion())
+	}
 	return e.ParamsVersion + ":" + hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// Phase2RankingActive reports whether any phase-two ranking feature is enabled.
+func (c Config) Phase2RankingActive() bool {
+	return c.UnderstandingEnabled || c.DictionaryEnabled || c.RerankEnabled || c.DiversityEnabled || c.FreshnessEnabled
+}
+
+// Phase2ParamsVersion binds every phase-two parameter that can change ordering
+// into a stable short digest. Dictionary version changes invalidate cursors
+// explicitly instead of mixing ranking systems mid-session.
+func (c Config) Phase2ParamsVersion() string {
+	e := c.Effective()
+	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "u=%v|d=%v|dv=%s|r=%v|rc=%s|rm=%s|rt=%d|rn=%d|rs=%s|div=%v|tc=%d|ac=%d|tp=%s|ap=%s|cp=%s|fr=%v|fh=%s|fm=%s|fb=%d|fbk=%d|long=%d|short=%d|maxe=%d|ew=%s|tw=%s|srf=%s|gct=%s",
+		e.UnderstandingEnabled, e.DictionaryEnabled, e.DictionaryVersion,
+		e.RerankEnabled, e.RerankClient, e.RerankModel, e.RerankTimeoutMS, e.RerankTopN,
+		strconv.FormatFloat(e.RerankScoreScale, 'g', -1, 64),
+		e.DiversityEnabled, e.DiversityTemplateCap, e.DiversityAuthorCap, strconv.FormatFloat(e.TemplatePenalty, 'g', -1, 64),
+		strconv.FormatFloat(e.AuthorPenalty, 'g', -1, 64), strconv.FormatFloat(e.ClosedStatusPenalty, 'g', -1, 64),
+		e.FreshnessEnabled, strconv.FormatFloat(e.FreshnessHalfLifeHrs, 'g', -1, 64),
+		strconv.FormatFloat(e.FreshnessMinFactor, 'g', -1, 64), e.FreshnessBucketSecs, e.FreshnessBucketKey,
+		e.LongQueryRunes, e.ShortQueryRunes, e.MaxExpansions,
+		strconv.FormatFloat(e.ExpansionWeight, 'g', -1, 64), strconv.FormatFloat(e.TypoWeight, 'g', -1, 64),
+		strconv.FormatFloat(e.ShortRouteDistanceFactor, 'g', -1, 64),
+		strconv.FormatFloat(e.GarbageCoverageThreshold, 'g', -1, 64))
+	channels := make([]string, 0, len(e.ChannelFreshnessHours))
+	for ch := range e.ChannelFreshnessHours {
+		channels = append(channels, ch)
+	}
+	sort.Strings(channels)
+	for _, ch := range channels {
+		_, _ = fmt.Fprintf(h, "|c:%s=%s", ch, strconv.FormatFloat(e.ChannelFreshnessHours[ch], 'g', -1, 64))
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
 // SearchBindingDigest binds model, dimension, fusion parameters and index
@@ -343,6 +567,9 @@ func (c Config) ValidateForEnvironment(environment string) error {
 	}
 	if e.EmbeddingClient == "mock" {
 		return fmt.Errorf("%w: mock embedding client is not allowed outside development/test", ErrInvalidConfig)
+	}
+	if e.RerankEnabled && e.RerankClient == "local" {
+		return fmt.Errorf("%w: local reranker stub is not allowed outside development/test", ErrInvalidConfig)
 	}
 	return nil
 }
@@ -448,4 +675,31 @@ func (c Config) WorkerInterval() time.Duration {
 }
 func (c Config) VectorLagTarget() time.Duration {
 	return time.Duration(c.Effective().VectorLagTargetSeconds) * time.Second
+}
+
+func (c Config) RerankTimeout() time.Duration {
+	return time.Duration(c.Effective().RerankTimeoutMS) * time.Millisecond
+}
+func (c Config) RerankCacheTTL() time.Duration {
+	return time.Duration(c.Effective().RerankCacheTTLSeconds) * time.Second
+}
+
+// FreshnessAnchor returns the stable bucket-start reference time used for
+// freshness decay so scores do not drift within the same cursor-bound bucket.
+func (c Config) FreshnessAnchor(at time.Time) time.Time {
+	e := c.Effective()
+	if e.FreshnessBucketSecs <= 0 {
+		return time.Time{}
+	}
+	key := e.FreshnessBucketKey
+	if key == 0 {
+		if at.IsZero() {
+			return time.Time{}
+		}
+		key = at.Unix() / int64(e.FreshnessBucketSecs)
+	}
+	return time.Unix(key*int64(e.FreshnessBucketSecs), 0).UTC()
+}
+func (c Config) FreshnessBucket() time.Duration {
+	return time.Duration(c.Effective().FreshnessBucketSecs) * time.Second
 }

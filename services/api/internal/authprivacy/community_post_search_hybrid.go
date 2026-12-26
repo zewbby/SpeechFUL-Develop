@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -37,36 +39,59 @@ type preparedHybridSearch struct {
 	fusionMS     float64
 	trgmFallback bool
 	debug        *HybridSearchDebug
+
+	analysis        searchrelevance.QueryAnalysis
+	suggestion      string
+	route           string
+	rerankStatus    string
+	rerankReason    string
+	rerankMS        float64
+	experimentGroup string
+	negationCount   int
+	expansionCount  int
 }
 
 // HybridSearchDebug is the administrator-only diagnostic shape. It contains
 // no post body, raw keyword, internal score in public responses, or secrets.
 type HybridSearchDebug struct {
-	Mode            string                 `json:"mode"`
-	Degraded        bool                   `json:"degraded"`
-	Reason          string                 `json:"degradedReason,omitempty"`
-	LexCount        int                    `json:"lexCount"`
-	SemCount        int                    `json:"semCount"`
-	FusedCount      int                    `json:"fusedCount"`
-	GroupOrder      []string               `json:"groupOrder,omitempty"`
-	Params          map[string]any         `json:"params"`
-	LexCandidates   []HybridDebugCandidate `json:"lexCandidates,omitempty"`
-	SemCandidates   []HybridDebugCandidate `json:"semCandidates,omitempty"`
-	FusedCandidates []HybridDebugCandidate `json:"fusedCandidates,omitempty"`
-	StagesMS        map[string]float64     `json:"stagesMs"`
+	Mode              string                 `json:"mode"`
+	Degraded          bool                   `json:"degraded"`
+	Reason            string                 `json:"degradedReason,omitempty"`
+	LexCount          int                    `json:"lexCount"`
+	SemCount          int                    `json:"semCount"`
+	FusedCount        int                    `json:"fusedCount"`
+	GroupOrder        []string               `json:"groupOrder,omitempty"`
+	Params            map[string]any         `json:"params"`
+	LexCandidates     []HybridDebugCandidate `json:"lexCandidates,omitempty"`
+	SemCandidates     []HybridDebugCandidate `json:"semCandidates,omitempty"`
+	FusedCandidates   []HybridDebugCandidate `json:"fusedCandidates,omitempty"`
+	StagesMS          map[string]float64     `json:"stagesMs"`
+	Route             string                 `json:"route,omitempty"`
+	RerankStatus      string                 `json:"rerankStatus,omitempty"`
+	RerankReason      string                 `json:"rerankReason,omitempty"`
+	RerankUsed        bool                   `json:"rerankUsed,omitempty"`
+	RerankModel       string                 `json:"rerankModel,omitempty"`
+	ExperimentGroup   string                 `json:"experimentGroup,omitempty"`
+	NegationCount     int                    `json:"negationCount,omitempty"`
+	ExpansionCount    int                    `json:"expansionCount,omitempty"`
+	SuggestionEnabled bool                   `json:"suggestionAvailable,omitempty"`
 }
 
 type HybridDebugCandidate struct {
-	PostID     string  `json:"postId"`
-	ChannelID  string  `json:"channelId"`
-	LexRank    int     `json:"lexRank,omitempty"`
-	SemRank    int     `json:"semRank,omitempty"`
-	LexScore   float64 `json:"lexScore,omitempty"`
-	SemScore   float64 `json:"semScore,omitempty"`
-	Distance   float64 `json:"distance,omitempty"`
-	FusedScore float64 `json:"fusedScore,omitempty"`
-	Exact      bool    `json:"exact,omitempty"`
-	Group      int     `json:"group,omitempty"`
+	PostID      string   `json:"postId"`
+	ChannelID   string   `json:"channelId"`
+	LexRank     int      `json:"lexRank,omitempty"`
+	SemRank     int      `json:"semRank,omitempty"`
+	LexScore    float64  `json:"lexScore,omitempty"`
+	SemScore    float64  `json:"semScore,omitempty"`
+	Distance    float64  `json:"distance,omitempty"`
+	FusedScore  float64  `json:"fusedScore,omitempty"`
+	Exact       bool     `json:"exact,omitempty"`
+	Group       int      `json:"group,omitempty"`
+	Supplement  bool     `json:"supplement,omitempty"`
+	RerankScore float64  `json:"rerankScore,omitempty"`
+	FinalScore  float64  `json:"finalScore,omitempty"`
+	Adjustments []string `json:"adjustments,omitempty"`
 }
 
 var (
@@ -624,9 +649,10 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 	if err != nil {
 		return prepared, err
 	}
-	cfg := c.posts.search.effectiveConfig()
+	cfg, experimentGroup := c.posts.search.configForAccount(account.String(), at)
 	cfg.EmbeddingModel, cfg.EmbeddingDimension = settings.embeddingModel, settings.dimension
 	cfg.FormatVersion, cfg.MaxDocumentCodePoints = settings.formatVersion, settings.maxCodePoints
+	phase2Active := cfg.Phase2RankingActive()
 	if !c.posts.search.matchesVectorSettings(settings.embeddingModel, settings.dimension) {
 		_ = tx.Rollback(ctx)
 		fallback, ferr := c.preparePostSearchBound(ctx, account, query, at, searchPrepareBinding{mode: searchrelevance.ModeLexicalFallback, requestMode: requestMode, bind: true})
@@ -635,6 +661,7 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 		}
 		fallback.degraded = true
 		fallback.degradedReason = "embedding_config_mismatch"
+		fallback.experimentGroup = experimentGroup
 		return fallback, nil
 	}
 	currentBinding := cfg.SearchBindingDigest(settings.indexRevision)
@@ -690,7 +717,24 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 		}
 	}
 	position.SearchRevision = contentRevision
-	// Run the literal candidate query and the embedding/semantic path
+	// Phase-two analysis happens once per request from the immutable runtime
+	// dictionary snapshot; control accounts keep the phase-one configuration.
+	var analysis searchrelevance.QueryAnalysis
+	literalKeyword := query.Keyword
+	semanticMaxDist := cfg.MaxCosineDistance
+	if phase2Active {
+		analysis = searchrelevance.AnalyzeQuery(query.Keyword, c.posts.search.dictionarySnapshot(), cfg, at)
+		if strings.TrimSpace(analysis.LiteralKeyword) != "" {
+			literalKeyword = analysis.LiteralKeyword
+		}
+		semanticMaxDist = analysis.SemanticMaxDist
+	}
+	literalQuery := query
+	literalQuery.Keyword = literalKeyword
+	semanticEnabled := !phase2Active || analysis.SemanticEnabled
+
+	// Run the literal candidate query (plus bounded supplemental recall when
+	// phase-two understanding is active) and the embedding/semantic path
 	// concurrently. Both use read-only transactions; the semantic path keeps
 	// its own consistency checks against the metadata revision captured above.
 	workCtx, cancelWork := context.WithCancel(ctx)
@@ -703,81 +747,117 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 		embedErr          error
 		err               error
 	}
+	semCfg := cfg
+	if phase2Active {
+		semCfg.MaxCosineDistance = semanticMaxDist
+	}
 	semCh := make(chan semanticResult, 1)
-	go func() {
-		var res semanticResult
-		embStart := time.Now()
-		qvec, embMeta, embedErr := c.posts.search.embedding.EmbedQuery(workCtx, query.Keyword, account.String())
-		res.embeddingDuration = time.Since(embStart)
-		res.embMeta = embMeta
-		res.embedErr = embedErr
-		if embedErr != nil {
-			semCh <- res
-			return
-		}
-		tx2, err := begin(workCtx, c.pool)
-		if err != nil {
-			res.err = err
-			semCh <- res
-			return
-		}
-		defer tx2.Rollback(workCtx)
-		if _, err := tx2.Exec(workCtx, `SET LOCAL plan_cache_mode=force_custom_plan`); err != nil {
-			res.err = err
-			semCh <- res
-			return
-		}
-		settings2, err := c.readSearchVectorSettings(workCtx, tx2)
-		if err != nil {
-			res.err = err
-			semCh <- res
-			return
-		}
-		contentRevision2, err := c.postSearchContentRevision(workCtx, tx2)
-		if err != nil {
-			res.err = err
-			semCh <- res
-			return
-		}
-		if settings2.indexRevision != settings.indexRevision || contentRevision2 != contentRevision {
-			if query.Cursor != "" {
-				res.err = posts.ErrCursorInvalid
-			} else {
-				res.err = errPostSearchChanged
+	if !semanticEnabled {
+		semCh <- semanticResult{}
+	} else {
+		go func() {
+			var res semanticResult
+			embStart := time.Now()
+			qvec, embMeta, embedErr := c.posts.search.embedding.EmbedQuery(workCtx, query.Keyword, account.String())
+			res.embeddingDuration = time.Since(embStart)
+			res.embMeta = embMeta
+			res.embedErr = embedErr
+			if embedErr != nil {
+				semCh <- res
+				return
 			}
-			semCh <- res
-			return
-		}
-		if err := requirePostSearchChannel(workCtx, tx2, query.ChannelID); err != nil {
-			res.err = err
-			semCh <- res
-			return
-		}
-		preferences2, revision2, err := readFeedPreferences(workCtx, tx2, account)
-		if err != nil {
-			res.err = err
-			semCh <- res
-			return
-		}
-		if revision2 != revision {
-			if query.Cursor != "" {
-				res.err = posts.ErrCursorInvalid
-			} else {
-				res.err = errPostSearchChanged
+			tx2, err := begin(workCtx, c.pool)
+			if err != nil {
+				res.err = err
+				semCh <- res
+				return
 			}
+			defer tx2.Rollback(workCtx)
+			if _, err := tx2.Exec(workCtx, `SET LOCAL plan_cache_mode=force_custom_plan`); err != nil {
+				res.err = err
+				semCh <- res
+				return
+			}
+			settings2, err := c.readSearchVectorSettings(workCtx, tx2)
+			if err != nil {
+				res.err = err
+				semCh <- res
+				return
+			}
+			contentRevision2, err := c.postSearchContentRevision(workCtx, tx2)
+			if err != nil {
+				res.err = err
+				semCh <- res
+				return
+			}
+			if settings2.indexRevision != settings.indexRevision || contentRevision2 != contentRevision {
+				if query.Cursor != "" {
+					res.err = posts.ErrCursorInvalid
+				} else {
+					res.err = errPostSearchChanged
+				}
+				semCh <- res
+				return
+			}
+			if err := requirePostSearchChannel(workCtx, tx2, query.ChannelID); err != nil {
+				res.err = err
+				semCh <- res
+				return
+			}
+			preferences2, revision2, err := readFeedPreferences(workCtx, tx2, account)
+			if err != nil {
+				res.err = err
+				semCh <- res
+				return
+			}
+			if revision2 != revision {
+				if query.Cursor != "" {
+					res.err = posts.ErrCursorInvalid
+				} else {
+					res.err = errPostSearchChanged
+				}
+				semCh <- res
+				return
+			}
+			semStart := time.Now()
+			semantic, err := c.loadSemanticCandidates(workCtx, tx2, account, query, position.Ceiling, preferences2, semCfg, settings2, qvec)
+			res.semanticDuration = time.Since(semStart)
+			res.candidates = semantic
+			res.err = err
 			semCh <- res
-			return
-		}
-		semStart := time.Now()
-		semantic, err := c.loadSemanticCandidates(workCtx, tx2, account, query, position.Ceiling, preferences2, cfg, settings2, qvec)
-		res.semanticDuration = time.Since(semStart)
-		res.candidates = semantic
-		res.err = err
-		semCh <- res
-	}()
+		}()
+	}
 
 	lexStart := time.Now()
-	literal, trgmFallback, err := c.loadHybridLiteralCandidates(workCtx, tx, query, account, position.Ceiling, preferences, cfg)
+	literal, trgmFallback, err := c.loadHybridLiteralCandidates(workCtx, tx, literalQuery, account, position.Ceiling, preferences, cfg)
+	var phase2Supplement []searchrelevance.LiteralCandidate
+	if err == nil && phase2Active && analysis.Route != searchrelevance.RouteIdentifier && analysis.Route != searchrelevance.RouteGarbage &&
+		(len(analysis.RecallTerms) > 0 || len(analysis.PinyinTokens) > 0) {
+		if _, spErr := tx.Exec(ctx, `SAVEPOINT search_phase2_supplement`); spErr != nil {
+			err = spErr
+		} else {
+			var supp []searchrelevance.LiteralCandidate
+			supp, spErr = c.loadPhase2SupplementalCandidates(ctx, tx, literalQuery, account, position.Ceiling, preferences, cfg, analysis)
+			if spErr != nil {
+				if _, rbErr := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT search_phase2_supplement`); rbErr != nil {
+					err = rbErr
+				} else {
+					slog.Warn("post_search_phase2_supplement_fallback", "reason", "supplement_query_failed")
+				}
+			} else {
+				seen := make(map[string]bool, len(literal))
+				for _, lc := range literal {
+					seen[lc.PostID] = true
+				}
+				for _, sc := range supp {
+					if !seen[sc.PostID] {
+						seen[sc.PostID] = true
+						phase2Supplement = append(phase2Supplement, sc)
+					}
+				}
+			}
+		}
+	}
 	lexicalMS := time.Since(lexStart)
 	_ = tx.Rollback(ctx)
 	if err != nil {
@@ -789,6 +869,7 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 	embeddingMS := sem.embeddingDuration
 	embMeta := sem.embMeta
 	if sem.embedErr != nil {
+		literal = append(literal, phase2Supplement...)
 		fallback, ferr := c.preparePostSearchBound(ctx, account, query, at, searchPrepareBinding{mode: searchrelevance.ModeLexicalFallback, requestMode: requestMode, bind: true})
 		if ferr != nil {
 			return fallback, ferr
@@ -800,6 +881,9 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 		fallback.embeddingMS = float64(embeddingMS.Microseconds()) / 1000
 		fallback.embCacheHit = embMeta.CacheHit
 		fallback.singleflightShared = embMeta.Shared
+		fallback.suggestion = analysis.Suggestion
+		fallback.route = analysis.Route
+		fallback.experimentGroup = experimentGroup
 		return fallback, nil
 	}
 	if sem.err != nil {
@@ -807,15 +891,103 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 	}
 	semantic := sem.candidates
 	semanticMS := sem.semanticDuration
+	phase2Supplement = searchrelevance.FilterPhase2SupplementCandidates(phase2Supplement, semantic, analysis)
+	literal = append(literal, phase2Supplement...)
 	fusionStart := time.Now()
 	fused := searchrelevance.Fuse(literal, semantic, searchrelevance.FusionConfigFrom(cfg))
+	fusionMS := time.Since(fusionStart)
+
+	rerankStatus, rerankReason, rerankUsed := "", "", false
+	rerankMS := 0.0
+	var rerankNormalized map[string]float64
+	rankingFallback := false
+	if phase2Active && len(fused) > 0 {
+		// Load metadata for the whole fused candidate pool before rerank and
+		// before diversity/status/freshness adjustments and final clipping, so
+		// topN-outside duplicates cannot bypass caps/status penalties.
+		needContent := cfg.RerankEnabled || cfg.DiversityEnabled
+		metadataOK := true
+		if needContent {
+			ids := make([]string, 0, len(fused))
+			for i := range fused {
+				ids = append(ids, fused[i].PostID)
+			}
+			content, contentErr := c.loadPhase2Content(ctx, ids, account, query, position.Ceiling, preferences)
+			if contentErr != nil {
+				metadataOK = false
+				rerankStatus, rerankReason = searchrelevance.RerankStatusError, "content_error"
+				slog.Warn("post_search_phase2_content_fallback", "reason", "content_query_failed")
+			} else {
+				missing := false
+				for i := range fused {
+					doc, ok := content[fused[i].PostID]
+					if !ok {
+						missing = true
+						break
+					}
+					fused[i].Title, fused[i].Body, fused[i].Tags, fused[i].AuthorID = doc.title, doc.body, doc.tags, doc.authorID
+				}
+				if missing {
+					metadataOK = false
+					rerankStatus, rerankReason = searchrelevance.RerankStatusError, "content_missing"
+					slog.Warn("post_search_phase2_content_fallback", "reason", "content_missing")
+				}
+			}
+		}
+		if !metadataOK {
+			// Explicitly fall back to pre-rerank fusion ordering instead of
+			// silently applying diversity/status penalties without metadata.
+			rankingFallback = true
+		} else {
+			if cfg.RerankEnabled && analysis.RerankAllowed && c.posts.search.reranker != nil {
+				topN := cfg.RerankTopN
+				if topN > len(fused) {
+					topN = len(fused)
+				}
+				req := searchrelevance.RerankRequest{Query: analysis, Model: c.posts.search.reranker.ClientName(), AccountID: account.String()}
+				req.Candidates = make([]searchrelevance.RerankCandidate, 0, topN)
+				for i := 0; i < topN; i++ {
+					fc := fused[i]
+					req.Candidates = append(req.Candidates, searchrelevance.RerankCandidate{
+						PostID: fc.PostID, Title: fc.Title, Tags: fc.Tags, Body: truncateRerankBody(fc.Body),
+						ChannelID: fc.ChannelID, PublishedAt: fc.PublishedAt, Exact: fc.Exact,
+					})
+				}
+				out := c.posts.search.reranker.Rerank(ctx, req)
+				rerankStatus, rerankReason = out.Status, out.Reason
+				rerankMS = float64(out.Latency.Microseconds()) / 1000
+				if out.Status == searchrelevance.RerankStatusOK && len(out.Normalized) > 0 {
+					rerankNormalized = out.Normalized
+					searchrelevance.ApplyRerank(fused, out.Normalized, cfg.RerankScoreScale)
+					rerankUsed = true
+					for i := range fused {
+						if score, ok := out.Normalized[fused[i].PostID]; ok {
+							fused[i].RerankScore = score
+							fused[i].RerankStatus = out.Status
+						}
+					}
+				}
+			}
+			fused, _ = searchrelevance.AdjustRanking(fused, analysis, cfg, at)
+		}
+	}
+	if phase2Active {
+		rankBinding := searchRankBinding(analysis, rerankStatus, rerankUsed, rerankNormalized)
+		if query.Cursor != "" {
+			if position.SearchRankBinding != rankBinding {
+				return prepared, posts.ErrCursorInvalid
+			}
+		} else {
+			position.SearchRankBinding = rankBinding
+		}
+	}
+
 	groupOrder := groups
 	if query.Cursor == "" || len(groupOrder) == 0 {
 		groupOrder = searchrelevance.BuildGroupOrder(fused, query.ChannelID)
 	}
 	ordered := searchrelevance.OrderByGroups(fused, groupOrder)
 	pageCandidates := searchrelevance.PageAfterBoundary(ordered, boundary, query.Limit)
-	fusionMS := time.Since(fusionStart)
 
 	mode := searchrelevance.ModeHybrid
 	degraded := false
@@ -824,6 +996,12 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 		mode = searchrelevance.ModeTrgmFallback
 		degraded = true
 		reason = "trgm_fallback"
+	}
+	if rankingFallback {
+		degraded = true
+		if reason == "" {
+			reason = "phase2_ranking_fallback"
+		}
 	}
 	position.SearchGroups = strings.Join(groupOrder, ",")
 	position.SearchMode = mode
@@ -834,6 +1012,10 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 		Mode: mode, Degraded: degraded, Reason: reason,
 		LexCount: len(literal), SemCount: len(semantic), FusedCount: len(fused),
 		GroupOrder: groupOrder,
+		Route:      analysis.Route, RerankStatus: rerankStatus, RerankReason: rerankReason, RerankUsed: rerankUsed,
+		RerankModel: c.rerankerName(), ExperimentGroup: experimentGroup,
+		NegationCount: len(analysis.Negations), ExpansionCount: len(analysis.Expansions),
+		SuggestionEnabled: analysis.Suggestion != "",
 		Params: map[string]any{
 			"rrfK": cfg.RRFK, "lexicalWeight": cfg.LexicalWeight, "semanticWeight": cfg.SemanticWeight,
 			"exactMatchBoost": cfg.ExactMatchBoost, "candidatePool": cfg.CandidatePool,
@@ -841,26 +1023,31 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 			"paramsVersion": cfg.FusionParamsVersion(), "embeddingModel": settings.embeddingModel,
 			"dimension": settings.dimension, "formatVersion": settings.formatVersion,
 			"indexRevision": settings.indexRevision,
+			"route":         analysis.Route, "dictionaryVersion": cfg.DictionaryVersion,
+			"rerankEnabled": cfg.RerankEnabled, "rerankClient": cfg.RerankClient, "rerankTimeoutMs": cfg.RerankTimeoutMS,
+			"rerankTopN": cfg.RerankTopN, "rerankScoreScale": cfg.RerankScoreScale,
+			"maxPerTemplate": cfg.DiversityTemplateCap, "maxPerAuthor": cfg.DiversityAuthorCap,
 		},
 		StagesMS: map[string]float64{
 			"embedding": float64(embeddingMS.Microseconds()) / 1000,
 			"lexical":   float64(lexicalMS.Microseconds()) / 1000,
 			"semantic":  float64(semanticMS.Microseconds()) / 1000,
 			"fusion":    float64(fusionMS.Microseconds()) / 1000,
-			"rerank":    0,
+			"rerank":    rerankMS,
 		},
 	}
-	for _, c := range literal {
-		debug.LexCandidates = append(debug.LexCandidates, HybridDebugCandidate{PostID: c.PostID, ChannelID: c.ChannelID, Exact: c.Exact})
+	for _, lc := range literal {
+		debug.LexCandidates = append(debug.LexCandidates, HybridDebugCandidate{PostID: lc.PostID, ChannelID: lc.ChannelID, Exact: lc.Exact, Supplement: lc.Supplement})
 	}
-	for i, c := range semantic {
-		debug.SemCandidates = append(debug.SemCandidates, HybridDebugCandidate{PostID: c.PostID, ChannelID: c.ChannelID, SemRank: i + 1, Distance: c.Distance})
+	for i, sc := range semantic {
+		debug.SemCandidates = append(debug.SemCandidates, HybridDebugCandidate{PostID: sc.PostID, ChannelID: sc.ChannelID, SemRank: i + 1, Distance: sc.Distance})
 	}
-	for _, c := range ordered {
+	for _, fc := range ordered {
 		debug.FusedCandidates = append(debug.FusedCandidates, HybridDebugCandidate{
-			PostID: c.PostID, ChannelID: c.ChannelID, LexRank: c.LexRank, SemRank: c.SemRank,
-			LexScore: c.LexScore, SemScore: c.SemScore, Distance: c.Distance, FusedScore: c.FusedScore,
-			Exact: c.Exact, Group: c.GroupPosition,
+			PostID: fc.PostID, ChannelID: fc.ChannelID, LexRank: fc.LexRank, SemRank: fc.SemRank,
+			LexScore: fc.LexScore, SemScore: fc.SemScore, Distance: fc.Distance, FusedScore: fc.FusedScore,
+			Exact: fc.Exact, Group: fc.GroupPosition, Supplement: fc.Supplement, RerankScore: fc.RerankScore,
+			FinalScore: fc.FinalScore(), Adjustments: append([]string(nil), fc.Adjustments...),
 		})
 	}
 	prepared.hybrid = &preparedHybridSearch{
@@ -873,6 +1060,9 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 		semanticMS:   float64(semanticMS.Microseconds()) / 1000,
 		fusionMS:     float64(fusionMS.Microseconds()) / 1000,
 		trgmFallback: trgmFallback, debug: debug,
+		analysis: analysis, suggestion: analysis.Suggestion, route: analysis.Route,
+		rerankStatus: rerankStatus, rerankReason: rerankReason, rerankMS: rerankMS,
+		experimentGroup: experimentGroup, negationCount: len(analysis.Negations), expansionCount: len(analysis.Expansions),
 	}
 	prepared.position = position
 	prepared.mode = mode
@@ -884,6 +1074,14 @@ func (c *Community) preparePostSearchHybrid(ctx context.Context, account uuid.UU
 	prepared.lexicalMS = float64(lexicalMS.Microseconds()) / 1000
 	prepared.semanticMS = float64(semanticMS.Microseconds()) / 1000
 	prepared.fusionMS = float64(fusionMS.Microseconds()) / 1000
+	prepared.suggestion = analysis.Suggestion
+	prepared.route = analysis.Route
+	prepared.rerankStatus = rerankStatus
+	prepared.rerankReason = rerankReason
+	prepared.rerankMS = rerankMS
+	prepared.experimentGroup = experimentGroup
+	prepared.negationCount = len(analysis.Negations)
+	prepared.expansionCount = len(analysis.Expansions)
 	_ = start
 	return prepared, nil
 }
@@ -909,7 +1107,7 @@ func (c *Community) finishPostSearchHybrid(ctx context.Context, tx pgx.Tx, accou
 		}
 		return page, errPostSearchChanged
 	}
-	currentBinding, _, err := c.currentSearchBinding(ctx, tx)
+	currentBinding, _, err := c.currentSearchBindingAt(ctx, tx, account, at)
 	if err != nil {
 		return page, err
 	}
@@ -947,7 +1145,11 @@ func (c *Community) finishPostSearchHybrid(ctx context.Context, tx pgx.Tx, accou
 		projectionSQL = strings.Replace(projectionSQL, "AND NOT c_posts.accounts_blocked($5,p.owner_account_id)",
 			"AND NOT c_posts.accounts_blocked($5,p.owner_account_id) AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$5 AND hp.post_id=p.post_id AND hp.hidden)", 1)
 	}
-	args := []any{ids, nullablePostID(query.ChannelID), effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs), query.Keyword, account, position.Ceiling}
+	keywordForMatch := query.Keyword
+	if hy.analysis.Normalized != "" && hy.analysis.LiteralKeyword != "" {
+		keywordForMatch = hy.analysis.LiteralKeyword
+	}
+	args := []any{ids, nullablePostID(query.ChannelID), effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs), keywordForMatch, account, position.Ceiling}
 	rows, err := tx.Query(ctx, projectionSQL, args...)
 	if err != nil {
 		return page, err
@@ -970,8 +1172,13 @@ func (c *Community) finishPostSearchHybrid(ctx context.Context, tx pgx.Tx, accou
 			return page, errPostSearchChanged
 		}
 		cand := hy.candidates[seen]
-		if cand.LexRank > 0 && !titleMatch && !bodyMatch && !tagMatch {
+		if cand.LexRank > 0 && !cand.Supplement && !titleMatch && !bodyMatch && !tagMatch {
 			// Literal candidates must still match the current visible content.
+			return page, errPostSearchChanged
+		}
+		if cand.Supplement && !verifyPhase2SupplementMatch(hy.analysis, title, body, tags) {
+			// Supplemental (dictionary/pinyin/typo) candidates must still match
+			// the current visible content after the final C Gate projection.
 			return page, errPostSearchChanged
 		}
 		if seen < minInt(len(hy.candidates), query.Limit) {
@@ -1013,7 +1220,7 @@ func (c *Community) finishPostSearchHybrid(ctx context.Context, tx pgx.Tx, accou
 	if len(hy.candidates) > query.Limit {
 		last := hy.candidates[query.Limit-1]
 		position.SearchGroup = last.GroupPosition
-		position.SearchScore = last.FusedScore
+		position.SearchScore = last.FinalScore()
 		position.LastAt = last.PublishedAt
 		position.LastOrdinal = last.Ordinal
 		position.SearchLastID = last.PostID
@@ -1073,4 +1280,41 @@ func isIdentifierKeyword(keyword string) bool {
 	// Plain lowercase English words must not be treated as exact identifier
 	// matches merely because they are short.
 	return hasDigit || hasUpper
+}
+
+// truncateRerankBody bounds the context sent to a cross-encoder adapter.
+func truncateRerankBody(body string) string {
+	r := []rune(body)
+	if len(r) <= 800 {
+		return body
+	}
+	return string(r[:800])
+}
+
+func searchRankBinding(analysis searchrelevance.QueryAnalysis, rerankStatus string, rerankUsed bool, normalized map[string]float64) string {
+	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "%s|%s|%v|", analysisFingerprintString(analysis), rerankStatus, rerankUsed)
+	if len(normalized) > 0 {
+		keys := make([]string, 0, len(normalized))
+		for id := range normalized {
+			keys = append(keys, id)
+		}
+		sort.Strings(keys)
+		for _, id := range keys {
+			_, _ = fmt.Fprintf(h, "%s=%.12g;", id, normalized[id])
+		}
+	}
+	sum := h.Sum(nil)
+	return base64.RawURLEncoding.EncodeToString(sum[:16])
+}
+
+func analysisFingerprintString(analysis searchrelevance.QueryAnalysis) string {
+	return searchrelevance.QueryAnalysisFingerprint(analysis)
+}
+
+func (c *Community) rerankerName() string {
+	if c == nil || c.posts == nil || c.posts.search == nil || c.posts.search.reranker == nil {
+		return ""
+	}
+	return c.posts.search.reranker.ClientName()
 }

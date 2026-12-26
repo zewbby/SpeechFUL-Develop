@@ -17,6 +17,7 @@ type searchHTTPBackend struct {
 	scope      string
 	change     posts.SearchHistoryChange
 	searchMode string
+	feedback   authprivacy.SearchFeedbackInput
 }
 
 func (f *searchHTTPBackend) SearchPosts(_ context.Context, bearer [32]byte, query posts.SearchQuery) (authprivacy.PostResponse, error) {
@@ -222,4 +223,85 @@ func TestPostSearchRateLimitedCarriesModeHeader(t *testing.T) {
 	if w.Code != 429 || w.Header().Get("X-Search-Mode") != "lexical_only" {
 		t.Fatalf("rate-limited search missing mode header: %d %v", w.Code, w.Header())
 	}
+}
+
+func (f *searchHTTPBackend) RecordSearchFeedback(_ context.Context, bearer [32]byte, input authprivacy.SearchFeedbackInput) (authprivacy.PostResponse, error) {
+	f.calls++
+	f.bearer = bearer
+	f.feedback = input
+	return f.response(posts.SearchFeedbackAck{Recorded: true})
+}
+
+func TestPostSearchSuggestionOptInAndFeedbackEndpoint(t *testing.T) {
+	pki := newHTTPTestPKI(t)
+	community := &httpTestCommunity{}
+	backend := &searchHTTPBackend{}
+	endpoints, err := NewCommunityEndpoints(CommunityOptions{
+		Posts: backend, Backend: community, Passwords: httpTestPasswords{backend: community}, Limits: httpTestLimits(),
+		AllowedOrigins: []string{"https://client.example"},
+		InternalPeer:   PeerIdentity{Environment: "lab", Service: VerifierService, Roots: pki.roots},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := endpoints.Public
+	page := posts.FeedPage{Items: []posts.PublicPostCard{postHTTPCard()}, Suggestion: "台灯"}
+	backend.value = page
+	// Default response strips the optional suggestion and never opts in.
+	w := postHTTPRequest(handler, http.MethodPost, postSearchPath, `{"keyword":"台登"}`, postHTTPHeaders(false))
+	if w.Code != 200 || strings.Contains(w.Body.String(), `"suggestion"`) || backend.search.IncludeSuggestion {
+		t.Fatalf("default response leaked suggestion: code=%d body=%s include=%v", w.Code, w.Body.String(), backend.search.IncludeSuggestion)
+	}
+	sugHeaders := postHTTPHeaders(false)
+	sugHeaders.Set("X-Search-Suggestion", "v1")
+	w = postHTTPRequest(handler, http.MethodPost, postSearchPath, `{"keyword":"台登"}`, sugHeaders)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"suggestion":"台灯"`) || !backend.search.IncludeSuggestion {
+		t.Fatalf("opt-in suggestion not returned: code=%d body=%s include=%v", w.Code, w.Body.String(), backend.search.IncludeSuggestion)
+	}
+	for _, value := range []string{"v2", "v1, v1"} {
+		bad := postHTTPHeaders(false)
+		bad.Set("X-Search-Suggestion", value)
+		w = postHTTPRequest(handler, http.MethodPost, postSearchPath, `{"keyword":"台登"}`, bad)
+		postHTTPCheckError(t, w, 400, "MALFORMED_REQUEST")
+	}
+	// Backend suggestion without opt-in is stripped/not leaked.
+	backend.value = posts.FeedPage{Items: []posts.PublicPostCard{postHTTPCard()}}
+	badPage := posts.FeedPage{Items: []posts.PublicPostCard{postHTTPCard()}, Suggestion: strings.Repeat("字", 101)}
+	backend.value = badPage
+	w = postHTTPRequest(handler, http.MethodPost, postSearchPath, `{"keyword":"台登"}`, sugHeaders)
+	postHTTPCheckError(t, w, 503, "SERVICE_UNAVAILABLE")
+	// CORS preflight permits the suggestion header.
+	preflight := http.Header{
+		"Origin":                         {"https://client.example"},
+		"Access-Control-Request-Method":  {"POST"},
+		"Access-Control-Request-Headers": {"authorization, content-type, x-search-suggestion"},
+	}
+	w = postHTTPRequest(handler, http.MethodOptions, postSearchPath, "", preflight)
+	if w.Code != http.StatusNoContent || !strings.Contains(w.Header().Get("Access-Control-Allow-Headers"), "x-search-suggestion") {
+		t.Fatalf("suggestion preflight rejected: %d %v", w.Code, w.Header())
+	}
+	// Feedback endpoint forwards a validated bounded event.
+	backend.value = posts.SearchFeedbackAck{Recorded: true}
+	backend.feedback = authprivacy.SearchFeedbackInput{}
+	feedbackBody := `{"event":"click","keyword":" 台灯 ","postId":"` + postHTTPIdentity + `","position":2,"dwellMs":500}`
+	w = postHTTPRequest(handler, http.MethodPost, postSearchFeedbackPath, feedbackBody, postHTTPHeaders(false))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"recorded":true`) {
+		t.Fatalf("feedback endpoint: code=%d body=%s", w.Code, w.Body.String())
+	}
+	if backend.feedback.Event != "click" || backend.feedback.Keyword != "台灯" || backend.feedback.PostID != postHTTPIdentity ||
+		backend.feedback.Position == nil || *backend.feedback.Position != 2 || backend.feedback.DwellMs == nil || *backend.feedback.DwellMs != 500 {
+		t.Fatalf("feedback forwarding: %+v", backend.feedback)
+	}
+	for _, input := range []string{
+		`{"event":"unknown","keyword":"台灯"}`,
+		`{"event":"click"}`,
+		`{"event":"click","keyword":"台灯","position":101}`,
+		`{"event":"click","keyword":"台灯","dwellMs":-1}`,
+		`{"event":"click","keyword":"台灯","extra":1}`,
+	} {
+		w = postHTTPRequest(handler, http.MethodPost, postSearchFeedbackPath, input, postHTTPHeaders(false))
+		postHTTPCheckError(t, w, 400, "MALFORMED_REQUEST")
+	}
+	w = postHTTPRequest(handler, http.MethodGet, postSearchFeedbackPath, "", postHTTPHeaders(false))
+	postHTTPCheckError(t, w, 405, "MALFORMED_REQUEST")
 }

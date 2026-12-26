@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,27 @@ type searchServices struct {
 	signRevision int64
 	signLoadedAt time.Time
 	signSnapshot *searchrelevance.SignIndex
+
+	// Phase-two runtime state.
+	dictMu     sync.RWMutex
+	dictionary *searchrelevance.Dictionary
+	reranker   *searchrelevance.RerankerService
+
+	experimentMu               sync.RWMutex
+	experimentEnabled          bool
+	experimentName             string
+	experimentTreatmentPercent int
+	experimentAccounts         map[string]bool
+
+	reSearchMu   sync.Mutex
+	lastSearches map[string]lastSearchState
+
+	miningMu    sync.Mutex
+	miningTerms map[string]miningCandidate
+
+	feedbackCh        chan searchFeedbackEvent
+	feedbackPruneMu   sync.Mutex
+	lastFeedbackPrune time.Time
 }
 
 func (c *Community) newSearchServices(ctx context.Context, config PostConfig) (*searchServices, error) {
@@ -92,6 +114,45 @@ func (c *Community) newSearchServices(ctx context.Context, config PostConfig) (*
 	if metrics == nil {
 		metrics = searchrelevance.NewMetrics()
 	}
+	phase2Needed := e.Phase2RankingActive() || e.FeedbackEnabled || e.ExperimentEnabled || e.ExperimentTreatmentPercent > 0 || len(e.ExperimentTreatmentAccountIDs) > 0
+	var dict *searchrelevance.Dictionary
+	var rerankerSvc *searchrelevance.RerankerService
+	if phase2Needed {
+		if err := c.checkPostSearchPhase2Schema(ctx); err != nil {
+			return nil, err
+		}
+		var derr error
+		dict, derr = c.loadSearchDictionary(ctx)
+		if derr != nil {
+			return nil, derr
+		}
+		if e.RerankEnabled {
+			rerankKey := e.RerankAPIKey
+			if rerankKey == "" && e.RerankAPIKeyFile != "" {
+				raw, rerr := readSearchSecretFile(e.RerankAPIKeyFile)
+				if rerr != nil {
+					return nil, searchConfigurationInvalid()
+				}
+				rerankKey = strings.TrimSpace(string(raw))
+			}
+			rerankCfg := e
+			rerankCfg.RerankAPIKey = rerankKey
+			client, cerr := searchrelevance.NewRerankerForConfig(rerankCfg, rerankKey)
+			if cerr != nil {
+				return nil, searchConfigurationInvalid()
+			}
+			rerankerSvc, cerr = searchrelevance.NewRerankerService(rerankCfg, client, metrics)
+			if cerr != nil {
+				return nil, searchConfigurationInvalid()
+			}
+		} else {
+			rerankerSvc, _ = searchrelevance.NewRerankerService(e, nil, metrics)
+		}
+	}
+	expAccounts := make(map[string]bool, len(e.ExperimentTreatmentAccountIDs))
+	for _, id := range e.ExperimentTreatmentAccountIDs {
+		expAccounts[id] = true
+	}
 	service, err := searchrelevance.NewEmbeddingService(e, client, cache, metrics)
 	if err != nil {
 		return nil, err
@@ -100,10 +161,35 @@ func (c *Community) newSearchServices(ctx context.Context, config PostConfig) (*
 	for _, id := range e.RolloutAccountIDs {
 		accounts[id] = true
 	}
-	return &searchServices{
+	if dict == nil {
+		dict = searchrelevance.DefaultDictionary()
+	}
+	svc := &searchServices{
 		cfg: e, environment: environment, embedding: service, metrics: metrics,
 		enabled: e.Enabled, rolloutPercent: e.RolloutPercent, rolloutAccounts: accounts,
-	}, nil
+		dictionary: dict, reranker: rerankerSvc,
+		experimentEnabled: e.ExperimentEnabled, experimentName: e.ExperimentName,
+		experimentTreatmentPercent: e.ExperimentTreatmentPercent, experimentAccounts: expAccounts,
+	}
+	if e.FeedbackEnabled {
+		svc.feedbackCh = make(chan searchFeedbackEvent, e.FeedbackQueueCapacity)
+		go c.runSearchFeedbackWriter(svc)
+	}
+	return svc, nil
+}
+
+// readSearchSecretFile loads a small secret file that must not be readable by
+// group/other users. Secrets are kept in memory only.
+func readSearchSecretFile(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 4096 || info.Mode().Perm()&0o077 != 0 {
+		return nil, searchConfigurationInvalid()
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, searchConfigurationInvalid()
+	}
+	return raw, nil
 }
 
 // effectiveConfig applies the live rollout state over the startup config.
@@ -447,6 +533,9 @@ type SearchAdminMetrics struct {
 	QueueBacklog      int64                                 `json:"queueBacklog"`
 	QueueOldestAgeSec float64                               `json:"queueOldestAgeSec"`
 	DeadTasks         int64                                 `json:"deadTasks"`
+	Feedback          SearchFeedbackSummary                 `json:"feedback"`
+	ExperimentGroups  map[string]ExperimentGroupMetrics     `json:"experimentGroups,omitempty"`
+	Guardrails        map[string]float64                    `json:"guardrails,omitempty"`
 }
 
 func (c *Community) ReadSearchAdminMetrics(ctx context.Context, bearer [32]byte) (PostResponse, error) {
@@ -469,7 +558,19 @@ func (c *Community) ReadSearchAdminMetrics(ctx context.Context, bearer [32]byte)
 			return nil, err
 		}
 		snap, alerts := c.SearchMetricsSnapshot()
-		return SearchAdminMetrics{Metrics: snap, Alerts: alerts, QueueBacklog: backlog, QueueOldestAgeSec: oldest.Seconds(), DeadTasks: dead}, nil
+		feedback, groups := c.readSearchFeedbackSummary(ctx)
+		guardrails := map[string]float64{
+			"clickRate": feedback.ClickRate, "reSearchRate": feedback.ReSearchRate,
+			"zeroResultRate": feedback.ZeroResultRate, "continuationRate": feedback.ContinuationRate,
+			"rerankFailureRate": snap.RerankFailureRate, "degradedRate": 0,
+			"estimatedCost": snap.EstimatedCost, "rerankCost": snap.RerankCost,
+			"feedbackDropped": float64(snap.FeedbackDropped),
+		}
+		if snap.SearchTotal > 0 {
+			guardrails["degradedRate"] = float64(snap.DegradedTotal) / float64(snap.SearchTotal)
+		}
+		return SearchAdminMetrics{Metrics: snap, Alerts: alerts, QueueBacklog: backlog, QueueOldestAgeSec: oldest.Seconds(), DeadTasks: dead,
+			Feedback: feedback, ExperimentGroups: groups, Guardrails: guardrails}, nil
 	})
 }
 

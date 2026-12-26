@@ -1,0 +1,12 @@
+{
+  "calibrationQueries": 86,
+  "corpusSha256": "0c5efca2b09ada284a14939d9a7b182a7d69c1a028d249e90d81bc44081d602c",
+  "description": "Fixed synthetic phase-two evaluation set: structured attributes, negation, pinyin/typo, multi-constraint, garbage and diversity slices with disjoint calibration/holdout query texts",
+  "documentCount": 131,
+  "holdoutQueries": 58,
+  "qrelsSha256": "a65c1fb0e84a4b03160d37498b816e0ae8a1de96e8cedc580d37f5f4980ca802",
+  "queriesSha256": "9c279983b0cab57370e33df6b7fab2838e42749fc7f00e0531c0a29670e96228",
+  "queryCount": 144,
+  "source": "Deterministic synthetic corpus and queries; no personal or production data",
+  "version": "search-eval-phase2-v2"
+}

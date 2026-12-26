@@ -1,0 +1,18 @@
+{
+  "corpusSha256": "d5b46d3b1ff0dae145f410ca33fa3974038be5b418a5bb675fb074c34fc68abd",
+  "description": "Frozen combined phase-one v2 + phase-two v2 holdout asset for reproducible combined reporting (cross-asset calibration/holdout collisions excluded by holdout-only merge)",
+  "documentCount": 251,
+  "duplicateQueriesMerged": 1,
+  "holdoutOnly": true,
+  "qrelsSha256": "0723499398d6b5ea3588af80745e751a479153715f3fa4fa9ddf3d0885943bee",
+  "queriesSha256": "9d6fc920d080a4a5a8b8c0101ed65220c675677d42a04114c8061e09f7dbde7c",
+  "queryCount": 117,
+  "source": "Deterministic merge of two fixed asset versions; no personal or production data",
+  "sourcePhase1CorpusSha256": "45f258aea90ef41dab4dd0288011917ac05788cd650629118ff43d5102265468",
+  "sourcePhase1QueriesSha256": "abe4f474c3384685249acee815586a7afe52338aa171e5591febde0de3f4a815",
+  "sourcePhase1Version": "search-eval-v2",
+  "sourcePhase2CorpusSha256": "0c5efca2b09ada284a14939d9a7b182a7d69c1a028d249e90d81bc44081d602c",
+  "sourcePhase2QueriesSha256": "9c279983b0cab57370e33df6b7fab2838e42749fc7f00e0531c0a29670e96228",
+  "sourcePhase2Version": "search-eval-phase2-v2",
+  "version": "search-eval-combined-v1"
+}

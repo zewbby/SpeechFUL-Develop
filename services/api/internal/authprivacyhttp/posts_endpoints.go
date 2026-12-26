@@ -35,6 +35,7 @@ type FeedPreferenceBackend interface {
 type postRoute struct {
 	includeTags        bool
 	includeExplanation bool
+	includeSuggestion  bool
 	edit               string
 	editCommand        string
 	editImage          string
@@ -67,7 +68,7 @@ func (route postRoute) allows(method string) bool {
 }
 
 func isPostPath(path string) bool {
-	if path == postLinkResolvePath || path == postTagPath || path == postTagSuggestionsPath || path == postSearchPath || path == postSearchHistoryPath || path == "/api/v1/me/reposts" {
+	if path == postLinkResolvePath || path == postTagPath || path == postTagSuggestionsPath || path == postSearchPath || path == postSearchFeedbackPath || path == postSearchHistoryPath || path == "/api/v1/me/reposts" {
 		return true
 	}
 	for _, prefix := range []string{"/api/v1/post-commands", "/api/v1/me/post-tasks", "/api/v1/me/posts", "/api/v1/me/post-composer-context", "/api/v1/me/blocked-authors", "/api/v1/posts", "/api/v1/feed", "/api/v1/me/feed-preferences", "/api/v1/me/liked-posts", "/api/v1/me/favorite-posts"} {
@@ -90,6 +91,8 @@ func parsePostRoute(path string) (postRoute, error) {
 		return postRoute{kind: hotPostsRoute, methods: "GET"}, nil
 	case postSearchPath:
 		return postRoute{kind: postSearchRoute, methods: "POST"}, nil
+	case postSearchFeedbackPath:
+		return postRoute{kind: postSearchFeedbackRoute, methods: "POST"}, nil
 	case postSearchHistoryPath:
 		return postRoute{kind: postSearchHistoryRoute, methods: "GET, POST"}, nil
 	}
@@ -271,6 +274,13 @@ func (b *boundary) communityPostsPublic(w http.ResponseWriter, r *http.Request, 
 	if values := r.Header.Values("X-Search-Explanation"); len(values) > 1 || len(values) == 1 && values[0] != "v1" {
 		b.postBad(w, errMalformed)
 		return
+	}
+	if route.kind == postSearchRoute {
+		if values := r.Header.Values("X-Search-Suggestion"); len(values) > 1 || len(values) == 1 && values[0] != "v1" {
+			b.postBad(w, errMalformed)
+			return
+		}
+		route.includeSuggestion = r.Header.Get("X-Search-Suggestion") == "v1"
 	}
 	route.includeTags = r.Header.Get("X-Post-Tags") == "v1" || route.kind == postTagRoute || route.kind == postTagSuggestionsRoute
 	route.includeExplanation = r.Header.Get("X-Search-Explanation") == "v1"
@@ -1123,6 +1133,12 @@ func strictPostValue(value any, route postRoute) (any, error) {
 		return strictTagSuggestions(value)
 	case postSearchHistoryRoute:
 		return strictPostSearchHistory(value)
+	case postSearchFeedbackRoute:
+		result, ok := value.(posts.SearchFeedbackAck)
+		if !ok || !result.Recorded {
+			return nil, errMalformed
+		}
+		return result, nil
 	case postTagRoute, postSearchRoute, authprivacy.PostChannelFeed, authprivacy.PostLikedList, authprivacy.PostFavoriteList:
 		result, ok := value.(posts.FeedPage)
 		if p, yes := value.(*posts.FeedPage); yes && p != nil {
@@ -1133,6 +1149,11 @@ func strictPostValue(value any, route postRoute) (any, error) {
 		}
 		if (route.kind == postSearchRoute || route.kind == postTagRoute) && len(result.Items) == 0 && result.NextCursor != nil {
 			return nil, errMalformed
+		}
+		if result.Suggestion != "" {
+			if route.kind != postSearchRoute || !route.includeSuggestion || len([]rune(result.Suggestion)) > 100 || strings.ContainsAny(result.Suggestion, "\x00\r\n\t") {
+				return nil, errMalformed
+			}
 		}
 		for _, post := range result.Items {
 			if (route.kind == authprivacy.PostChannelFeed || (route.kind == postSearchRoute || route.kind == postTagRoute) && route.id != "") && post.ChannelID != route.id || !validPublicPostCard(post) {

@@ -394,6 +394,17 @@ func Run(ctx context.Context, c Config, service authprivacyhttp.Service) error {
 					}
 					searchCfg.EmbeddingAPIKey = strings.TrimSpace(string(raw))
 				}
+				rerankKeyFile := searchCfg.RerankAPIKeyFile
+				if rerankKeyFile == "" {
+					rerankKeyFile = os.Getenv("HNUHOLE_SEARCH_RERANK_API_KEY_FILE")
+				}
+				if rerankKeyFile != "" && searchCfg.RerankEnabled {
+					raw, e := c.Read(rerankKeyFile, true, 4096)
+					if e != nil {
+						return errors.New("search rerank key file unavailable")
+					}
+					searchCfg.RerankAPIKey = strings.TrimSpace(string(raw))
+				}
 				postConfig.Search = &searchCfg
 				if c.SearchRedis != nil {
 					password, e := c.Read(c.SearchRedis.PasswordFile, true, 1024)

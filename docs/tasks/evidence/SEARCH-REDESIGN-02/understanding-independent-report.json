@@ -1,0 +1,105 @@
+{
+  "version": "search-understanding-independent-v1",
+  "dictionaryVersion": "builtin-v1:2f7587dccdda46d3",
+  "calibration": {
+    "version": "search-understanding-independent-v1",
+    "split": "calibration",
+    "queries": 25,
+    "extraction": {
+      "tp": 40,
+      "fp": 0,
+      "fn": 2,
+      "precision": 1,
+      "recall": 0.9523809523809523,
+      "f1": 0.975609756097561
+    },
+    "negation": {
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
+    },
+    "intent": {
+      "total": 25,
+      "correct": 24,
+      "accuracy": 0.96,
+      "perClass": {
+        "buy": 0.6666666666666666,
+        "carpool": 1,
+        "help": 1,
+        "lost_found": 1,
+        "other": 1,
+        "sell": 1,
+        "team": 1
+      }
+    },
+    "routeCounts": {
+      "identifier": 2,
+      "long_natural": 8,
+      "standard": 15
+    },
+    "extractionF1Pass": true,
+    "negationRecallPass": true,
+    "negationPrecisionPass": true,
+    "intentAccuracyPass": true,
+    "overallPass": true,
+    "mismatches": [
+      "ind-cal-004 extraction missing building:宿舍",
+      "ind-cal-006 extraction missing semester:下",
+      "ind-cal-012 intent got other want buy"
+    ]
+  },
+  "holdout": {
+    "version": "search-understanding-independent-v1",
+    "split": "holdout",
+    "queries": 25,
+    "extraction": {
+      "tp": 40,
+      "fp": 1,
+      "fn": 1,
+      "precision": 0.975609756097561,
+      "recall": 0.975609756097561,
+      "f1": 0.975609756097561
+    },
+    "negation": {
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
+    },
+    "intent": {
+      "total": 25,
+      "correct": 24,
+      "accuracy": 0.96,
+      "perClass": {
+        "buy": 0.6666666666666666,
+        "carpool": 1,
+        "help": 1,
+        "lost_found": 1,
+        "other": 1,
+        "sell": 1,
+        "team": 1
+      }
+    },
+    "routeCounts": {
+      "identifier": 2,
+      "long_natural": 5,
+      "standard": 18
+    },
+    "extractionF1Pass": true,
+    "negationRecallPass": true,
+    "negationPrecisionPass": true,
+    "intentAccuracyPass": true,
+    "overallPass": true,
+    "mismatches": [
+      "ind-hold-004 extraction missing building:宿舍",
+      "ind-hold-011 extraction unexpected grade:新生",
+      "ind-hold-012 intent got other want buy"
+    ]
+  },
+  "allPass": true
+}
