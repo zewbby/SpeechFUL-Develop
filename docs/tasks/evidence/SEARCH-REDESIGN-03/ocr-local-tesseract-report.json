@@ -1,0 +1,84 @@
+{
+  "engine": "tesseract-5",
+  "generatedAt": "2026-12-27T13:14:41Z",
+  "language": "chi_sim+eng",
+  "manifestSha256": "45f37e10c7950fadb9e7c318bc1bd52eaa1955ac4dd1710f160855d48e01e57e",
+  "minCharAccuracy": 0.6666666666666667,
+  "overallCharAccuracy": 0.9498069498069498,
+  "passed": true,
+  "sampleCount": 10,
+  "samples": [
+    {
+      "id": "cover-math",
+      "category": "textbook_cover",
+      "charAccuracy": 1,
+      "groundTruthRunes": 24,
+      "recognizedRunes": 24
+    },
+    {
+      "id": "cover-linear",
+      "category": "textbook_cover",
+      "charAccuracy": 1,
+      "groundTruthRunes": 18,
+      "recognizedRunes": 18
+    },
+    {
+      "id": "notice-library",
+      "category": "notice",
+      "charAccuracy": 1,
+      "groundTruthRunes": 33,
+      "recognizedRunes": 33
+    },
+    {
+      "id": "notice-lost",
+      "category": "notice",
+      "charAccuracy": 1,
+      "groundTruthRunes": 21,
+      "recognizedRunes": 21
+    },
+    {
+      "id": "table-schedule",
+      "category": "table",
+      "charAccuracy": 0.9210526315789473,
+      "groundTruthRunes": 38,
+      "recognizedRunes": 35
+    },
+    {
+      "id": "notice-exam",
+      "category": "notice",
+      "charAccuracy": 1,
+      "groundTruthRunes": 35,
+      "recognizedRunes": 35
+    },
+    {
+      "id": "poster-market",
+      "category": "poster",
+      "charAccuracy": 1,
+      "groundTruthRunes": 22,
+      "recognizedRunes": 22
+    },
+    {
+      "id": "notice-dorm",
+      "category": "notice",
+      "charAccuracy": 1,
+      "groundTruthRunes": 24,
+      "recognizedRunes": 24
+    },
+    {
+      "id": "cover-physics",
+      "category": "textbook_cover",
+      "charAccuracy": 0.8695652173913043,
+      "groundTruthRunes": 23,
+      "recognizedRunes": 24
+    },
+    {
+      "id": "table-prices",
+      "category": "table",
+      "charAccuracy": 0.6666666666666667,
+      "groundTruthRunes": 21,
+      "recognizedRunes": 14
+    }
+  ],
+  "threshold": 0.85,
+  "version": "search-ocr-eval-v1"
+}

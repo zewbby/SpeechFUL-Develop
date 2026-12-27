@@ -1,0 +1,54 @@
+{
+  "services/api/testdata/search-eval": {
+    "corpus.json": "391fe85e2eb8e796e3cc1a094c2d462011d085cd9128b6f48db62f0e6817c1d9",
+    "manifest.json": "1502ad60d6f8f2ab92b3d41b32ecfedf6f3eec1a6d4b8f5539a79ee0c88d7e22",
+    "qrels.json": "ef015729ea46a43ec94c0c51db59105c69dfadc4a58d3530eb401762899bdcaa",
+    "queries.json": "790abe4eae22bcb6230c59d7cc524ee3b74d77f57172550689ec832e5ba11799"
+  },
+  "services/api/testdata/search-eval-phase2": {
+    "corpus.json": "a2248942d27c8a336df8fee9fd0a88fc4069051df0cf45551d58b1abb297e6be",
+    "manifest.json": "9c689daa4894bd4293737f5c527502039478df625c7a86f898ab66be23324458",
+    "qrels.json": "ee1c44b1c1213ea3d2dfe1bd8ba6dab8eef4e595d632995f4e68b39a04bfd6da",
+    "queries.json": "04101fd8ccd515745316e1ef1e7c444fbd654a8940995e5d61ca023b9b82131c"
+  },
+  "services/api/testdata/search-eval-combined-v1": {
+    "corpus.json": "9d42d8eb32dee37221eef702d20881c16026e3bf60b46a44e029b008b48f4dcb",
+    "manifest.json": "bf67a5585345c4aac71f9d0be69dedf994c85b96a4b84e9eca968140d250b901",
+    "qrels.json": "a263c643ac926ded22939c1011e0eb45694159faf70fe20e3e92f521fd6d3e85",
+    "queries.json": "74b4d68c2bb2a6949940cf4cdc349bdb4356c1e075ba26ca8bb7aa1f518aafa1"
+  },
+  "services/api/testdata/search-eval-initials-v1": {
+    "corpus.json": "a2248942d27c8a336df8fee9fd0a88fc4069051df0cf45551d58b1abb297e6be",
+    "manifest.json": "67a3bf01a212ecce5f60d5dfc81196ff56dc01532f61151adab6d6d58413b755",
+    "qrels.json": "c5676c54e33ff8b308d6e0701eda0fb0636ccd216e8dfe28f33bec5837cb69aa",
+    "queries.json": "1e116d81b8640f0826a86ade23eb8940f9b0252bcdb657a17ce3bd9561479ab4"
+  },
+  "services/api/testdata/search-understanding": {
+    "annotated.json": "073fd2e295a169a196e59e7bf1763f32f8323f16a2e57276cde51398c537a81c",
+    "manifest.json": "9476737b2cb619a7aa9fbcaead773f66e62c2cd3a16a3116f9b8dc23a33d5a83"
+  },
+  "services/api/testdata/search-understanding-independent": {
+    "annotated.json": "ebd7bfc183636d6b86f06d32a5451cd249dc30267b97ed02fd4983e8a3be1259",
+    "manifest.json": "86b9abb6769c6fea96889b9354e27019c1bfea151718ccf07427d7c59fc64efd"
+  },
+  "services/api/testdata/search-eval-phase3-comments": {
+    "corpus.json": "895f07de3886a7d8f4e6c5bcab4de52581bc5c10e3ff435d586cc6a42f0c56b1",
+    "manifest.json": "a263ac5a54ff77abe034f4247d0fd5a5253d842cdbc0e44c979eb59ff011071e",
+    "qrels.json": "3b989e35a93ca6e75aa1cc59fc7720d74e6564c93af111d18eb4768808b1f33e",
+    "queries.json": "2310f091ab4e06cfcdbe54b974d96df86bb0f0ab53810a595ba93beb9f78c52c"
+  },
+  "services/api/testdata/ocr-samples": {
+    "cover-linear.png": "5c6ebf2aaf4578eb96da438c51b935dc5dfa4dca8a3174da2c8b1eca9f0af385",
+    "cover-math.png": "b64b2aae1a1e15f4015707f53bc62d8d26f7869827774ae224fa8d9c77aa9251",
+    "cover-physics.png": "4e37d53d0da2b616c38ad6d98d589394206bb5b012605ae3aca77f4c0d9448e1",
+    "manifest.json": "45f37e10c7950fadb9e7c318bc1bd52eaa1955ac4dd1710f160855d48e01e57e",
+    "notice-dorm.png": "8d4e7e6dcaf000da49a2e752aeb79a80f3cb7db0208bdf3b07d9f4fc988d237e",
+    "notice-exam.png": "2047520901533e685c9c0189be391f656416dddcec602d223f61b07d713541e8",
+    "notice-library.png": "ba2c1bd59c8aa22e72448c52400ab2d53c7412d21a5e92fbeb2af0d15044215c",
+    "notice-lost.png": "5f4e3eadf0d0aed9d53f94379e7e3c0e720e72baca04180852c707a797634e47",
+    "poster-market.png": "656b5f2370625464fae75c48bf80d18adc14f47582ba48bc627188be78f43fb4",
+    "table-prices.png": "77b7ef96e52ea31d2d34bd8d97d9f0dce291db7c74030a8a51f6f05e032eed56",
+    "table-schedule.png": "b57d0a28a9138a3e30aac6e814125632de6f2527a9291b8ad3f99a1a8081ae18"
+  },
+  "_note": "raw file bytes sha256; offline eval manifest hashes use canonical LF (CRLF->LF) per loader"
+}
