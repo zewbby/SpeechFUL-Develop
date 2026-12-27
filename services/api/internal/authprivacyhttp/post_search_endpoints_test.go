@@ -1,6 +1,7 @@
 package authprivacyhttp
 
 import (
+	"reflect"
 	"context"
 	"net/http"
 	"strings"
@@ -65,7 +66,7 @@ func TestPostSearchHTTPContract(t *testing.T) {
 		}
 	}
 	if backend.calls != 3 || backend.bearer[0] != 7 ||
-		backend.search != (posts.SearchQuery{Keyword: "自习", ChannelID: postHTTPChannel, Sort: posts.SearchLatest, Limit: 1, RecordHistory: true}) ||
+		!reflect.DeepEqual(backend.search, posts.SearchQuery{Keyword: "自习", ChannelID: postHTTPChannel, Sort: posts.SearchLatest, Limit: 1, RecordHistory: true}) ||
 		backend.scope != postHTTPChannel || backend.change != (posts.SearchHistoryChange{Action: "remove", Keyword: "自习"}) {
 		t.Fatal("search routing, normalization, or authority forwarding differs from the contract")
 	}

@@ -1414,6 +1414,161 @@ paths:
         '503':
           $ref: '#/components/responses/Error503'
 
+  /api/v1/moderation/search-insights:
+    post:
+      operationId: manageSearchInsights
+      summary: Feedback operations dashboard, candidate review/promotion and eval export
+      description: ADMIN role required; requires search.feedbackOpsEnabled=true. Actions dashboard,
+        candidates, review, promote and export_eval return aggregate-only/query-hash metrics,
+        reviewable zero-result/re-search candidate terms, audited candidate review/promotion to the
+        dictionary (new version) and an anonymized aggregate export for eval supplementation. Raw
+        queries are never stored in ordinary logs. When disabled returns 409 SEARCH_INSIGHTS_DISABLED.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        x-max-bytes: 8192
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchInsightsInput'
+      responses:
+        '200':
+          description: Committed response.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Session-Expires-At:
+              $ref: '#/components/headers/SessionExpiresAt'
+            Server-Time:
+              $ref: '#/components/headers/ServerTime'
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Action-specific aggregate/candidate/promotion/export payload without raw log disclosure.
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '405':
+          $ref: '#/components/responses/Error405'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /api/v1/moderation/search-ocr:
+    post:
+      operationId: manageSearchOCR
+      summary: OCR text search operations status, inspection, correction and re-recognition
+      description: ADMIN role required; requires search.ocrSearchEnabled=true. Actions status, list,
+        correct and reprocess inspect synchronized OCR documents/tasks, apply an audited manual text
+        correction to a current visible OCR document, or queue a re-recognition task. Images that are
+        hidden/erased/removed are synchronously invalidated and cannot be corrected back into the index.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        x-max-bytes: 16384
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchOCRInput'
+      responses:
+        '200':
+          description: Committed response.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Session-Expires-At:
+              $ref: '#/components/headers/SessionExpiresAt'
+            Server-Time:
+              $ref: '#/components/headers/ServerTime'
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Action-specific OCR status/document/correction/reprocess payload.
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '405':
+          $ref: '#/components/responses/Error405'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /api/v1/moderation/search-index:
+    post:
+      operationId: manageSearchIndex
+      summary: Model/index version registry, shadow backfill/evaluation, atomic switch, rollback, cleanup and export/import
+      description: ADMIN role required; requires search.indexVersioningEnabled=true. Status reports
+        versions, coverage and task/backfill counts. Register creates a shadow version; backfill
+        enqueues/processes bounded batches; evaluate runs the frozen offline phase-two metric suite
+        with deterministic local mock embedding and local stub reranker (no external API) and stores
+        a reproducible report hash; switch/rollback atomically activate exactly one version (the
+        singleton partial unique index guarantees no mixed-model query path); cleanup retires inactive
+        versions; export/import transport bounded versioned embeddings with content-hash checks.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        x-max-bytes: 4194304
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchIndexInput'
+      responses:
+        '200':
+          description: Committed response.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Session-Expires-At:
+              $ref: '#/components/headers/SessionExpiresAt'
+            Server-Time:
+              $ref: '#/components/headers/ServerTime'
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Action-specific version status/backfill/evaluation/switch/export/import payload.
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '405':
+          $ref: '#/components/responses/Error405'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1596,6 +1751,30 @@ components:
         mode:
           type: string
           enum: [hybrid, lexical]
+        filters:
+          type: object
+          description: Optional phase-three structured filters to diagnose (requires filtersEnabled).
+          additionalProperties: false
+          properties:
+            publishedAfter:
+              type: string
+              format: date-time
+            publishedBefore:
+              type: string
+              format: date-time
+            tags:
+              type: array
+              maxItems: 5
+              items:
+                type: string
+                minLength: 1
+                maxLength: 10
+            hasImages:
+              type: boolean
+        exportReport:
+          type: boolean
+          default: false
+          description: Export an auditable diagnostic report (audit action export_diagnostics) with query type, sources, filtered candidates and stage metrics; no raw keyword or body is included.
     SearchDebugCandidate:
       type: object
       additionalProperties: false
@@ -1630,6 +1809,11 @@ components:
           type: array
           items:
             type: string
+        sources:
+          type: array
+          items:
+            type: string
+            enum: [title, tags, body, ocr, semantic, supplement]
     SearchDebugRead:
       type: object
       additionalProperties: false
@@ -1689,6 +1873,32 @@ components:
           type: integer
         suggestionAvailable:
           type: boolean
+        queryType:
+          type: string
+        filters:
+          type: object
+          additionalProperties: true
+        filterKey:
+          type: string
+        filteredCandidates:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              postId:
+                type: string
+              stage:
+                type: string
+              reasons:
+                type: array
+                items:
+                  type: string
+        exported:
+          type: boolean
+        generatedAt:
+          type: string
+          format: date-time
     SearchDictionaryInput:
       type: object
       additionalProperties: false
@@ -2755,3 +2965,164 @@ components:
             URL-encoded.
       description: At most one independently retained material batch per page. End-of-list is an empty items array
         and null nextCursor. No limit parameter is accepted.
+    SearchInsightsInput:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [dashboard, candidates, review, promote, export_eval]
+        windowDays:
+          type: integer
+          minimum: 1
+          maximum: 90
+        status:
+          type: string
+          enum: [pending, approved, rejected, published]
+        querySha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        decision:
+          type: string
+          enum: [approve, reject]
+        note:
+          type: string
+          maxLength: 512
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        minCount:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        entryId:
+          type: string
+          maxLength: 64
+        standard:
+          type: string
+          maxLength: 128
+        aliases:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 128
+        pinyin:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 32
+        initials:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 32
+        courseCode:
+          type: string
+          maxLength: 32
+        category:
+          type: string
+          maxLength: 64
+        description:
+          type: string
+          maxLength: 512
+    SearchOCRInput:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [status, list, correct, reprocess]
+        postId:
+          type: string
+          format: uuid
+        contentVersionId:
+          type: string
+          format: uuid
+        text:
+          type: string
+          maxLength: 10000
+        ocrVersion:
+          type: string
+          maxLength: 64
+    SearchIndexImportItem:
+      type: object
+      additionalProperties: false
+      required: [postId, contentHash, embeddingModel, dimension, formatVersion, embedding, embeddingI8, embeddingI16, signBits]
+      properties:
+        postId:
+          type: string
+          format: uuid
+        contentHash:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        embeddingModel:
+          type: string
+          maxLength: 256
+        dimension:
+          type: integer
+          minimum: 1
+          maximum: 8192
+        formatVersion:
+          type: string
+          maxLength: 32
+        embedding:
+          type: string
+        embeddingI8:
+          type: string
+        embeddingI16:
+          type: string
+        signBits:
+          type: string
+    SearchIndexInput:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [status, register, backfill, evaluate, switch, rollback, cleanup, export, import]
+        version:
+          type: string
+          maxLength: 64
+        embeddingModel:
+          type: string
+          maxLength: 256
+        dimension:
+          type: integer
+          minimum: 0
+          maximum: 8192
+        formatVersion:
+          type: string
+          maxLength: 32
+        maxCodePoints:
+          type: integer
+          minimum: 0
+          maximum: 100000
+        description:
+          type: string
+          maxLength: 512
+        reason:
+          type: string
+          maxLength: 512
+        batchSize:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        afterPostId:
+          type: string
+          format: uuid
+        limit:
+          type: integer
+          minimum: 0
+          maximum: 100
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/SearchIndexImportItem'

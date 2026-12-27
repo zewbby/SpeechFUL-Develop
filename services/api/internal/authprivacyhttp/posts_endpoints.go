@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy"
@@ -36,6 +37,8 @@ type postRoute struct {
 	includeTags        bool
 	includeExplanation bool
 	includeSuggestion  bool
+	includeReasons     bool
+	includeFacets      bool
 	edit               string
 	editCommand        string
 	editImage          string
@@ -68,7 +71,7 @@ func (route postRoute) allows(method string) bool {
 }
 
 func isPostPath(path string) bool {
-	if path == postLinkResolvePath || path == postTagPath || path == postTagSuggestionsPath || path == postSearchPath || path == postSearchFeedbackPath || path == postSearchHistoryPath || path == "/api/v1/me/reposts" {
+	if path == postLinkResolvePath || path == postTagPath || path == postTagSuggestionsPath || path == postSearchPath || path == postSearchFeedbackPath || path == postSearchHistoryPath || path == postSearchSuggestPath || path == userSearchPath || path == commentSearchPath || path == "/api/v1/me/reposts" {
 		return true
 	}
 	for _, prefix := range []string{"/api/v1/post-commands", "/api/v1/me/post-tasks", "/api/v1/me/posts", "/api/v1/me/post-composer-context", "/api/v1/me/blocked-authors", "/api/v1/posts", "/api/v1/feed", "/api/v1/me/feed-preferences", "/api/v1/me/liked-posts", "/api/v1/me/favorite-posts"} {
@@ -95,6 +98,12 @@ func parsePostRoute(path string) (postRoute, error) {
 		return postRoute{kind: postSearchFeedbackRoute, methods: "POST"}, nil
 	case postSearchHistoryPath:
 		return postRoute{kind: postSearchHistoryRoute, methods: "GET, POST"}, nil
+	case postSearchSuggestPath:
+		return postRoute{kind: postSearchSuggestRoute, methods: "POST"}, nil
+	case userSearchPath:
+		return postRoute{kind: userSearchRoute, methods: "POST"}, nil
+	case commentSearchPath:
+		return postRoute{kind: commentSearchRoute, methods: "POST"}, nil
 	}
 	if path == "/api/v1/me/reposts" {
 		return postRoute{kind: authprivacy.PostRepostList, methods: "GET"}, nil
@@ -282,8 +291,15 @@ func (b *boundary) communityPostsPublic(w http.ResponseWriter, r *http.Request, 
 		}
 		route.includeSuggestion = r.Header.Get("X-Search-Suggestion") == "v1"
 	}
+	if values := r.Header.Values("X-Search-Reasons"); len(values) > 1 || len(values) == 1 && values[0] != "v1" {
+		b.postBad(w, errMalformed)
+		return
+	}
+	if route.kind == postSearchRoute {
+		route.includeReasons = r.Header.Get("X-Search-Reasons") == "v1"
+	}
 	route.includeTags = r.Header.Get("X-Post-Tags") == "v1" || route.kind == postTagRoute || route.kind == postTagSuggestionsRoute
-	route.includeExplanation = r.Header.Get("X-Search-Explanation") == "v1"
+	route.includeExplanation = r.Header.Get("X-Search-Explanation") == "v1" || route.includeReasons
 	if !route.allows(r.Method) {
 		w.Header().Set("Allow", route.methods)
 		b.postFail(w, 405, "MALFORMED_REQUEST", 0)
@@ -825,8 +841,17 @@ func (b *boundary) postFailure(w http.ResponseWriter, err error) {
 		}
 		if status == 0 {
 			switch failure.Code {
-			case "COMMAND_CONFLICT", "COMMAND_SEALED", "RESULT_EXPIRED", "SEARCH_NOT_PREWARMED", "SEARCH_FEEDBACK_DISABLED":
+			case "COMMAND_CONFLICT", "COMMAND_SEALED", "RESULT_EXPIRED", "SEARCH_NOT_PREWARMED", "SEARCH_FEEDBACK_DISABLED",
+				"SEARCH_FILTERS_DISABLED", "SEARCH_FACETS_DISABLED", "SEARCH_USER_SEARCH_DISABLED", "SEARCH_SUGGESTIONS_DISABLED",
+				"SEARCH_INSIGHTS_DISABLED", "SEARCH_COMMENT_SEARCH_DISABLED", "SEARCH_OCR_DISABLED", "SEARCH_INDEX_VERSIONING_DISABLED",
+				"SEARCH_INDEX_VERSION_CONFLICT", "SEARCH_INDEX_NOT_EVALUATED", "SEARCH_INDEX_EVALUATION_FAILED",
+				"SEARCH_INDEX_NOT_READY", "SEARCH_INDEX_SWITCH_REJECTED", "SEARCH_INDEX_RETIRE_REJECTED",
+				"SEARCH_INDEX_NO_ACTIVE_VERSION", "SEARCH_EVAL_ASSETS_UNAVAILABLE":
 				status = 409
+			case "MODERATION_FORBIDDEN":
+				status = 403
+			case "SEARCH_CANDIDATE_NOT_FOUND", "OCR_DOCUMENT_NOT_FOUND", "OCR_SOURCE_NOT_FOUND", "SEARCH_INDEX_VERSION_NOT_FOUND":
+				status = 404
 			case "CURSOR_INVALID", "MALFORMED_REQUEST", "SEARCH_CONFIGURATION_INVALID":
 				status = 400
 			case "RATE_LIMITED":
@@ -1139,6 +1164,41 @@ func strictPostValue(value any, route postRoute) (any, error) {
 			return nil, errMalformed
 		}
 		return result, nil
+	case postSearchSuggestRoute:
+		result, ok := value.(posts.SearchSuggestionPage)
+		if p, yes := value.(*posts.SearchSuggestionPage); yes && p != nil {
+			result, ok = *p, true
+		}
+		if !ok || result.Items == nil || !validPostPageSize(len(result.Items), route.limit) {
+			return nil, errMalformed
+		}
+		seen := make(map[string]bool, len(result.Items))
+		for _, item := range result.Items {
+			if item.Query == "" || utf8.RuneCountInString(item.Query) > 100 || item.Count < 0 || strings.ContainsFunc(item.Query, unicode.IsControl) || seen[strings.ToLower(item.Query)] {
+				return nil, errMalformed
+			}
+			seen[strings.ToLower(item.Query)] = true
+		}
+		return result, nil
+	case userSearchRoute:
+		result, ok := value.(posts.UserSearchPage)
+		if p, yes := value.(*posts.UserSearchPage); yes && p != nil {
+			result, ok = *p, true
+		}
+		if !ok || result.Items == nil || !validPostPageSize(len(result.Items), route.limit) || !validNullablePostCursor(result.NextCursor) {
+			return nil, errMalformed
+		}
+		if len(result.Items) == 0 && result.NextCursor != nil {
+			return nil, errMalformed
+		}
+		for _, item := range result.Items {
+			if item.Author.State != "ACTIVE" || !validPublicAuthor(item.Author) || !postValidID(item.AnchorPostID) {
+				return nil, errMalformed
+			}
+		}
+		return result, nil
+	case commentSearchRoute:
+		return strictCommentSearchPage(value, route)
 	case postTagRoute, postSearchRoute, authprivacy.PostChannelFeed, authprivacy.PostLikedList, authprivacy.PostFavoriteList:
 		result, ok := value.(posts.FeedPage)
 		if p, yes := value.(*posts.FeedPage); yes && p != nil {
@@ -1155,12 +1215,17 @@ func strictPostValue(value any, route postRoute) (any, error) {
 				return nil, errMalformed
 			}
 		}
+		if result.Facets != nil {
+			if route.kind != postSearchRoute || !route.includeFacets || !validSearchFacets(result.Facets) {
+				return nil, errMalformed
+			}
+		}
 		for _, post := range result.Items {
 			if (route.kind == authprivacy.PostChannelFeed || (route.kind == postSearchRoute || route.kind == postTagRoute) && route.id != "") && post.ChannelID != route.id || !validPublicPostCard(post) {
 				return nil, errMalformed
 			}
 			if post.Explanation != nil {
-				if route.kind != postSearchRoute || !validSearchExplanation(post.Explanation) {
+				if route.kind != postSearchRoute || !validSearchExplanation(post.Explanation, route.includeReasons) {
 					return nil, errMalformed
 				}
 			}
@@ -1277,7 +1342,7 @@ func stripPostTagFields(value any) {
 
 // validSearchExplanation bounds the optional explanation to safe, client-safe
 // fields. Internal ranks/scores are not part of the DTO.
-func validSearchExplanation(ex *posts.SearchExplanation) bool {
+func validSearchExplanation(ex *posts.SearchExplanation, allowReasons bool) bool {
 	if ex == nil {
 		return true
 	}
@@ -1295,6 +1360,44 @@ func validSearchExplanation(ex *posts.SearchExplanation) bool {
 		if r == 0 || (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f {
 			return false
 		}
+	}
+	if !allowReasons {
+		return len(ex.Reasons) == 0 && ex.SnippetSource == "" && ex.OcrSnippet == ""
+	}
+	if len(ex.Reasons) > 6 {
+		return false
+	}
+	reasonSeen := make(map[string]bool, len(ex.Reasons))
+	for _, reason := range ex.Reasons {
+		if !posts.ValidSearchReason(reason) || reasonSeen[reason] {
+			return false
+		}
+		reasonSeen[reason] = true
+	}
+	if !posts.ValidSnippetSource(ex.SnippetSource) || len([]rune(ex.OcrSnippet)) > 256 {
+		return false
+	}
+	for _, r := range ex.OcrSnippet {
+		if r == 0 || (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+func validSearchFacets(f *posts.SearchFacets) bool {
+	if f == nil || f.Total < 0 || len(f.Tags) > 20 {
+		return false
+	}
+	seen := make(map[string]bool, len(f.Tags))
+	for _, tag := range f.Tags {
+		if !posts.ValidFilterTagValue(tag.Value) || tag.Count < 0 || seen[strings.ToLower(tag.Value)] {
+			return false
+		}
+		seen[strings.ToLower(tag.Value)] = true
+	}
+	if f.HasImages != nil && (f.HasImages.With < 0 || f.HasImages.Without < 0) {
+		return false
 	}
 	return true
 }

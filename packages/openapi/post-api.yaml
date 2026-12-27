@@ -849,6 +849,7 @@ paths:
       - $ref: '#/components/parameters/PostTagsVersion'
       - $ref: '#/components/parameters/SearchExplanationVersion'
       - $ref: '#/components/parameters/SearchSuggestionVersion'
+      - $ref: '#/components/parameters/SearchReasonsVersion'
       - $ref: '#/components/parameters/ChannelCatalog'
     post:
       operationId: searchPosts
@@ -928,6 +929,146 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PostSearchFeedbackAck'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/post-search/suggest:
+    post:
+      operationId: suggestPostSearch
+      summary: Aggregate hot or prefix search suggestions
+      description: Optional phase-three endpoint; requires search.suggestionsEnabled=true. Returns
+        aggregate-only normalized query terms whose total count meets the configured threshold. No
+        account, session or per-user history is stored or returned. When disabled returns 409
+        SEARCH_SUGGESTIONS_DISABLED.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        x-max-bytes: 2048
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostSearchSuggestInput'
+      responses:
+        '200':
+          description: Aggregate query suggestions.
+          headers:
+            Session-Expires-At:
+              $ref: '#/components/headers/SessionExpiresAt'
+            Server-Time:
+              $ref: '#/components/headers/ServerTime'
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchSuggestionPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/user-search:
+    post:
+      operationId: searchUsers
+      summary: Search public user/author identities independently of post relevance
+      description: Optional phase-three endpoint; requires search.userSearchEnabled=true. Searches
+        active public identities with at least one currently visible anchor post. Results expose
+        only PublicAuthor fields and a visible anchorPostId; account/identity IDs, blocks, hidden
+        posts, moderated/erased content and closed accounts are excluded. When disabled returns
+        409 SEARCH_USER_SEARCH_DISABLED.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        x-max-bytes: 4096
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserSearchInput'
+      responses:
+        '200':
+          description: Final-authorized public author results.
+          headers:
+            Session-Expires-At:
+              $ref: '#/components/headers/SessionExpiresAt'
+            Server-Time:
+              $ref: '#/components/headers/ServerTime'
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSearchPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/comment-search:
+    post:
+      operationId: searchComments
+      summary: Search visible comments and replies with their containing post
+      description: Optional phase-three endpoint; requires search.commentSearchEnabled=true.
+        Searches published, non-hidden comments/replies whose root floor and post are visible to
+        the viewer; applies the same author/channel/post-owner blocks, hidden posts, moderation,
+        erasure and deletion rules as community reads in the final C Gate transaction. Direct
+        messages and private/unpublished content are never searched. Results include the
+        containing post, commentId, optional rootCommentId, a bounded hit snippet and public
+        author projection for jump-to-comment navigation. When disabled returns 409
+        SEARCH_COMMENT_SEARCH_DISABLED.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        x-max-bytes: 4096
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentSearchInput'
+      responses:
+        '200':
+          description: Final-authorized comment search cards.
+          headers:
+            Session-Expires-At:
+              $ref: '#/components/headers/SessionExpiresAt'
+            Server-Time:
+              $ref: '#/components/headers/ServerTime'
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentSearchPage'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1124,6 +1265,12 @@ components:
       required: false
       description: Opt in to the optional FeedPage.suggestion "did you mean" hint. Requests without this header retain the legacy strict response DTO without a suggestion key.
       schema: {type: string, enum: [v1]}
+    SearchReasonsVersion:
+      name: X-Search-Reasons
+      in: header
+      required: false
+      description: Opt in to phase-three public reason labels (title/tags/body/ocr/semantic), snippet source and OCR snippet on search explanations. Implies explanation opt-in; requests without this header keep the phase-one/two explanation DTO.
+      schema: {type: string, enum: [v1]}
     CommandID:
       name: commandId
       in: path
@@ -1265,6 +1412,12 @@ components:
           type: string
           enum: [hybrid, lexical]
           description: Optional search mode. Omitted follows the configured default (hybrid only when globally enabled and eligible, otherwise lexical). lexical always forces literal-only behavior and can be used for A/B or manual rollback.
+        filters:
+          $ref: '#/components/schemas/SearchFilters'
+        includeFacets:
+          type: boolean
+          default: false
+          description: Optional phase-three request for facet counts (requires facetsEnabled). Omitted keeps the unchanged FeedPage DTO.
       not:
         required: [cursor, recordHistory]
         properties:
@@ -1896,6 +2049,22 @@ components:
           maxLength: 256
         semantic:
           type: boolean
+        reasons:
+          type: array
+          maxItems: 6
+          uniqueItems: true
+          description: Phase-three public match reason labels. Returned only when X-Search-Reasons v1 is sent; internal scores are never exposed.
+          items:
+            type: string
+            enum: [title, tags, body, ocr, semantic]
+        snippetSource:
+          type: string
+          enum: [title, tags, body, ocr, semantic]
+          description: Source of the bounded explanation snippet; only with X-Search-Reasons v1.
+        ocrSnippet:
+          type: string
+          maxLength: 256
+          description: Bounded OCR text snippet when an OCR document matched; only with X-Search-Reasons v1.
     PublicPost:
       type: object
       additionalProperties: false
@@ -2079,6 +2248,8 @@ components:
           type: string
           maxLength: 100
           description: Optional "did you mean" hint derived from the bounded campus dictionary/pinyin/typo rules. Returned only when the request sends X-Search-Suggestion v1; legacy clients receive the unchanged FeedPage DTO without this key.
+        facets:
+          $ref: '#/components/schemas/SearchFacets'
     NullableCursor:
       type: string
       nullable: true
@@ -2268,6 +2439,201 @@ components:
       - $ref: '#/components/schemas/RejectedCommandResult'
       - $ref: '#/components/schemas/SealedCommandResult'
       - $ref: '#/components/schemas/ExpiredCommandResult'
+    SearchFilters:
+      type: object
+      additionalProperties: false
+      description: Optional phase-three structured post filters (requires search.filtersEnabled). Price/status filters are intentionally not declared until product confirms model fields.
+      properties:
+        publishedAfter:
+          type: string
+          format: date-time
+        publishedBefore:
+          type: string
+          format: date-time
+        tags:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 10
+        hasImages:
+          type: boolean
+    SearchFacetValue:
+      type: object
+      additionalProperties: false
+      required: [value, count]
+      properties:
+        value:
+          type: string
+          minLength: 1
+          maxLength: 10
+        count:
+          type: integer
+          minimum: 0
+    SearchHasImagesFacet:
+      type: object
+      additionalProperties: false
+      required: [with, without]
+      properties:
+        with:
+          type: integer
+          minimum: 0
+        without:
+          type: integer
+          minimum: 0
+    SearchFacets:
+      type: object
+      additionalProperties: false
+      required: [total]
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        tags:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/SearchFacetValue'
+        hasImages:
+          $ref: '#/components/schemas/SearchHasImagesFacet'
+    PostSearchSuggestInput:
+      type: object
+      additionalProperties: false
+      properties:
+        prefix:
+          type: string
+          maxLength: 50
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 10
+    SearchSuggestionItem:
+      type: object
+      additionalProperties: false
+      required: [query, count]
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 100
+        count:
+          type: integer
+          minimum: 0
+    SearchSuggestionPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/SearchSuggestionItem'
+    UserSearchInput:
+      type: object
+      additionalProperties: false
+      required: [keyword]
+      properties:
+        keyword:
+          $ref: '#/components/schemas/PostSearchKeyword'
+        cursor:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          pattern: ^[A-Za-z0-9_-]+$
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+    UserSearchCard:
+      type: object
+      additionalProperties: false
+      required: [author, anchorPostId]
+      properties:
+        author:
+          $ref: '#/components/schemas/PublicAuthor'
+        anchorPostId:
+          $ref: '#/components/schemas/ResourceID'
+    UserSearchPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/UserSearchCard'
+        nextCursor:
+          $ref: '#/components/schemas/NullableCursor'
+    CommentSearchInput:
+      type: object
+      additionalProperties: false
+      required: [keyword]
+      properties:
+        keyword:
+          $ref: '#/components/schemas/PostSearchKeyword'
+        channelId:
+          $ref: '#/components/schemas/ResourceID'
+        postId:
+          $ref: '#/components/schemas/ResourceID'
+        sort:
+          type: string
+          enum: [relevance, latest]
+          default: relevance
+        cursor:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          pattern: ^[A-Za-z0-9_-]+$
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+        filters:
+          $ref: '#/components/schemas/SearchFilters'
+    CommentSearchCard:
+      type: object
+      additionalProperties: false
+      required: [commentId, postId, postChannelId, postTitle, author, snippet, hitSource, publishedAt]
+      properties:
+        commentId:
+          $ref: '#/components/schemas/ResourceID'
+        postId:
+          $ref: '#/components/schemas/ResourceID'
+        rootCommentId:
+          $ref: '#/components/schemas/ResourceID'
+        postChannelId:
+          $ref: '#/components/schemas/ResourceID'
+        postTitle:
+          type: string
+        author:
+          $ref: '#/components/schemas/PublicAuthor'
+        snippet:
+          type: string
+          maxLength: 512
+        hitSource:
+          type: string
+          enum: [comment]
+        publishedAt:
+          $ref: '#/components/schemas/UTCDateTime'
+    CommentSearchPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/CommentSearchCard'
+        nextCursor:
+          $ref: '#/components/schemas/NullableCursor'
   responses:
     CommandObserved:
       description: Authorized committed command observation, including query-only uncertainty or a winning

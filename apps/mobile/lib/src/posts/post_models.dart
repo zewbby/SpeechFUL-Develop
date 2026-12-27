@@ -78,17 +78,25 @@ class PostSearchExplanation {
     this.matchedFields = const [],
     this.snippet,
     this.semantic = false,
+    this.reasons = const [],
+    this.snippetSource,
+    this.ocrSnippet,
   });
   final List<String> matchedFields;
   final String? snippet;
   final bool semantic;
+  // Optional phase-three reason labels/source metadata returned only for
+  // X-Search-Reasons: v1 clients. Internal scores are never part of this DTO.
+  final List<String> reasons;
+  final String? snippetSource;
+  final String? ocrSnippet;
 
   static PostSearchExplanation? fromJson(Object? raw) {
     if (raw == null) return null;
     final m = PostJson.record(
       raw,
       const {},
-      optional: {'matchedFields', 'snippet', 'semantic'},
+      optional: {'matchedFields', 'snippet', 'semantic', 'reasons', 'snippetSource', 'ocrSnippet'},
     );
     final fields = <String>[];
     if (m.containsKey('matchedFields')) {
@@ -112,10 +120,101 @@ class PostSearchExplanation {
     final semantic = m.containsKey('semantic')
         ? PostJson.boolean(m, 'semantic')
         : false;
+    final reasons = <String>[];
+    if (m.containsKey('reasons')) {
+      final values = m['reasons'];
+      if (values is! List || values.length > 6) {
+        throw const FormatException('Invalid search explanation reasons');
+      }
+      for (final value in values) {
+        if (value is! String ||
+            !{'title', 'tags', 'body', 'ocr', 'semantic'}.contains(value) ||
+            reasons.contains(value)) {
+          throw const FormatException('Invalid search explanation reason');
+        }
+        reasons.add(value);
+      }
+    }
+    String? snippetSource;
+    if (m.containsKey('snippetSource')) {
+      snippetSource = PostJson.text(m, 'snippetSource', maxLength: 16);
+      if (!{'title', 'tags', 'body', 'ocr', 'semantic'}.contains(snippetSource)) {
+        throw const FormatException('Invalid snippet source');
+      }
+    }
+    String? ocrSnippet;
+    if (m.containsKey('ocrSnippet')) {
+      ocrSnippet = PostJson.text(m, 'ocrSnippet', maxLength: 256, allowEmpty: true);
+    }
     return PostSearchExplanation(
       matchedFields: List.unmodifiable(fields),
       snippet: snippet,
       semantic: semantic,
+      reasons: List.unmodifiable(reasons),
+      snippetSource: snippetSource,
+      ocrSnippet: ocrSnippet,
+    );
+  }
+}
+
+class PostSearchFacetTag {
+  const PostSearchFacetTag({required this.value, required this.count});
+  final String value;
+  final int count;
+  static PostSearchFacetTag fromJson(Object? raw) {
+    final m = PostJson.record(raw, {'value', 'count'});
+    final value = PostJson.text(m, 'value', maxLength: 10);
+    return PostSearchFacetTag(
+      value: value,
+      count: PostJson.integer(m, 'count', 0, 9007199254740991),
+    );
+  }
+}
+
+class PostSearchHasImagesFacet {
+  const PostSearchHasImagesFacet({required this.withImages, required this.withoutImages});
+  final int withImages, withoutImages;
+  static PostSearchHasImagesFacet fromJson(Object? raw) {
+    final m = PostJson.record(raw, {'with', 'without'});
+    return PostSearchHasImagesFacet(
+      withImages: PostJson.integer(m, 'with', 0, 9007199254740991),
+      withoutImages: PostJson.integer(m, 'without', 0, 9007199254740991),
+    );
+  }
+}
+
+class PostSearchFacets {
+  const PostSearchFacets({
+    required this.total,
+    this.tags = const [],
+    this.hasImages,
+  });
+  final int total;
+  final List<PostSearchFacetTag> tags;
+  final PostSearchHasImagesFacet? hasImages;
+  static PostSearchFacets? fromJson(Object? raw) {
+    if (raw == null) return null;
+    final m = PostJson.record(
+      raw,
+      {'total'},
+      optional: {'tags', 'hasImages'},
+    );
+    final tags = <PostSearchFacetTag>[];
+    if (m.containsKey('tags')) {
+      final values = m['tags'];
+      if (values is! List || values.length > 20) {
+        throw const FormatException('Invalid search facets tags');
+      }
+      for (final value in values) {
+        tags.add(PostSearchFacetTag.fromJson(value));
+      }
+    }
+    return PostSearchFacets(
+      total: PostJson.integer(m, 'total', 0, 9007199254740991),
+      tags: List.unmodifiable(tags),
+      hasImages: m.containsKey('hasImages')
+          ? PostSearchHasImagesFacet.fromJson(m['hasImages'])
+          : null,
     );
   }
 }
@@ -370,17 +469,21 @@ class PostsPage<T> {
     required List<T> items,
     required this.nextCursor,
     this.suggestion,
+    this.facets,
   }) : items = List.unmodifiable(items);
   final List<T> items;
   final String? nextCursor;
   // Optional "did you mean" hint returned only when the client opts in via
   // X-Search-Suggestion: v1; legacy responses omit the key and stay null.
   final String? suggestion;
+  // Optional phase-three facet counts returned only when a request includes
+  // includeFacets=true; legacy responses omit the key and stay null.
+  final PostSearchFacets? facets;
   static PostsPage<T> fromJson<T>(Object? raw, T Function(Object?) decode) {
     final m = PostJson.record(
       raw,
       {'items', 'nextCursor'},
-      optional: {'suggestion'},
+      optional: {'suggestion', 'facets'},
     );
     final items = m['items'];
     final suggestion = m['suggestion'];
@@ -395,6 +498,7 @@ class PostsPage<T> {
       items: items.map(decode).toList(growable: false),
       nextCursor: PostProtocol.cursor(m['nextCursor'] as String?),
       suggestion: suggestion as String?,
+      facets: PostSearchFacets.fromJson(m['facets']),
     );
   }
 }
