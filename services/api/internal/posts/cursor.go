@@ -56,6 +56,7 @@ type CursorPosition struct {
 	SearchBinding     string  `json:"sb,omitempty"`
 	SearchScore       float64 `json:"ss,omitempty"`
 	SearchLastID      string  `json:"sl,omitempty"`
+	SearchRankBinding string  `json:"srb,omitempty"`
 }
 
 type CursorCodec struct {
@@ -228,7 +229,10 @@ func validSearchPosition(position CursorPosition) bool {
 		if hybrid && (position.SearchLastID == "" || !validID(position.SearchLastID) || position.SearchScore < 0) {
 			return false
 		}
-		if !hybrid && position.SearchLastID != "" {
+		if !hybrid && (position.SearchLastID != "" || position.SearchRankBinding != "") {
+			return false
+		}
+		if position.SearchRankBinding != "" && len(position.SearchRankBinding) > 64 {
 			return false
 		}
 	}

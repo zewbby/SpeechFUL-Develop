@@ -49,3 +49,41 @@ jobs:
           path: |
             ${{ runner.temp }}/post-search-performance.json
             ${{ runner.temp }}/post-search-performance.log
+
+  search-phase2-100k:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.2'
+          cache-dependency-path: services/api/go.sum
+      - name: Install pinned database tools
+        run: |
+          bash tools/ci/ubuntu-apt-source.sh
+          sudo apt-get -o Acquire::Retries=2 update
+          sudo apt-get -o Acquire::Retries=2 install -y postgresql-16
+          go install github.com/pressly/goose/v3/cmd/goose@v3.22.1
+      - name: Phase-two fixed 100k real PostgreSQL acceptance with raw samples
+        env:
+          SEARCH_HYBRID_PERF: '1'
+          SEARCH_PHASE2_PERF: '1'
+          SEARCH_HYBRID_PERF_OUTPUT: ${{ runner.temp }}/post-search-phase2-100k.json
+          FEED_TEST_PATTERN: '^TestHybridSearchPerformancePostgres$'
+          FEED_TEST_TIMEOUT: '45m'
+          FEED_TEST_RACE: '0'
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          export FEED_GOOSE="$(go env GOPATH)/bin/goose"
+          sh services/api/authlab/run-feed-isolated.sh > "$RUNNER_TEMP/post-search-phase2-100k.log" 2>&1 || { cat "$RUNNER_TEMP/post-search-phase2-100k.log"; exit 1; }
+          cat "$RUNNER_TEMP/post-search-phase2-100k.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: post-search-phase2-100k-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/post-search-phase2-100k.json
+            ${{ runner.temp }}/post-search-phase2-100k.log

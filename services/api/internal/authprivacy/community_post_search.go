@@ -138,18 +138,35 @@ func (c *Community) SearchPosts(ctx context.Context, bearer [32]byte, query post
 			}
 			latencyMS := float64(time.Since(searchStarted).Microseconds()) / 1000
 			zero := false
+			resultCount := 0
 			if page, ok := response.Value.(posts.FeedPage); ok {
-				zero = len(page.Items) == 0
+				resultCount = len(page.Items)
+				zero = resultCount == 0
+				if query.IncludeSuggestion && prepared.suggestion != "" {
+					page.Suggestion = prepared.suggestion
+					response.Value = page
+				}
 			}
 			searchrelevance.LogSearch(slog.Default(), searchrelevance.SearchLogFields{
 				QueryLength: utf8.RuneCountInString(query.Keyword), ModeUsed: mode, Degraded: degraded,
 				DegradedReason: reason, EmbCacheHit: prepared.embCacheHit, SingleflightShared: prepared.singleflightShared,
 				LexCount: lexCount, SemCount: semCount, FusedCount: fusedCount, LatencyMS: latencyMS,
 				EmbeddingMS: prepared.embeddingMS, LexicalMS: prepared.lexicalMS, SemanticMS: prepared.semanticMS,
-				FusionMS: prepared.fusionMS, RerankMS: 0,
+				FusionMS: prepared.fusionMS, RerankMS: prepared.rerankMS,
+				Route: prepared.route, RerankStatus: prepared.rerankStatus, RerankReason: prepared.rerankReason,
+				ExperimentGroup: prepared.experimentGroup, ExpansionCount: prepared.expansionCount,
+				NegationCount: prepared.negationCount, SuggestionAvailable: prepared.suggestion != "",
 			})
 			if c.posts != nil && c.posts.search != nil {
 				c.posts.search.metrics.RecordSearch(mode, degraded, reason, prepared.embCacheHit, latencyMS, lexCount, semCount, fusedCount, zero)
+				if prepared.route != "" || prepared.experimentGroup != "" {
+					c.posts.search.metrics.RecordRoute(prepared.route, prepared.experimentGroup)
+				}
+				if prepared.suggestion != "" {
+					c.posts.search.metrics.RecordSuggestion()
+				}
+				c.recordSearchEventForAccount(account.String(), query, mode, prepared.route, prepared.experimentGroup,
+					prepared.rerankStatus, resultCount, zero, query.Cursor != "", latencyMS)
 			}
 		}
 		if !errors.Is(err, errPostSearchChanged) {
@@ -264,6 +281,13 @@ type preparedPostSearch struct {
 	lexCount, semCount, fusedCount               int
 	embCacheHit, singleflightShared              bool
 	embeddingMS, lexicalMS, semanticMS, fusionMS float64
+	suggestion                                   string
+	route                                        string
+	rerankStatus                                 string
+	rerankReason                                 string
+	rerankMS                                     float64
+	experimentGroup                              string
+	negationCount, expansionCount                int
 }
 
 type searchPrepareBinding struct {
@@ -289,17 +313,26 @@ func (c *Community) readSearchVectorSettings(ctx context.Context, tx pgx.Tx) (se
 	return s, err
 }
 
-func (c *Community) currentSearchBinding(ctx context.Context, tx pgx.Tx) (string, int64, error) {
+func (c *Community) currentSearchBindingForConfig(ctx context.Context, tx pgx.Tx, cfg searchrelevance.Config) (string, int64, error) {
 	settings, err := c.readSearchVectorSettings(ctx, tx)
 	if err != nil {
 		return "", 0, err
 	}
-	cfg := c.posts.search.effectiveConfig()
 	cfg.EmbeddingModel = settings.embeddingModel
 	cfg.EmbeddingDimension = settings.dimension
 	cfg.FormatVersion = settings.formatVersion
 	cfg.MaxDocumentCodePoints = settings.maxCodePoints
 	return cfg.SearchBindingDigest(settings.indexRevision), settings.indexRevision, nil
+}
+
+func (c *Community) currentSearchBindingAt(ctx context.Context, tx pgx.Tx, account uuid.UUID, at time.Time) (string, int64, error) {
+	cfg, _ := c.posts.search.configForAccount(account.String(), at)
+	return c.currentSearchBindingForConfig(ctx, tx, cfg)
+}
+
+func (c *Community) currentSearchBinding(ctx context.Context, tx pgx.Tx) (string, int64, error) {
+	cfg := c.posts.search.effectiveConfig()
+	return c.currentSearchBindingForConfig(ctx, tx, cfg)
 }
 
 func (c *Community) postSearchContentRevision(ctx context.Context, tx pgx.Tx) (int64, error) {
@@ -396,7 +429,7 @@ func (c *Community) preparePostSearchBound(ctx context.Context, account uuid.UUI
 	prepared.mode = actualMode
 	currentBinding := ""
 	if binding.bind {
-		currentBinding, _, err = c.currentSearchBinding(ctx, tx)
+		currentBinding, _, err = c.currentSearchBindingAt(ctx, tx, account, at)
 		if err != nil {
 			return prepared, err
 		}
@@ -592,7 +625,7 @@ func (c *Community) finishPostSearch(ctx context.Context, tx pgx.Tx, account uui
 		return page, errPostSearchChanged
 	}
 	if position.SearchMode != "" && c.posts != nil && c.posts.search != nil {
-		currentBinding, _, err := c.currentSearchBinding(ctx, tx)
+		currentBinding, _, err := c.currentSearchBindingAt(ctx, tx, account, at)
 		if err != nil {
 			return page, err
 		}

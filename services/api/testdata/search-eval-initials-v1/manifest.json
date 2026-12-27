@@ -1,0 +1,10 @@
+{
+  "version": "search-eval-initials-v1",
+  "description": "Frozen pinyin-initials and full-pinyin companion asset derived from the search-eval-phase2-v2 corpus; 10 topics x 2 query forms (calibration 10 / holdout 10).",
+  "source": "Deterministic synthetic corpus subset/full plus fixed fixed initials/full-pinyin query list; no personal or production data",
+  "corpusSha256": "0c5efca2b09ada284a14939d9a7b182a7d69c1a028d249e90d81bc44081d602c",
+  "queriesSha256": "a1c6e6a5fad0cf3592e7296cda8619674e8503370be35a87a0110bd94f7eaa37",
+  "qrelsSha256": "3b5c8f1553cc1c5d2167959ec9520901a80a214a834243c852a2f917fe84f45c",
+  "documentCount": 131,
+  "queryCount": 20
+}

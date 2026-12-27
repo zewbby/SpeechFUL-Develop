@@ -1,0 +1,866 @@
+[
+  {
+    "id": "p2-001",
+    "text": "校园自行车转让（全新·图书馆）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-002",
+    "text": "宿舍护眼台灯（全新·图书馆）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-003",
+    "text": "静音电风扇（全新·图书馆）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-004",
+    "text": "大学教材课本（全新·图书馆）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-005",
+    "text": "高等数学复习资料（全新·图书馆）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-006",
+    "text": "考研英语单词书（全新·图书馆）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-007",
+    "text": "校园卡一卡通（全新·图书馆）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-008",
+    "text": "周末拼车回家（全新·图书馆）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-009",
+    "text": "篮球约球组队（全新·图书馆）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-010",
+    "text": "羽毛球拍两支（全新·图书馆）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-011",
+    "text": "宿舍折叠收纳箱（全新·图书馆）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-012",
+    "text": "寝室洗衣机（全新·图书馆）",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-013",
+    "text": "宿舍空调（全新·图书馆）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-014",
+    "text": "校园网报修（全新·图书馆）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-015",
+    "text": "校园快递代取（全新·图书馆）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-016",
+    "text": "周末兼职家教（全新·图书馆）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-017",
+    "text": "摄影社团招新（全新·图书馆）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-018",
+    "text": "社团纳新（全新·图书馆）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-019",
+    "text": "期末考试复习（全新·图书馆）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-020",
+    "text": "打印复印证件照（全新·图书馆）",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-021",
+    "text": "HN-2026-1002",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-022",
+    "text": "HN-2026-1006",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-023",
+    "text": "HN-2026-1010",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-024",
+    "text": "HN-2026-1014",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-025",
+    "text": "HN-2026-1018",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-026",
+    "text": "HN-2026-1022",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-027",
+    "text": "HN-2026-1026",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-028",
+    "text": "HN-2026-1030",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-029",
+    "text": "HN-2026-1034",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-030",
+    "text": "HN-2026-1038",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-031",
+    "text": "HN-2026-1042",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-032",
+    "text": "HN-2026-1046",
+    "category": "identifier",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-033",
+    "text": "HN-2026-1050",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-034",
+    "text": "HN-2026-1054",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-035",
+    "text": "HN-2026-1058",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-036",
+    "text": "HN-2026-1062",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-037",
+    "text": "HN-2026-1066",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-038",
+    "text": "HN-2026-1070",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-039",
+    "text": "HN-2026-1074",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-040",
+    "text": "HN-2026-1078",
+    "category": "identifier",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-041",
+    "text": "闲置单车想转手",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-042",
+    "text": "寝室照明灯便宜出",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-043",
+    "text": "夏天宿舍小电扇",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-044",
+    "text": "公共课课本转让",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-045",
+    "text": "微积分重点笔记和往年试卷",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-046",
+    "text": "研究生入学英语词汇书",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-047",
+    "text": "饭卡遗失认领",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-048",
+    "text": "周五顺风车去车站",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-049",
+    "text": "找人一起打篮球",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-050",
+    "text": "羽毛球团购拼单",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-051",
+    "text": "寝室衣物整理箱",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-052",
+    "text": "小型全自动洗衣机",
+    "category": "paraphrase",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-053",
+    "text": "冷暖空调转让",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-054",
+    "text": "宿舍网络维修",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-055",
+    "text": "驿站包裹代拿",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-056",
+    "text": "小学家教兼职",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-057",
+    "text": "拍照兴趣小组纳新",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-058",
+    "text": "兴趣协会招新",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-059",
+    "text": "考试周复习安排",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-060",
+    "text": "校内打印复印服务",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-061",
+    "text": "出个山地车有人要吗",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-062",
+    "text": "宿舍台灯便宜卖有人要吗",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-063",
+    "text": "小风扇宿舍用谁要",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-064",
+    "text": "课本便宜出",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-065",
+    "text": "高数期末怎么复习",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-066",
+    "text": "考研英语资料转让",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-067",
+    "text": "饭卡丢了去哪里领",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-068",
+    "text": "周五有一起拼车的吗",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-069",
+    "text": "周末打篮球来人",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-070",
+    "text": "有没有人一起拼羽毛球拍",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-071",
+    "text": "宿舍收纳箱便宜卖",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-072",
+    "text": "寝室洗衣机好用吗",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-073",
+    "text": "宿舍空调有人收吗",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-074",
+    "text": "校园网连不上怎么办",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-075",
+    "text": "快递到了帮忙取一下",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-076",
+    "text": "周末找家教工作",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-077",
+    "text": "摄影社招新了",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-078",
+    "text": "社团招新欢迎加入",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-079",
+    "text": "期末复习找座位",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-080",
+    "text": "打印店在哪里",
+    "category": "colloquial",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-081",
+    "text": "zixingche",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-082",
+    "text": "台登",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-083",
+    "text": "dianfengshan",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-084",
+    "text": "教才",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-085",
+    "text": "gaoshu fuxi",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-086",
+    "text": "考研英雨",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-087",
+    "text": "xiaoyuanka",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-088",
+    "text": "拼扯",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-089",
+    "text": "lanqiu zudui",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-090",
+    "text": "羽毛球柏",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-091",
+    "text": "shounaxiang",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-092",
+    "text": "洗衣几",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-093",
+    "text": "kongtiao",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-094",
+    "text": "校园忘",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-095",
+    "text": "kuaidi",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-096",
+    "text": "兼植",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-097",
+    "text": "sheying zhaoxin",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-098",
+    "text": "社图",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-099",
+    "text": "qimo kaoshi",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-100",
+    "text": "打映",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-101",
+    "text": "求购西区3舍台灯，不要二手，预算120元以内",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-102",
+    "text": "图书馆自行车，不要已售",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-103",
+    "text": "西区3舍电风扇，不要二手，预算100元以内",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-104",
+    "text": "大一上学期教材，不要已售",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-105",
+    "text": "西区3舍高等数学，不要二手",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-106",
+    "text": "大二下学期考研英语，不要二手",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-107",
+    "text": "西区3舍校园卡，不要二手，不要已售",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-108",
+    "text": "图书馆拼车信息，不要二手",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-109",
+    "text": "东区篮球，非全新",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-110",
+    "text": "西区3舍羽毛球拍，不要二手，预算200元以内",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-111",
+    "text": "图书馆收纳箱，不要八成新",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-112",
+    "text": "大二下学期洗衣机，不要已解决",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-113",
+    "text": "食堂空调，不要全新",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-114",
+    "text": "西区3舍摄影社团招新，不要二手",
+    "category": "negation_attribute",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-115",
+    "text": "求购图书馆台灯，不要九成新，预算80元以内",
+    "category": "negation_attribute",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-116",
+    "text": "西区3舍自行车，不要已售",
+    "category": "negation_attribute",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-117",
+    "text": "东区电风扇，非全新",
+    "category": "negation_attribute",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-118",
+    "text": "大二下学期教材，不要二手",
+    "category": "negation_attribute",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-119",
+    "text": "图书馆高等数学，不要二手",
+    "category": "negation_attribute",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-120",
+    "text": "3舍校园卡，不要二手，不要已售，预算50元以内",
+    "category": "negation_attribute",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-121",
+    "text": "食堂羽毛球拍，不要全新",
+    "category": "negation_attribute",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-122",
+    "text": "东区收纳箱，不要九成新",
+    "category": "negation_attribute",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-123",
+    "text": "图书馆考研英语，不要二手",
+    "category": "negation_attribute",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-124",
+    "text": "东区洗衣机，不要全新",
+    "category": "negation_attribute",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-125",
+    "text": "asdfghjkl qwerty",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-126",
+    "text": "zzzzxxxxyyyy",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-127",
+    "text": "!!!???...",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-128",
+    "text": "1234567890abcdef",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-129",
+    "text": "lorem ipsum dolor",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-130",
+    "text": "xkcd 42",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-131",
+    "text": "~~~^^^\u0026\u0026\u0026",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-132",
+    "text": "😀😀😀😀",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-133",
+    "text": "qqqwwwweee",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-134",
+    "text": "不存在的乱码词甲乙丙",
+    "category": "garbage",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-135",
+    "text": "null null null",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-136",
+    "text": "0xdeadbeef",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-137",
+    "text": "pppppppp",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-138",
+    "text": "mmmmnnnn",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-139",
+    "text": "abcabcabcabc",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-140",
+    "text": "随机乱码不存在文字",
+    "category": "garbage",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-141",
+    "text": "高数复习资料",
+    "category": "diversity",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-142",
+    "text": "高数复习资料推荐",
+    "category": "diversity",
+    "split": "calibration"
+  },
+  {
+    "id": "p2-143",
+    "text": "高数复习资料整理",
+    "category": "diversity",
+    "split": "holdout"
+  },
+  {
+    "id": "p2-144",
+    "text": "高数复习资料分享",
+    "category": "diversity",
+    "split": "holdout"
+  }
+]

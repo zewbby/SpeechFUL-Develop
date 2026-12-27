@@ -26,6 +26,9 @@ type SearchQuery struct {
 	// IncludeExplanation is set only when the client explicitly opts into the
 	// backward-compatible explanation extension (X-Search-Explanation: v1).
 	IncludeExplanation bool
+	// IncludeSuggestion opts into the optional FeedPage.Suggestion field via
+	// the X-Search-Suggestion: v1 request header; omitted keeps legacy DTO.
+	IncludeSuggestion bool
 }
 
 type SearchHistory struct {
@@ -44,4 +47,10 @@ func NormalizeSearchKeyword(keyword string) (string, error) {
 		return "", ErrInvalidIntent
 	}
 	return keyword, nil
+}
+
+// SearchFeedbackAck is the body returned by the optional search feedback
+// endpoint after an anonymized event was stored.
+type SearchFeedbackAck struct {
+	Recorded bool `json:"recorded"`
 }

@@ -1,0 +1,122 @@
+[
+  {
+    "id": "pi-001i",
+    "text": "sstd",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "pi-001f",
+    "text": "sushe taideng",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "pi-002i",
+    "text": "gsfx",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "pi-002f",
+    "text": "gaoshu fuxi",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "pi-003i",
+    "text": "xykykt",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "pi-003f",
+    "text": "xiaoyuanka yikatong",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "pi-004i",
+    "text": "xyjss",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "pi-004f",
+    "text": "xiyiji sushe",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "pi-005i",
+    "text": "jzjj",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "pi-005f",
+    "text": "jianzhi jiajiao",
+    "category": "typo_pinyin",
+    "split": "calibration"
+  },
+  {
+    "id": "pi-006i",
+    "text": "ksfx",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "pi-006f",
+    "text": "kaoshi fuxi",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "pi-007i",
+    "text": "dyzjz",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "pi-007f",
+    "text": "dayin zhengjianzhao",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "pi-008i",
+    "text": "ymqpd",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "pi-008f",
+    "text": "yumaoqiu pindan",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "pi-009i",
+    "text": "stzx",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "pi-009f",
+    "text": "shetuan zhaoxin",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "pi-010i",
+    "text": "xywbx",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  },
+  {
+    "id": "pi-010f",
+    "text": "xiaoyuanwang baoxiu",
+    "category": "typo_pinyin",
+    "split": "holdout"
+  }
+]

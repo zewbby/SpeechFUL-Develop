@@ -284,6 +284,10 @@ type PublicPostResponse struct {
 type FeedPage struct {
 	Items      []PublicPostCard `json:"items"`
 	NextCursor *string          `json:"nextCursor"`
+	// Suggestion is an optional opt-in "did you mean" hint. It is populated
+	// only when the client sends X-Search-Suggestion: v1 and phase-two query
+	// understanding found a bounded dictionary/pinyin/typo correction.
+	Suggestion string `json:"suggestion,omitempty"`
 }
 
 type OwnPostCard struct {

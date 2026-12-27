@@ -428,6 +428,7 @@ func (b *boundary) preflight(w http.ResponseWriter, r *http.Request) {
 	}
 	if b.service == CommunityService && r.URL.Path == postSearchPath {
 		allowed["x-search-explanation"] = true
+		allowed["x-search-suggestion"] = true
 	}
 	if b.service == VerifierService {
 		allowed["v-installation-id"] = true
@@ -489,6 +490,9 @@ func publicMethodAllowed(service Service, path, method string) bool {
 	}
 	if service == CommunityService && isAdminPath(path) {
 		return method == "GET"
+	}
+	if service == CommunityService && isSearchAdminPath(path) {
+		return method == http.MethodPost
 	}
 	if service == CommunityService && isModerationPath(path) {
 		route, e := parseModerationRoute(path)

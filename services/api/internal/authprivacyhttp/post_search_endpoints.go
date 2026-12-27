@@ -12,11 +12,13 @@ import (
 )
 
 const (
-	postSearchPath        = "/api/v1/post-search"
-	postSearchHistoryPath = "/api/v1/me/post-search-history"
+	postSearchPath         = "/api/v1/post-search"
+	postSearchFeedbackPath = "/api/v1/post-search/feedback"
+	postSearchHistoryPath  = "/api/v1/me/post-search-history"
 
-	postSearchRoute        authprivacy.PostReadKind = "postSearch"
-	postSearchHistoryRoute authprivacy.PostReadKind = "postSearchHistory"
+	postSearchRoute         authprivacy.PostReadKind = "postSearch"
+	postSearchFeedbackRoute authprivacy.PostReadKind = "postSearchFeedback"
+	postSearchHistoryRoute  authprivacy.PostReadKind = "postSearchHistory"
 )
 
 type postSearchBackend interface {
@@ -25,11 +27,34 @@ type postSearchBackend interface {
 	ChangePostSearchHistory(context.Context, [32]byte, posts.SearchHistoryChange) (authprivacy.PostResponse, error)
 }
 
+type postSearchFeedbackBackend interface {
+	RecordSearchFeedback(context.Context, [32]byte, authprivacy.SearchFeedbackInput) (authprivacy.PostResponse, error)
+}
+
 func isPostSearchKind(kind authprivacy.PostReadKind) bool {
-	return kind == postTagRoute || kind == postTagSuggestionsRoute || kind == postSearchRoute || kind == postSearchHistoryRoute
+	return kind == postTagRoute || kind == postTagSuggestionsRoute || kind == postSearchRoute || kind == postSearchFeedbackRoute || kind == postSearchHistoryRoute
 }
 
 func (b *boundary) communityPostSearch(w http.ResponseWriter, r *http.Request, backend PostBackend, bearer [32]byte, route postRoute) {
+	if route.kind == postSearchFeedbackRoute {
+		feedback, ok := backend.(postSearchFeedbackBackend)
+		if !ok {
+			b.postFail(w, 503, "SERVICE_UNAVAILABLE", 0)
+			return
+		}
+		input, err := readPostSearchFeedback(r)
+		if err != nil {
+			b.postBad(w, err)
+			return
+		}
+		response, err := feedback.RecordSearchFeedback(r.Context(), bearer, input)
+		if err != nil {
+			b.postFailure(w, err)
+			return
+		}
+		b.writePostResponse(w, response, route, false)
+		return
+	}
 	search, ok := backend.(postSearchBackend)
 	if !ok {
 		b.postFail(w, 503, "SERVICE_UNAVAILABLE", 0)
@@ -51,6 +76,7 @@ func (b *boundary) communityPostSearch(w http.ResponseWriter, r *http.Request, b
 			return
 		}
 		query.IncludeExplanation = route.includeExplanation
+		query.IncludeSuggestion = route.includeSuggestion
 		route.id, route.limit = query.ChannelID, query.Limit
 		response, err = search.SearchPosts(r.Context(), bearer, query)
 	case r.Method == http.MethodGet:
@@ -86,7 +112,74 @@ func (b *boundary) communityPostSearch(w http.ResponseWriter, r *http.Request, b
 		// X-Search-Explanation: v1; strip defensively even if a backend emits one.
 		response.Value = stripSearchExplanations(response.Value)
 	}
+	if route.kind == postSearchRoute && !route.includeSuggestion {
+		response.Value = stripSearchSuggestion(response.Value)
+	}
 	b.writePostResponse(w, response, route, false)
+}
+
+func readPostSearchFeedback(r *http.Request) (authprivacy.SearchFeedbackInput, error) {
+	var input authprivacy.SearchFeedbackInput
+	object, err := readRequestObject(r, 2048, []string{"event", "keyword"}, []string{"mode", "postId", "position", "dwellMs"})
+	if err != nil {
+		return input, err
+	}
+	input.Event, err = stringField(object, "event")
+	if err != nil || (input.Event != "click" && input.Event != "dwell" && input.Event != "page") {
+		return input, errMalformed
+	}
+	keyword, err := stringField(object, "keyword")
+	if err != nil {
+		return input, errMalformed
+	}
+	input.Keyword, err = posts.NormalizeSearchKeyword(keyword)
+	if err != nil {
+		return input, errMalformed
+	}
+	if _, present := object["mode"]; present {
+		input.Mode, err = stringField(object, "mode")
+		if err != nil || (input.Mode != "hybrid" && input.Mode != "lexical") {
+			return input, errMalformed
+		}
+	}
+	if _, present := object["postId"]; present {
+		input.PostID, err = stringField(object, "postId")
+		if err != nil || !postValidID(input.PostID) {
+			return input, errMalformed
+		}
+	}
+	if _, present := object["position"]; present {
+		v, err := integerField(object, "position", 0, 100)
+		if err != nil {
+			return input, err
+		}
+		input.Position = &v
+	}
+	if _, present := object["dwellMs"]; present {
+		v, err := integerField(object, "dwellMs", 0, 24*3600*1000)
+		if err != nil {
+			return input, err
+		}
+		input.DwellMs = &v
+	}
+	return input, nil
+}
+
+func stripSearchSuggestion(value any) any {
+	switch page := value.(type) {
+	case posts.FeedPage:
+		page.Suggestion = ""
+		return page
+	case *posts.FeedPage:
+		if page == nil {
+			return page
+		}
+		cp := *page
+		cp.Suggestion = ""
+		return &cp
+	default:
+		return value
+	}
 }
 
 func readPostSearch(r *http.Request) (posts.SearchQuery, error) {

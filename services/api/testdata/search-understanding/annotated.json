@@ -1,0 +1,1853 @@
+{
+  "version": "search-understanding-v1",
+  "description": "Frozen synthetic query-understanding annotation set (extraction tags, negations, intent); no personal or production data",
+  "queries": [
+    {
+      "id": "u-cal-001",
+      "split": "calibration",
+      "text": "预算50元的台灯",
+      "expected": {
+        "extractions": [
+          "price:max=50"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-002",
+      "split": "calibration",
+      "text": "50块以内的自行车",
+      "expected": {
+        "extractions": [
+          "price:max=50"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-003",
+      "split": "calibration",
+      "text": "不超过80元的风扇",
+      "expected": {
+        "extractions": [
+          "price:max=80"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-004",
+      "split": "calibration",
+      "text": "30-50元的教材",
+      "expected": {
+        "extractions": [
+          "price:max=50",
+          "price:min=30"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-005",
+      "split": "calibration",
+      "text": "至少100元的自行车",
+      "expected": {
+        "extractions": [
+          "price:min=100"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-006",
+      "split": "calibration",
+      "text": "大一的教材",
+      "expected": {
+        "extractions": [
+          "grade:大一"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-007",
+      "split": "calibration",
+      "text": "大二课程表",
+      "expected": {
+        "extractions": [
+          "grade:大二"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-008",
+      "split": "calibration",
+      "text": "大三上学期教材",
+      "expected": {
+        "extractions": [
+          "grade:大三",
+          "semester:上"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-009",
+      "split": "calibration",
+      "text": "2024级教材",
+      "expected": {
+        "extractions": [
+          "grade:2024级"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-010",
+      "split": "calibration",
+      "text": "上学期教材",
+      "expected": {
+        "extractions": [
+          "semester:上"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-011",
+      "split": "calibration",
+      "text": "下学期课程",
+      "expected": {
+        "extractions": [
+          "semester:下"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-012",
+      "split": "calibration",
+      "text": "春季学期课表",
+      "expected": {
+        "extractions": [
+          "semester:春季"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-013",
+      "split": "calibration",
+      "text": "九成新台灯",
+      "expected": {
+        "extractions": [
+          "condition:九成新"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-014",
+      "split": "calibration",
+      "text": "9成新自行车",
+      "expected": {
+        "extractions": [
+          "condition:九成新"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-015",
+      "split": "calibration",
+      "text": "全新未拆封耳机",
+      "expected": {
+        "extractions": [
+          "condition:全新"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-016",
+      "split": "calibration",
+      "text": "二手风扇",
+      "expected": {
+        "extractions": [
+          "condition:二手"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-017",
+      "split": "calibration",
+      "text": "已售自行车",
+      "expected": {
+        "extractions": [
+          "status:已售"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-018",
+      "split": "calibration",
+      "text": "已解决失物招领",
+      "expected": {
+        "extractions": [
+          "status:已解决"
+        ],
+        "negations": [],
+        "intent": "lost_found"
+      }
+    },
+    {
+      "id": "u-cal-019",
+      "split": "calibration",
+      "text": "已过期活动",
+      "expected": {
+        "extractions": [
+          "status:已过期"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-020",
+      "split": "calibration",
+      "text": "在售台灯",
+      "expected": {
+        "extractions": [
+          "status:在售"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-021",
+      "split": "calibration",
+      "text": "周末图书馆",
+      "expected": {
+        "extractions": [
+          "building:图书馆",
+          "time:周末"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-022",
+      "split": "calibration",
+      "text": "周五图书馆",
+      "expected": {
+        "extractions": [
+          "building:图书馆",
+          "time:周五"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-023",
+      "split": "calibration",
+      "text": "下午图书馆",
+      "expected": {
+        "extractions": [
+          "building:图书馆",
+          "time:下午"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-024",
+      "split": "calibration",
+      "text": "晚上图书馆",
+      "expected": {
+        "extractions": [
+          "building:图书馆",
+          "time:晚上"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-025",
+      "split": "calibration",
+      "text": "12月25日图书馆",
+      "expected": {
+        "extractions": [
+          "building:图书馆",
+          "time:12月25日"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-026",
+      "split": "calibration",
+      "text": "图书馆占座",
+      "expected": {
+        "extractions": [
+          "building:图书馆"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-027",
+      "split": "calibration",
+      "text": "食堂窗口",
+      "expected": {
+        "extractions": [
+          "building:食堂"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-028",
+      "split": "calibration",
+      "text": "3舍台灯",
+      "expected": {
+        "extractions": [
+          "building:3舍"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-029",
+      "split": "calibration",
+      "text": "12栋自行车",
+      "expected": {
+        "extractions": [
+          "building:12号楼"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-030",
+      "split": "calibration",
+      "text": "CS101教材",
+      "expected": {
+        "extractions": [
+          "course_code:CS101"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-031",
+      "split": "calibration",
+      "text": "MATH203资料",
+      "expected": {
+        "extractions": [
+          "course_code:MATH203"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-032",
+      "split": "calibration",
+      "text": "PHYS-101实验",
+      "expected": {
+        "extractions": [
+          "course_code:PHYS101"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-033",
+      "split": "calibration",
+      "text": "ENGL102课程",
+      "expected": {
+        "extractions": [
+          "course_code:ENGL102"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-034",
+      "split": "calibration",
+      "text": "HN-2026-0001",
+      "expected": {
+        "extractions": [
+          "identifier:HN-2026-0001"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-035",
+      "split": "calibration",
+      "text": "20241234",
+      "expected": {
+        "extractions": [
+          "identifier:20241234"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-036",
+      "split": "calibration",
+      "text": "A-102",
+      "expected": {
+        "extractions": [
+          "identifier:A-102"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-037",
+      "split": "calibration",
+      "text": "X-88",
+      "expected": {
+        "extractions": [
+          "identifier:X-88"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-038",
+      "split": "calibration",
+      "text": "大二上学期九成新的自行车预算50元",
+      "expected": {
+        "extractions": [
+          "condition:九成新",
+          "grade:大二",
+          "price:max=50",
+          "semester:上"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-039",
+      "split": "calibration",
+      "text": "西区3舍二手台灯50块以内",
+      "expected": {
+        "extractions": [
+          "building:3舍",
+          "building:西区",
+          "condition:二手",
+          "price:max=50"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-040",
+      "split": "calibration",
+      "text": "周五晚上图书馆自习占座",
+      "expected": {
+        "extractions": [
+          "building:图书馆",
+          "time:周五",
+          "time:晚上"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-041",
+      "split": "calibration",
+      "text": "物理PHYS-101九成新教材",
+      "expected": {
+        "extractions": [
+          "condition:九成新",
+          "course_code:PHYS101"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-042",
+      "split": "calibration",
+      "text": "研一秋季学期高等数学资料",
+      "expected": {
+        "extractions": [
+          "grade:研一",
+          "semester:秋季"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-043",
+      "split": "calibration",
+      "text": "HN-2026-0001台灯已售",
+      "expected": {
+        "extractions": [
+          "identifier:HN-2026-0001",
+          "status:已售"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-044",
+      "split": "calibration",
+      "text": "4舍全新风扇30元",
+      "expected": {
+        "extractions": [
+          "building:4舍",
+          "condition:全新",
+          "price:max=30"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-045",
+      "split": "calibration",
+      "text": "2024级第二学期CS101教材",
+      "expected": {
+        "extractions": [
+          "course_code:CS101",
+          "grade:2024级",
+          "semester:下"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-046",
+      "split": "calibration",
+      "text": "不要二手的台灯",
+      "expected": {
+        "extractions": [
+          "condition:二手"
+        ],
+        "negations": [
+          "二手"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-047",
+      "split": "calibration",
+      "text": "非全新的自行车",
+      "expected": {
+        "extractions": [
+          "condition:全新"
+        ],
+        "negations": [
+          "全新"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-048",
+      "split": "calibration",
+      "text": "除教材外的台灯",
+      "expected": {
+        "extractions": [],
+        "negations": [
+          "教材"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-049",
+      "split": "calibration",
+      "text": "不要已售的自行车",
+      "expected": {
+        "extractions": [
+          "status:已售"
+        ],
+        "negations": [
+          "已售"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-050",
+      "split": "calibration",
+      "text": "除了九成新以外的台灯",
+      "expected": {
+        "extractions": [
+          "condition:九成新"
+        ],
+        "negations": [
+          "九成新"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-051",
+      "split": "calibration",
+      "text": "不要图书馆的台灯",
+      "expected": {
+        "extractions": [
+          "building:图书馆"
+        ],
+        "negations": [
+          "图书馆"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-052",
+      "split": "calibration",
+      "text": "不要周五的拼车",
+      "expected": {
+        "extractions": [
+          "time:周五"
+        ],
+        "negations": [
+          "周五"
+        ],
+        "intent": "carpool"
+      }
+    },
+    {
+      "id": "u-cal-053",
+      "split": "calibration",
+      "text": "非大二的课程",
+      "expected": {
+        "extractions": [
+          "grade:大二"
+        ],
+        "negations": [
+          "大二"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-054",
+      "split": "calibration",
+      "text": "不要3舍的台灯",
+      "expected": {
+        "extractions": [
+          "building:3舍"
+        ],
+        "negations": [
+          "3舍"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-055",
+      "split": "calibration",
+      "text": "不要CS101的教材",
+      "expected": {
+        "extractions": [
+          "course_code:CS101"
+        ],
+        "negations": [
+          "cs101"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-056",
+      "split": "calibration",
+      "text": "不要HN-2026-0001",
+      "expected": {
+        "extractions": [
+          "identifier:HN-2026-0001"
+        ],
+        "negations": [
+          "hn-2026-0001"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-057",
+      "split": "calibration",
+      "text": "拒绝微商的台灯",
+      "expected": {
+        "extractions": [],
+        "negations": [
+          "微商"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-058",
+      "split": "calibration",
+      "text": "不要九成新，也不要已售",
+      "expected": {
+        "extractions": [
+          "condition:九成新",
+          "status:已售"
+        ],
+        "negations": [
+          "九成新",
+          "已售"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-059",
+      "split": "calibration",
+      "text": "除二手外，不要已售",
+      "expected": {
+        "extractions": [
+          "condition:二手",
+          "status:已售"
+        ],
+        "negations": [
+          "二手",
+          "已售"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-060",
+      "split": "calibration",
+      "text": "不想要破损的自行车",
+      "expected": {
+        "extractions": [
+          "condition:破损"
+        ],
+        "negations": [
+          "破损"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-061",
+      "split": "calibration",
+      "text": "不需要已过期的优惠",
+      "expected": {
+        "extractions": [
+          "status:已过期"
+        ],
+        "negations": [
+          "已过期"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-cal-062",
+      "split": "calibration",
+      "text": "求购台灯",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "buy"
+      }
+    },
+    {
+      "id": "u-cal-063",
+      "split": "calibration",
+      "text": "想买自行车",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "buy"
+      }
+    },
+    {
+      "id": "u-cal-064",
+      "split": "calibration",
+      "text": "谁有二手教材",
+      "expected": {
+        "extractions": [
+          "condition:二手"
+        ],
+        "negations": [],
+        "intent": "buy"
+      }
+    },
+    {
+      "id": "u-cal-065",
+      "split": "calibration",
+      "text": "收个风扇",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "buy"
+      }
+    },
+    {
+      "id": "u-cal-066",
+      "split": "calibration",
+      "text": "出售自行车",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "sell"
+      }
+    },
+    {
+      "id": "u-cal-067",
+      "split": "calibration",
+      "text": "转让教材",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "sell"
+      }
+    },
+    {
+      "id": "u-cal-068",
+      "split": "calibration",
+      "text": "闲置出台灯",
+      "expected": {
+        "extractions": [
+          "condition:闲置"
+        ],
+        "negations": [],
+        "intent": "sell"
+      }
+    },
+    {
+      "id": "u-cal-069",
+      "split": "calibration",
+      "text": "低价出风扇",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "sell"
+      }
+    },
+    {
+      "id": "u-cal-070",
+      "split": "calibration",
+      "text": "拼车去高铁站",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "carpool"
+      }
+    },
+    {
+      "id": "u-cal-071",
+      "split": "calibration",
+      "text": "顺风车去车站",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "carpool"
+      }
+    },
+    {
+      "id": "u-cal-072",
+      "split": "calibration",
+      "text": "搭车回学校",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "carpool"
+      }
+    },
+    {
+      "id": "u-cal-073",
+      "split": "calibration",
+      "text": "周末拼车回家",
+      "expected": {
+        "extractions": [
+          "time:周末"
+        ],
+        "negations": [],
+        "intent": "carpool"
+      }
+    },
+    {
+      "id": "u-cal-074",
+      "split": "calibration",
+      "text": "失物招领校园卡",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "lost_found"
+      }
+    },
+    {
+      "id": "u-cal-075",
+      "split": "calibration",
+      "text": "校园卡丢失",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "lost_found"
+      }
+    },
+    {
+      "id": "u-cal-076",
+      "split": "calibration",
+      "text": "捡到饭卡",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "lost_found"
+      }
+    },
+    {
+      "id": "u-cal-077",
+      "split": "calibration",
+      "text": "寻物启事",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "lost_found"
+      }
+    },
+    {
+      "id": "u-cal-078",
+      "split": "calibration",
+      "text": "组队打篮球",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "team"
+      }
+    },
+    {
+      "id": "u-cal-079",
+      "split": "calibration",
+      "text": "周末约球",
+      "expected": {
+        "extractions": [
+          "time:周末"
+        ],
+        "negations": [],
+        "intent": "team"
+      }
+    },
+    {
+      "id": "u-cal-080",
+      "split": "calibration",
+      "text": "羽毛球三缺一",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "team"
+      }
+    },
+    {
+      "id": "u-cal-081",
+      "split": "calibration",
+      "text": "找搭子自习",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "team"
+      }
+    },
+    {
+      "id": "u-cal-082",
+      "split": "calibration",
+      "text": "宿舍报修求助",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "help"
+      }
+    },
+    {
+      "id": "u-cal-083",
+      "split": "calibration",
+      "text": "校园网连不上怎么办",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "help"
+      }
+    },
+    {
+      "id": "u-cal-084",
+      "split": "calibration",
+      "text": "请问校医院在哪",
+      "expected": {
+        "extractions": [
+          "building:校医院"
+        ],
+        "negations": [],
+        "intent": "help"
+      }
+    },
+    {
+      "id": "u-cal-085",
+      "split": "calibration",
+      "text": "求问快递站位置",
+      "expected": {
+        "extractions": [
+          "building:快递站"
+        ],
+        "negations": [],
+        "intent": "help"
+      }
+    },
+    {
+      "id": "u-cal-086",
+      "split": "calibration",
+      "text": "台灯推荐",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "discussion"
+      }
+    },
+    {
+      "id": "u-cal-087",
+      "split": "calibration",
+      "text": "自行车测评",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "discussion"
+      }
+    },
+    {
+      "id": "u-cal-088",
+      "split": "calibration",
+      "text": "食堂怎么样",
+      "expected": {
+        "extractions": [
+          "building:食堂"
+        ],
+        "negations": [],
+        "intent": "discussion"
+      }
+    },
+    {
+      "id": "u-cal-089",
+      "split": "calibration",
+      "text": "宿舍避雷",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "discussion"
+      }
+    },
+    {
+      "id": "u-cal-090",
+      "split": "calibration",
+      "text": "高等数学复习资料",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-001",
+      "split": "holdout",
+      "text": "预算一百元的台灯",
+      "expected": {
+        "extractions": [
+          "price:max=100"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-002",
+      "split": "holdout",
+      "text": "八十块以内的教材",
+      "expected": {
+        "extractions": [
+          "price:max=80"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-003",
+      "split": "holdout",
+      "text": "100元以上的台灯",
+      "expected": {
+        "extractions": [
+          "price:min=100"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-004",
+      "split": "holdout",
+      "text": "20元的风扇",
+      "expected": {
+        "extractions": [
+          "price:max=20"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-005",
+      "split": "holdout",
+      "text": "大二的课程",
+      "expected": {
+        "extractions": [
+          "grade:大二"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-006",
+      "split": "holdout",
+      "text": "研一资料",
+      "expected": {
+        "extractions": [
+          "grade:研一"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-007",
+      "split": "holdout",
+      "text": "2023级教材",
+      "expected": {
+        "extractions": [
+          "grade:2023级"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-008",
+      "split": "holdout",
+      "text": "第一学期教材",
+      "expected": {
+        "extractions": [
+          "semester:上"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-009",
+      "split": "holdout",
+      "text": "第二学期数学",
+      "expected": {
+        "extractions": [
+          "semester:下"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-010",
+      "split": "holdout",
+      "text": "秋季学期课程",
+      "expected": {
+        "extractions": [
+          "semester:秋季"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-011",
+      "split": "holdout",
+      "text": "九五新台灯",
+      "expected": {
+        "extractions": [
+          "condition:九五新"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-012",
+      "split": "holdout",
+      "text": "8成新自行车",
+      "expected": {
+        "extractions": [
+          "condition:八成新"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-013",
+      "split": "holdout",
+      "text": "闲置教材",
+      "expected": {
+        "extractions": [
+          "condition:闲置"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-014",
+      "split": "holdout",
+      "text": "有瑕疵台灯",
+      "expected": {
+        "extractions": [
+          "condition:有瑕疵"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-015",
+      "split": "holdout",
+      "text": "售出教材",
+      "expected": {
+        "extractions": [
+          "status:已售"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-016",
+      "split": "holdout",
+      "text": "已完成拼单",
+      "expected": {
+        "extractions": [
+          "status:已解决"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-017",
+      "split": "holdout",
+      "text": "待售自行车",
+      "expected": {
+        "extractions": [
+          "status:在售"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-018",
+      "split": "holdout",
+      "text": "未售台灯",
+      "expected": {
+        "extractions": [
+          "status:在售"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-019",
+      "split": "holdout",
+      "text": "本周图书馆",
+      "expected": {
+        "extractions": [
+          "building:图书馆",
+          "time:本周"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-020",
+      "split": "holdout",
+      "text": "下周图书馆",
+      "expected": {
+        "extractions": [
+          "building:图书馆",
+          "time:下周"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-021",
+      "split": "holdout",
+      "text": "今晚图书馆",
+      "expected": {
+        "extractions": [
+          "building:图书馆",
+          "time:今晚"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-022",
+      "split": "holdout",
+      "text": "7:30图书馆",
+      "expected": {
+        "extractions": [
+          "building:图书馆",
+          "time:7:30"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-023",
+      "split": "holdout",
+      "text": "期末图书馆",
+      "expected": {
+        "extractions": [
+          "building:图书馆",
+          "time:期末"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-024",
+      "split": "holdout",
+      "text": "教学楼自习",
+      "expected": {
+        "extractions": [
+          "building:教学楼"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-025",
+      "split": "holdout",
+      "text": "东区快递",
+      "expected": {
+        "extractions": [
+          "building:东区"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-026",
+      "split": "holdout",
+      "text": "2号楼台灯",
+      "expected": {
+        "extractions": [
+          "building:2号楼"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-027",
+      "split": "holdout",
+      "text": "西区食堂",
+      "expected": {
+        "extractions": [
+          "building:西区",
+          "building:食堂"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-028",
+      "split": "holdout",
+      "text": "体育馆羽毛球",
+      "expected": {
+        "extractions": [
+          "building:体育馆"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-029",
+      "split": "holdout",
+      "text": "CS202课程",
+      "expected": {
+        "extractions": [
+          "course_code:CS202"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-030",
+      "split": "holdout",
+      "text": "MATH304教材",
+      "expected": {
+        "extractions": [
+          "course_code:MATH304"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-031",
+      "split": "holdout",
+      "text": "PHYS-102",
+      "expected": {
+        "extractions": [
+          "course_code:PHYS102"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-032",
+      "split": "holdout",
+      "text": "HN-2026-0042",
+      "expected": {
+        "extractions": [
+          "identifier:HN-2026-0042"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-033",
+      "split": "holdout",
+      "text": "20259876",
+      "expected": {
+        "extractions": [
+          "identifier:20259876"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-034",
+      "split": "holdout",
+      "text": "B-203",
+      "expected": {
+        "extractions": [
+          "identifier:B-203"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-035",
+      "split": "holdout",
+      "text": "大三下学期全新自行车预算80元",
+      "expected": {
+        "extractions": [
+          "condition:全新",
+          "grade:大三",
+          "price:max=80",
+          "semester:下"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-036",
+      "split": "holdout",
+      "text": "东区2号楼闲置台灯不超过60元",
+      "expected": {
+        "extractions": [
+          "building:2号楼",
+          "building:东区",
+          "condition:闲置",
+          "price:max=60"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-037",
+      "split": "holdout",
+      "text": "周一上午食堂已解决",
+      "expected": {
+        "extractions": [
+          "building:食堂",
+          "status:已解决",
+          "time:上午",
+          "time:周一"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-038",
+      "split": "holdout",
+      "text": "MATH203九五新教材",
+      "expected": {
+        "extractions": [
+          "condition:九五新",
+          "course_code:MATH203"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-039",
+      "split": "holdout",
+      "text": "20231234图书馆已售",
+      "expected": {
+        "extractions": [
+          "building:图书馆",
+          "identifier:20231234",
+          "status:已售"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-040",
+      "split": "holdout",
+      "text": "2023级春季学期7:30实验楼",
+      "expected": {
+        "extractions": [
+          "building:实验楼",
+          "grade:2023级",
+          "semester:春季",
+          "time:7:30"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-041",
+      "split": "holdout",
+      "text": "不要全新的台灯",
+      "expected": {
+        "extractions": [
+          "condition:全新"
+        ],
+        "negations": [
+          "全新"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-042",
+      "split": "holdout",
+      "text": "非二手的自行车",
+      "expected": {
+        "extractions": [
+          "condition:二手"
+        ],
+        "negations": [
+          "二手"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-043",
+      "split": "holdout",
+      "text": "除了已售以外的自行车",
+      "expected": {
+        "extractions": [
+          "status:已售"
+        ],
+        "negations": [
+          "已售"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-044",
+      "split": "holdout",
+      "text": "除图书馆外的座位",
+      "expected": {
+        "extractions": [
+          "building:图书馆"
+        ],
+        "negations": [
+          "图书馆"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-045",
+      "split": "holdout",
+      "text": "不要晚上的讲座",
+      "expected": {
+        "extractions": [
+          "time:晚上"
+        ],
+        "negations": [
+          "晚上"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-046",
+      "split": "holdout",
+      "text": "非大三的课程",
+      "expected": {
+        "extractions": [
+          "grade:大三"
+        ],
+        "negations": [
+          "大三"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-047",
+      "split": "holdout",
+      "text": "不要12栋的台灯",
+      "expected": {
+        "extractions": [
+          "building:12号楼"
+        ],
+        "negations": [
+          "12栋"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-048",
+      "split": "holdout",
+      "text": "不想要破旧的教材",
+      "expected": {
+        "extractions": [],
+        "negations": [
+          "破旧"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-049",
+      "split": "holdout",
+      "text": "不要MATH203的教材",
+      "expected": {
+        "extractions": [
+          "course_code:MATH203"
+        ],
+        "negations": [
+          "math203"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-050",
+      "split": "holdout",
+      "text": "拒绝二手，非九成新",
+      "expected": {
+        "extractions": [
+          "condition:九成新",
+          "condition:二手"
+        ],
+        "negations": [
+          "二手",
+          "九成新"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-051",
+      "split": "holdout",
+      "text": "不要20241234",
+      "expected": {
+        "extractions": [
+          "identifier:20241234"
+        ],
+        "negations": [
+          "20241234"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-052",
+      "split": "holdout",
+      "text": "除周五外都可以",
+      "expected": {
+        "extractions": [
+          "time:周五"
+        ],
+        "negations": [
+          "周五"
+        ],
+        "intent": "other"
+      }
+    },
+    {
+      "id": "u-hold-053",
+      "split": "holdout",
+      "text": "求购九成新台灯",
+      "expected": {
+        "extractions": [
+          "condition:九成新"
+        ],
+        "negations": [],
+        "intent": "buy"
+      }
+    },
+    {
+      "id": "u-hold-054",
+      "split": "holdout",
+      "text": "转让九成新自行车",
+      "expected": {
+        "extractions": [
+          "condition:九成新"
+        ],
+        "negations": [],
+        "intent": "sell"
+      }
+    },
+    {
+      "id": "u-hold-055",
+      "split": "holdout",
+      "text": "周末一起拼车",
+      "expected": {
+        "extractions": [
+          "time:周末"
+        ],
+        "negations": [],
+        "intent": "carpool"
+      }
+    },
+    {
+      "id": "u-hold-056",
+      "split": "holdout",
+      "text": "丢失校园卡",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "lost_found"
+      }
+    },
+    {
+      "id": "u-hold-057",
+      "split": "holdout",
+      "text": "找人组队约球",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "team"
+      }
+    },
+    {
+      "id": "u-hold-058",
+      "split": "holdout",
+      "text": "校园网断网求助",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "help"
+      }
+    },
+    {
+      "id": "u-hold-059",
+      "split": "holdout",
+      "text": "台灯测评怎么样",
+      "expected": {
+        "extractions": [],
+        "negations": [],
+        "intent": "discussion"
+      }
+    },
+    {
+      "id": "u-hold-060",
+      "split": "holdout",
+      "text": "图书馆自习占座",
+      "expected": {
+        "extractions": [
+          "building:图书馆"
+        ],
+        "negations": [],
+        "intent": "other"
+      }
+    }
+  ]
+}
