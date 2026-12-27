@@ -485,6 +485,80 @@ func isNegatedTerm(a QueryAnalysis, term string) bool {
 	return false
 }
 
+// ContentRecallGroup is one non-intent dictionary content match in the query
+// and the bounded recall terms generated for that match. Multi-content
+// dictionary queries require candidates to cover every group instead of
+// accumulating an alias-inflated total hit count.
+type ContentRecallGroup struct {
+	MatchTerm string
+	Terms     []string
+}
+
+// ContentRecallGroups returns the non-intent, non-negated dictionary content
+// matches in query order, each carrying the normalized recall terms that were
+// actually admitted to analysis.RecallTerms for that match.
+func ContentRecallGroups(analysis QueryAnalysis) []ContentRecallGroup {
+	recall := make(map[string]bool, len(analysis.RecallTerms))
+	for _, rt := range analysis.RecallTerms {
+		if term := normalizePhase2(rt.Term); term != "" {
+			recall[term] = true
+		}
+	}
+	out := make([]ContentRecallGroup, 0, len(analysis.DictionaryMatches))
+	for _, m := range analysis.DictionaryMatches {
+		if m.Entry.Category == "意图" {
+			continue
+		}
+		if isNegatedTerm(analysis, m.Term) || isNegatedTerm(analysis, m.Entry.Standard) {
+			continue
+		}
+		group := ContentRecallGroup{MatchTerm: normalizePhase2(m.Term), Terms: make([]string, 0, 1+len(m.Entry.Aliases))}
+		seen := map[string]bool{}
+		add := func(raw string) {
+			term := normalizePhase2(raw)
+			if term == "" || len([]rune(term)) < 2 || seen[term] || !recall[term] || isNegatedTerm(analysis, term) {
+				return
+			}
+			seen[term] = true
+			group.Terms = append(group.Terms, term)
+		}
+		add(m.Term)
+		if m.Entry.Standard != m.Term {
+			add(m.Entry.Standard)
+		}
+		for _, alias := range m.Entry.Aliases {
+			if alias == m.Term || alias == m.Entry.Standard {
+				continue
+			}
+			add(alias)
+		}
+		out = append(out, group)
+	}
+	return out
+}
+
+// ContentRecallGroupsCovered reports whether matched has at least one term
+// from every content group. Groups without admitted recall terms cannot be
+// covered.
+func ContentRecallGroupsCovered(groups []ContentRecallGroup, matched func(term string) bool) bool {
+	if len(groups) == 0 {
+		return false
+	}
+	for _, group := range groups {
+		covered := false
+		for _, term := range group.Terms {
+			if matched(term) {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			return false
+		}
+	}
+	return true
+}
+
 // buildRecallTerms collects bounded supplemental recall terms: content
 // dictionary matches and structured values first (excluding intent words and
 // negated terms), then bounded dictionary/pinyin/typo expansions. These are

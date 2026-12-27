@@ -209,6 +209,11 @@ func phase2SupplementCandidates(docs []EvalDocument, idx *phase2EvalIndex, analy
 	for _, ex := range analysis.RecallTerms {
 		terms = append(terms, termWeight{term: normalizePhase2(ex.Term), weight: ex.Weight, source: ex.Source})
 	}
+	multiContent := MultiContentFullDictionaryQuery(analysis)
+	var contentGroups []ContentRecallGroup
+	if multiContent {
+		contentGroups = ContentRecallGroups(analysis)
+	}
 	type scored struct {
 		cand       LiteralCandidate
 		matchScore float64
@@ -227,6 +232,10 @@ func phase2SupplementCandidates(docs []EvalDocument, idx *phase2EvalIndex, analy
 		titleScore := 0.0
 		bestWeight := 0.0
 		bestSource := ""
+		var matchedTerms map[string]bool
+		if multiContent {
+			matchedTerms = make(map[string]bool, len(contentGroups)*2)
+		}
 		for _, tw := range terms {
 			if tw.term == "" {
 				continue
@@ -254,6 +263,9 @@ func phase2SupplementCandidates(docs []EvalDocument, idx *phase2EvalIndex, analy
 			}
 			if termMatch {
 				matched++
+				if multiContent {
+					matchedTerms[tw.term] = true
+				}
 				if tw.weight > bestWeight {
 					bestWeight = tw.weight
 					bestSource = tw.source
@@ -303,10 +315,11 @@ func phase2SupplementCandidates(docs []EvalDocument, idx *phase2EvalIndex, analy
 		if !titleHit && !bodyHit && !tagHit {
 			continue
 		}
-		// A multi-content full-dictionary query only accepts strong supplement
-		// matches (at least 3 matched terms/tokens) so weak one-field matches
-		// cannot dilute dense semantic/grouping results.
-		if MultiContentFullDictionaryQuery(analysis) && matched < 3 {
+		// Multi-content full-dictionary queries require every non-intent
+		// content match group to be covered by at least one of its recall
+		// terms; a strong total hit count from aliases of a single group is
+		// not sufficient and would dilute dense semantic/grouping results.
+		if multiContent && !ContentRecallGroupsCovered(contentGroups, func(term string) bool { return matchedTerms[term] }) {
 			continue
 		}
 		if matchScore <= 0 {
@@ -366,13 +379,19 @@ func FilterPhase2SupplementCandidates(supp []LiteralCandidate, semantic []Semant
 		semIDs[sc.PostID] = true
 	}
 	typoOrPinyin := len(analysis.PinyinTokens) > 0 || len(analysis.SuggestedTerms) > 0 || len(analysis.PinyinMatches) > 0
-	// A query fully covered by dictionary matches with one content term (for
-	// example 高等数学, 求购台灯 or 求购高数) keeps bidirectional alias/content
-	// recall active even when semantic is dense. Multi-content dictionary
-	// phrases (e.g. 寝室整理箱) still get recall terms, but only supplement a
-	// sparse semantic route so their expanded terms cannot dilute grouping.
+	// A query fully covered by dictionary matches (for example 高等数学,
+	// 求购台灯 or 高数 教材) keeps bidirectional alias/content recall active
+	// even when semantic is dense. Multi-content queries additionally require
+	// every non-intent content match group to be covered by each candidate
+	// (enforced during generation, SQL filtering and the final C Gate), so a
+	// single-group weak expansion cannot dilute dense semantic/grouping results.
 	fullDictionaryQuery := dictionaryMatchesCoverQuery(analysis)
 	keepNew := typoOrPinyin || fullDictionaryQuery || len(semantic) < 3
+	multiContent := MultiContentFullDictionaryQuery(analysis)
+	var contentGroups []ContentRecallGroup
+	if multiContent {
+		contentGroups = ContentRecallGroups(analysis)
+	}
 	filtered := make([]LiteralCandidate, 0, len(supp))
 	for _, sc := range supp {
 		if semIDs[sc.PostID] {
@@ -381,16 +400,29 @@ func FilterPhase2SupplementCandidates(supp []LiteralCandidate, semantic []Semant
 		if !keepNew {
 			continue
 		}
+		// If the candidate carries visible content, re-check group coverage in
+		// the same way generation did. SQL-only candidates keep the validated
+		// SQL/projection gate (their content fields are not loaded here).
+		if multiContent && (sc.Title != "" || sc.Body != "" || len(sc.Tags) > 0) {
+			content := normalizePhase2(sc.Title) + " " + normalizePhase2(sc.Body)
+			for _, tag := range sc.Tags {
+				content += " " + normalizePhase2(tag)
+			}
+			if !ContentRecallGroupsCovered(contentGroups, func(term string) bool { return strings.Contains(content, term) }) {
+				continue
+			}
+		}
 		filtered = append(filtered, sc)
 	}
 	return filtered
 }
 
 // MultiContentFullDictionaryQuery reports a query fully covered by dictionary
-// matches with two or more non-intent content terms (e.g. 高数 教材). Such
-// queries keep full-dictionary alias recall but require strong supplement matches.
+// matches with two or more non-intent content groups (e.g. 高数 教材). Such
+// queries keep full-dictionary alias recall but require supplement candidates
+// to cover every content group.
 func MultiContentFullDictionaryQuery(analysis QueryAnalysis) bool {
-	return dictionaryMatchesCoverQuery(analysis) && nonIntentDictionaryMatchCount(analysis) > 1
+	return dictionaryMatchesCoverQuery(analysis) && len(ContentRecallGroups(analysis)) > 1
 }
 
 func nonIntentDictionaryMatchCount(analysis QueryAnalysis) int {

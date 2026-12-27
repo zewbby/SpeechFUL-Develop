@@ -1,6 +1,6 @@
 # SEARCH-REDESIGN-02 阶段二验证摘要（2026-12-26 复核返工后）
 
-被测代码：分支 `codex/feat/search-understanding-rerank`，基线 `origin/main` @ `0c0f4c7`（阶段一 PR #57）。PR #58 已由主 Session 推送到本分支并在 head `af13c4d` 完成 pr-review（18 个 CI workflow 绿，含 Flutter analyze/test）；本轮 pr-review 返工基于 `af13c4d` 仅本地提交（实现与证据提交 `5c6be6f`，随后仅文档收尾提交），未 push/更新 PR/合并/部署。未访问外部托管模型 API、未写入密钥；重排验收仅本地确定性 stub 与本地 `httptest` HTTP 适配器，100k 性能使用 mock 稠密向量 + 本地 stub，明确不代表真实神经模型效果/性能。
+被测代码：分支 `codex/feat/search-understanding-rerank`，基线 `origin/main` @ `0c0f4c7`（阶段一 PR #57）。PR #58 已由主 Session 推送到本分支并在 head `af13c4d` 完成 pr-review（18 个 CI workflow 绿，含 Flutter analyze/test）；此前复核返工本地提交为 `5c6be6f`（文档收尾 `6763901`）；2026-12-27 主 Session 复核后将 P2-1 多内容词阈值修复为内容匹配组覆盖并重跑全部验证，本轮实现与证据提交见 `git log`（随后仅文档收尾提交），未 push/更新 PR/合并/部署。未访问外部托管模型 API、未写入密钥；重排验收仅本地确定性 stub 与本地 `httptest` HTTP 适配器，100k 性能使用 mock 稠密向量 + 本地 stub，明确不代表真实神经模型效果/性能。
 
 环境：WSL2 Ubuntu 24.04；Go 1.22.2；PostgreSQL 16.16（隔离一次性私有库、私有 socket）；本地 Ollama 0.40.25 + `bge-m3:latest`（`127.0.0.1:11434/v1`，1024 维）；pinned Python venv（PyYAML 6.0.1 + openapi-spec-validator 0.9.0）。
 
@@ -55,7 +55,10 @@ phase2-v2 holdout 类别细分：
 
 ## 3. 真实 PostgreSQL 集成、权限与回滚
 
-隔离一次性 PostgreSQL + Goose 62 迁移 + 隔离回归模式 `^(TestPhase2.*|TestHybrid.*|TestPostSchema.*|TestModerationLifecycleCommonCStartupWithoutFeaturesPostgres|TestFeedGooseFreshAndUpgradePostgres|TestFeedPostSearch.*)$`（`FEED_TEST_RACE=0`）：**62 顶层 PASS / 0 FAIL / 3 预期 SKIP**（46 子测试 PASS；SKIP 为两个 opt-in 性能测试与 opt-in 真实 HTTP 测试）。
+隔离一次性 PostgreSQL + Goose 62 迁移 + 隔离回归模式 `^(TestPhase2.*|TestHybrid.*|TestPostSchema.*|TestModerationLifecycleCommonCStartupWithoutFeaturesPostgres|TestFeedGooseFreshAndUpgradePostgres|TestFeedPostSearch.*)$`（`FEED_TEST_RACE=0`）：**63 顶层 PASS / 0 FAIL / 3 预期 SKIP**（46 子测试 PASS；SKIP 为两个 opt-in 性能测试与 opt-in 真实 HTTP 测试）。
+
+2026-12-27 主 Session 复核阻塞点修复复跑：
+- `TestPhase2Round4MultiContentGroupCoverageSQLPostgres`：发布自定义高数/教材词典条目后，弱帖 `高数 高等数学 微积分` 的 `alias_text` 展开多个高数组别名，但可见字段不含任何教材组词；查询 `高数 教材` 与 `求购 高数 教材` 下目标帖（`高等数学 教材` / `九成新，无笔记` / 标签 `["教材"]`）均被召回，单组弱帖不被生产 SQL 返回（此前提交 `5c6be6f` 的 `hits >= 3` 会因别名展开误放行）。同时离线单测 `TestPhase2Round4MultiContentGroupCoverageOffline` 直接走 `AnalyzeQuery` + `phase2MainLiteralCandidates`/`phase2SupplementCandidates`/`FilterPhase2SupplementCandidates` 验证双组召回与单组弱候选过滤。
 
 第二轮 pr-review 新增/覆盖场景：
 - `TestPhase2Round3PinyinInitialsRecallAndIndexPostgres`：`post_search_alias_documents_initials_trgm_idx` 存在；`title_initials/body_initials/tags_initials` 无 `U+FFFD`；`sstd` 首字母与 `sushe taideng` 全拼均召回“宿舍台灯”帖。
@@ -77,12 +80,12 @@ phase2-v2 holdout 类别细分：
 
 证据：`phase2-perf-100k-report.json`（含 1620 条逐样本 `rawSamples`；测试增加每类 `runtime.GC()` 卫生以降低跨类 GC 抖动，不修改验收阈值）。
 
-最终复跑结果（`TestHybridSearchPerformancePostgres` PASS，耗时 754.98s）：
+最终复跑结果（`TestHybridSearchPerformancePostgres` PASS，耗时 739.18s）：
 - `accepted=true`、`phase2Accepted=true`、`latestAccepted=true`；`rawSamples=1620`（阶段一 literal/hit/miss + 阶段二 hit/miss + latest lexical/phase2 全量逐样本）。
-- 阶段一整体 p95：literal **521.46ms**、cache hit **475.64ms**、cache miss **471.63ms**；分项：selective_rare literal/hit 14.57/33.21ms、selective_ascii 14.79/30.41ms、high_hit 541.77/558.08ms（hit ≤ literal×1.10，PASS）、short 536.19/467.94ms（hit ≤ literal×1.10，PASS）、semantic_space 8.26/28.68ms。
-- 阶段二整体 p95：hit **479.91ms**、miss **480.53ms**（hit ≤ max(阶段一 literal 521.46, hit 475.64)+150=671.46ms，PASS；且低于阶段一 literal）；分项：phase2 selective_rare 39.48ms、selective_ascii 58.76ms、phase2 semantic_space 102.43ms、phase2 high_hit 483.57ms、phase2 short 492.27ms。
-- `sort=latest`：lexical p95 **484.91ms** vs phase2 p95 **490.19ms**（≤ lexical×1.10+2ms，PASS），顺序与 lexical-only 结果一致。
-- 本轮性能复跑在最终生产代码（含 P2-1 `RecallTerms` 多匹配/词典扩展修复及 SQL 补充召回三分支各自 `LIMIT 1200` 边界，防止高频别名“学习”在全量语料上物化）冻结后执行，其后未改动任何生产代码（仅文档/证据更新）；使用 mock 稠密向量 + 本地 stub + 异步反馈开关；不代表真实神经模型/生产硬件性能。
+- 阶段一整体 p95：literal **494.68ms**、cache hit **407.46ms**、cache miss **397.36ms**；分项：selective_rare literal/hit/miss 14.16/30.41/30.47ms、selective_ascii 14.64/29.65/28.91ms、high_hit 524.40/495.74/420.01ms（hit ≤ literal×1.10，PASS）、short 499.39/405.00/404.83ms（hit ≤ literal×1.10，PASS）、semantic_space 7.65/26.89/27.74ms。
+- 阶段二整体 p95：hit **415.52ms**、miss **409.96ms**（hit ≤ max(阶段一 literal 494.68, hit 407.46)+150=644.68ms，PASS；且低于阶段一 literal）；分项：phase2 selective_rare 36.19ms、selective_ascii 42.20ms、phase2 semantic_space 60.95ms、phase2 high_hit 419.50ms、phase2 short 433.52ms。
+- `sort=latest`：lexical p95 **481.61ms** vs phase2 p95 **479.49ms**（≤ lexical×1.10+2ms，PASS），顺序与 lexical-only 结果一致。
+- 本轮性能复跑在最终生产代码（P2-1 多内容词非意图词典组覆盖语义，离线生成/过滤、SQL 组过滤与最终 C Gate 等价，SQL 组条件不读取 `alias_text`；并保留内容/别名/拼音三分支各自 `LIMIT 1200` 的预筛边界）冻结后执行，其后未改动任何生产代码（仅文档/证据更新）；使用 mock 稠密向量 + 本地 stub + 异步反馈开关；不代表真实神经模型/生产硬件性能。
 
 ## 5. 静态检查、契约与兼容
 
@@ -103,8 +106,8 @@ phase2-v2 holdout 类别细分：
 | 拼音/错字（含首字母）Top-10/零结果 | **PASS** | 新留出 0→0.88 / 1→0.12；v2 0→0.90 / 1→0；合并 0→0.83；initials-v1 holdout/calibration hit 0→1.0、Recall 0→1.0 |
 | 整体 nDCG +≥15%、Recall 不降、v2 回归 | **PASS** | 新留出 +27.2%；v2 +17.3% allPass；合并 +23.3%；paraphrase/colloquial 不再下降 |
 | 乱码无关结果不上升 | **PASS** | 三资产 garbage badRate 0 |
-| 固定 10 万 PG p95 与 sort=latest | **PASS** | `accepted=true`、`phase2Accepted=true`、`latestAccepted=true`；阶段一 literal 521.46 / hit 475.64 / miss 471.63ms；阶段二 hit 479.91 / miss 480.53ms；latest lexical 484.91 vs phase2 490.19ms；rawSamples=1620 |
+| 固定 10 万 PG p95 与 sort=latest | **PASS** | `accepted=true`、`phase2Accepted=true`、`latestAccepted=true`；阶段一 literal 494.68 / hit 407.46 / miss 397.36ms；阶段二 hit 415.52 / miss 409.96ms；latest lexical 481.61 vs phase2 479.49ms；rawSamples=1620 |
 | 多样性占比/核心保留（含 >topN） | **PASS** | 新留出 0.2/0.2 core 1.0；PG >topN 测试 PASS |
 | A/B/护栏/回退/反馈门禁 | **部分 PASS / 真实线上 NOT_RUN** | 本地 PG 50% 分桶/回退/重开/分组点击/反馈禁用 409/异步锁表 PASS；线上流量未执行 |
-| 兼容/隐私/安全/权限 | **PASS** | PG 62 PASS/0 FAIL/3 SKIP、C Gate 测试、SECURITY DEFINER 最小权限、Goose 62 + Down 拒绝、AUDIT_OK/RUNTIME_OK、无原始查询/正文/密钥、外部 API 未调用 |
+| 兼容/隐私/安全/权限 | **PASS** | PG 63 PASS/0 FAIL/3 SKIP、C Gate 测试、SECURITY DEFINER 最小权限、Goose 62 + Down 拒绝、AUDIT_OK/RUNTIME_OK、无原始查询/正文/密钥、外部 API 未调用 |
 | Flutter/真实神经重排/部署 | **CI@af13c4d PASS（含 Flutter）；真实神经 NOT_RUN；本轮未 push** | PR #58 CI 18 workflows 绿；本地无 Flutter SDK 未复跑；仅本地提交 |

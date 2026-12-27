@@ -914,7 +914,8 @@ scored AS (
 SELECT post_id, channel_id, published_at, publication_ordinal, owner_account_id,
  title_hits, body_hits, tag_hits, alias_hits, pinyin_match
 FROM scored
-WHERE title_hits+body_hits+tag_hits+alias_hits > 0 OR pinyin_match
+WHERE (title_hits+body_hits+tag_hits+alias_hits > 0 OR pinyin_match)
+  AND __CONTENT_GROUP_FILTER__
 ORDER BY (title_hits*6 + tag_hits*4 + body_hits*3 + alias_hits*2 + CASE WHEN pinyin_match THEN 3 ELSE 0 END) DESC,
  published_at DESC, publication_ordinal DESC, post_id DESC
 LIMIT $7`
@@ -983,9 +984,33 @@ func (c *Community) loadPhase2SupplementalCandidates(ctx context.Context, tx pgx
 		// concatenated expressions have GIN trigram indexes in migration 0061.
 		pinyinFilter = "(" + strings.Join(ors, " AND ") + ")"
 	}
+	contentGroupFilter := "true"
+	if searchrelevance.MultiContentFullDictionaryQuery(analysis) {
+		groups := searchrelevance.ContentRecallGroups(analysis)
+		if len(groups) == 0 {
+			contentGroupFilter = "FALSE"
+		} else {
+			parts := make([]string, 0, len(groups))
+			for _, group := range groups {
+				if len(group.Terms) == 0 {
+					parts = append(parts, "FALSE")
+					continue
+				}
+				next++
+				args = append(args, group.Terms)
+				// Check group coverage against visible normalized fields, not
+				// alias_text: dictionary alias expansion can contain another
+				// group's term as a substring (for example 高数教材 contains
+				// 教材) and must not let a single-group document pass.
+				parts = append(parts, fmt.Sprintf(`(EXISTS(SELECT 1 FROM unnest($%d::text[]) AS gt(term) WHERE strpos(scored.title_norm,gt.term)>0 OR strpos(scored.body_norm,gt.term)>0 OR EXISTS(SELECT 1 FROM unnest(scored.tags_norm) AS tg(term) WHERE strpos(tg.term,gt.term)>0)))`, next))
+			}
+			contentGroupFilter = "(" + strings.Join(parts, " AND ") + ")"
+		}
+	}
 	sql := strings.Replace(phase2SupplementSQLBase, "__TERM_FILTER__", termFilter, 1)
 	sql = strings.Replace(sql, "__ALIAS_FILTER__", aliasFilter, 1)
 	sql = strings.Replace(sql, "__PINYIN_FILTER__", pinyinFilter, 1)
+	sql = strings.Replace(sql, "__CONTENT_GROUP_FILTER__", contentGroupFilter, 1)
 	hiddenClause := ""
 	if c.posts.hiddenPostsEnabled {
 		hiddenClause = "AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$5 AND hp.post_id=p.post_id AND hp.hidden)"
@@ -1016,12 +1041,6 @@ func (c *Community) loadPhase2SupplementalCandidates(ctx context.Context, tx pgx
 			item.ExpansionSource = "pinyin"
 		}
 		hits := titleHits + bodyHits + tagHits + aliasHits
-		// Match the offline pipeline: multi-content full-dictionary queries
-		// require a strong supplement match so weak one-field matches cannot
-		// dilute dense semantic/grouping results.
-		if searchrelevance.MultiContentFullDictionaryQuery(analysis) && hits < 3 {
-			continue
-		}
 		weight := cfg.ExpansionWeight + 0.12*float64(hits-1)
 		if pinyinMatch && weight < cfg.TypoWeight {
 			weight = cfg.TypoWeight
@@ -1044,6 +1063,10 @@ func verifyPhase2SupplementMatch(analysis searchrelevance.QueryAnalysis, title, 
 	all := searchrelevance.NormalizeQuery(title) + " " + searchrelevance.NormalizeQuery(body)
 	for _, tag := range tags {
 		all += " " + searchrelevance.NormalizeQuery(tag)
+	}
+	if searchrelevance.MultiContentFullDictionaryQuery(analysis) {
+		groups := searchrelevance.ContentRecallGroups(analysis)
+		return searchrelevance.ContentRecallGroupsCovered(groups, func(term string) bool { return strings.Contains(all, term) })
 	}
 	for _, rt := range analysis.RecallTerms {
 		term := searchrelevance.NormalizeQuery(rt.Term)
