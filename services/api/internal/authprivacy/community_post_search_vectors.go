@@ -335,6 +335,26 @@ func (c *Community) RunSearchVectorWorker(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if c.posts.search.effectiveConfig().CommentSearchEnabled {
+				bctx, bcancel := context.WithTimeout(ctx, 2*time.Second)
+				if _, err := c.BackfillSearchCommentDocuments(bctx, 200); err != nil {
+					slog.Warn("post_search_comment_backfill_failed")
+				}
+				bcancel()
+			}
+			if c.posts.search.effectiveConfig().OCRSearchEnabled {
+				octx, ocancel := context.WithTimeout(ctx, 10*time.Second)
+				if _, err := c.pool.Exec(octx, `SELECT c_posts.backfill_post_search_ocr_tasks($1)`, 100); err != nil {
+					slog.Warn("post_search_ocr_backfill_failed")
+				}
+				c.ProcessSearchOCRBatch(octx, "ocr-"+workerID, c.posts.search.effectiveConfig().OCRWorkerBatch)
+				ocancel()
+			}
+			if c.posts.search.effectiveConfig().IndexVersioningEnabled {
+				vctx, vcancel := context.WithTimeout(ctx, 10*time.Second)
+				c.ProcessVersionedSearchVectorTasks(vctx, "vindex-"+workerID, c.posts.search.effectiveConfig().WorkerBatch)
+				vcancel()
+			}
 			if !c.posts.search.effectiveConfig().VectorWorkerActive() {
 				continue
 			}

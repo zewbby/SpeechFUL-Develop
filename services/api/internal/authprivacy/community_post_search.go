@@ -55,6 +55,14 @@ func (c *Community) SearchPosts(ctx context.Context, bearer [32]byte, query post
 	if query.Limit < 1 || query.Limit > 50 || query.Cursor != "" && query.RecordHistory {
 		return PostResponse{}, posts.ErrInvalidIntent
 	}
+	if normalizedFilters, filterErr := query.Filters.Normalize(); filterErr != nil {
+		return PostResponse{}, posts.ErrInvalidIntent
+	} else {
+		query.Filters = normalizedFilters
+	}
+	if err := c.validatePhase3SearchOptions(query); err != nil {
+		return PostResponse{}, err
+	}
 	requestMode, err := searchrelevance.ResolveRequestMode(query.Mode)
 	if err != nil {
 		return PostResponse{}, posts.ErrInvalidIntent
@@ -303,6 +311,8 @@ type searchVectorSettings struct {
 	maxCodePoints  int
 	configured     bool
 	indexRevision  int64
+	indexVersion   string
+	versioned      bool
 }
 
 func (c *Community) readSearchVectorSettings(ctx context.Context, tx pgx.Tx) (searchVectorSettings, error) {
@@ -313,8 +323,34 @@ func (c *Community) readSearchVectorSettings(ctx context.Context, tx pgx.Tx) (se
 	return s, err
 }
 
+func (c *Community) resolveSearchVectorSettings(ctx context.Context, tx pgx.Tx, cfg searchrelevance.Config) (searchVectorSettings, error) {
+	if !cfg.IndexVersioningEnabled {
+		return c.readSearchVectorSettings(ctx, tx)
+	}
+	var version, model, format string
+	var dim, maxCP int
+	var revision int64
+	err := tx.QueryRow(ctx, `SELECT version,embedding_model,dimension,format_version,max_code_points,revision
+ FROM c_posts.post_search_index_versions WHERE state='active'`).Scan(&version, &model, &dim, &format, &maxCP, &revision)
+	if err != nil {
+		return searchVectorSettings{}, err
+	}
+	if version == "v1" {
+		s, lerr := c.readSearchVectorSettings(ctx, tx)
+		if lerr != nil {
+			return s, lerr
+		}
+		s.indexVersion = "v1"
+		return s, nil
+	}
+	return searchVectorSettings{
+		formatVersion: format, embeddingModel: model, dimension: dim, maxCodePoints: maxCP,
+		configured: true, indexRevision: revision, indexVersion: version, versioned: true,
+	}, nil
+}
+
 func (c *Community) currentSearchBindingForConfig(ctx context.Context, tx pgx.Tx, cfg searchrelevance.Config) (string, int64, error) {
-	settings, err := c.readSearchVectorSettings(ctx, tx)
+	settings, err := c.resolveSearchVectorSettings(ctx, tx, cfg)
 	if err != nil {
 		return "", 0, err
 	}
@@ -322,6 +358,9 @@ func (c *Community) currentSearchBindingForConfig(ctx context.Context, tx pgx.Tx
 	cfg.EmbeddingDimension = settings.dimension
 	cfg.FormatVersion = settings.formatVersion
 	cfg.MaxDocumentCodePoints = settings.maxCodePoints
+	if cfg.IndexVersioningEnabled {
+		cfg.IndexVersion = settings.indexVersion
+	}
 	return cfg.SearchBindingDigest(settings.indexRevision), settings.indexRevision, nil
 }
 
@@ -418,7 +457,8 @@ func (c *Community) preparePostSearchBound(ctx context.Context, account uuid.UUI
 	position := posts.CursorPosition{
 		Scope: posts.CursorSearch, AccountID: account.String(), ChannelID: query.ChannelID,
 		Limit: query.Limit, FilterRevision: revision,
-		SearchKey: base64.RawURLEncoding.EncodeToString(digest[:]),
+		SearchKey:     base64.RawURLEncoding.EncodeToString(digest[:]),
+		SearchFilters: query.Filters.BindingKey(),
 	}
 	var groups []string
 	var lastAt *time.Time
@@ -515,15 +555,28 @@ func (c *Community) preparePostSearchBound(ctx context.Context, account uuid.UUI
 	if c.posts.hiddenPostsEnabled {
 		args = append(args, account)
 	}
+	postIDParam := 0
 	if query.PostID != "" {
 		args = append(args, query.PostID)
+		postIDParam = len(args)
+	}
+	filterClause, args := c.appendSearchFilterSQL(query.Filters, args)
+	ocrEnabled := c.posts.search != nil && c.posts.search.effectiveConfig().OCRSearchEnabled
+	ocrClause := ""
+	if ocrEnabled {
+		pred := c.ocrMatchPredicate("words.keyword")
+		ocrClause = ",words.keyword)>0) OR (" + pred + "))"
 	}
 	applyCandidateFallback := func(sql string) string {
+		sql = injectSearchFilterSQL(sql, "AND NOT c_posts.accounts_blocked($12,p.owner_account_id)", filterClause)
+		if ocrEnabled {
+			sql = strings.Replace(sql, ",words.keyword)>0))", ocrClause, 1)
+		}
 		if c.posts.hiddenPostsEnabled {
 			sql = strings.Replace(sql, "AND NOT c_posts.accounts_blocked($12,p.owner_account_id)", "AND NOT c_posts.accounts_blocked($12,p.owner_account_id) AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$13 AND hp.post_id=p.post_id AND hp.hidden)", 1)
 		}
 		if query.PostID != "" {
-			sql = strings.Replace(sql, "AND p.publication_ordinal <= $3", fmt.Sprintf("AND p.publication_ordinal <= $3 AND p.post_id=$%d::uuid", len(args)), 1)
+			sql = strings.Replace(sql, "AND p.publication_ordinal <= $3", fmt.Sprintf("AND p.publication_ordinal <= $3 AND p.post_id=$%d::uuid", postIDParam), 1)
 		}
 		return sql
 	}
@@ -650,6 +703,13 @@ func (c *Community) finishPostSearch(ctx context.Context, tx pgx.Tx, account uui
 		position.ExpiresAt = at.Add(posts.CursorTTL)
 	}
 
+	if query.IncludeFacets {
+		facets, ferr := c.computeSearchFacets(ctx, tx, account, query, position.Ceiling, preferences)
+		if ferr != nil {
+			return page, ferr
+		}
+		page.Facets = facets
+	}
 	ids := make([]string, 0, len(prepared.candidates)+len(prepared.leaders))
 	for _, hit := range prepared.candidates {
 		ids = append(ids, hit.id)
@@ -667,11 +727,17 @@ func (c *Community) finishPostSearch(ctx context.Context, tx pgx.Tx, account uui
 	if c.posts.typedSearchEnabled {
 		projectionSQL = typedProjectSearchCandidatesSQL
 	}
+	if c.posts.search != nil && c.posts.search.effectiveConfig().OCRSearchEnabled {
+		pred := c.ocrMatchPredicate(`lower($4::text COLLATE pg_catalog."und-x-icu")`)
+		projectionSQL = strings.Replace(projectionSQL, ">0))\n LIMIT 1", ">0) OR ("+pred+"))\n LIMIT 1", 1)
+	}
 	args := []any{ids, nullablePostID(query.ChannelID), effectiveFeedBlocks(ctx, preferences.BlockedChannelIDs), query.Keyword, account}
 	if c.posts.hiddenPostsEnabled {
 		projectionSQL = strings.Replace(projectionSQL, "AND NOT c_posts.accounts_blocked($5,p.owner_account_id)", "AND NOT c_posts.accounts_blocked($5,p.owner_account_id) AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$6 AND hp.post_id=p.post_id AND hp.hidden)", 1)
 		args = append(args, account)
 	}
+	filterClause, args := c.appendSearchFilterSQL(query.Filters, args)
+	projectionSQL = injectSearchFilterSQL(projectionSQL, "AND NOT c_posts.accounts_blocked($5,p.owner_account_id)", filterClause)
 	rows, err := tx.Query(ctx, projectionSQL, args...)
 	if err != nil {
 		return page, err
@@ -704,6 +770,11 @@ func (c *Community) finishPostSearch(ctx context.Context, tx pgx.Tx, account uui
 	}
 	if seen != len(ids) {
 		return page, errPostSearchChanged
+	}
+	if query.IncludeReasons && len(page.Items) > 0 {
+		if err := c.populateLexicalSearchReasons(ctx, tx, query.Keyword, &page); err != nil {
+			return page, err
+		}
 	}
 	if len(prepared.candidates) > query.Limit {
 		// Keep the checked lookahead for the next page and advance only to

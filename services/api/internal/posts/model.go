@@ -220,6 +220,11 @@ type SearchExplanation struct {
 	MatchedFields []string `json:"matchedFields,omitempty"`
 	Snippet       string   `json:"snippet,omitempty"`
 	Semantic      bool     `json:"semantic,omitempty"`
+	// Phase-three reason labels and source metadata are only emitted for
+	// X-Search-Reasons: v1 clients. They never contain internal scores.
+	Reasons       []string `json:"reasons,omitempty"`
+	SnippetSource string   `json:"snippetSource,omitempty"`
+	OcrSnippet    string   `json:"ocrSnippet,omitempty"`
 }
 
 type PublicPost struct {
@@ -288,6 +293,9 @@ type FeedPage struct {
 	// only when the client sends X-Search-Suggestion: v1 and phase-two query
 	// understanding found a bounded dictionary/pinyin/typo correction.
 	Suggestion string `json:"suggestion,omitempty"`
+	// Facets is an optional phase-three extension returned only when the
+	// request includes includeFacets=true and facets are enabled.
+	Facets *SearchFacets `json:"facets,omitempty"`
 }
 
 type OwnPostCard struct {

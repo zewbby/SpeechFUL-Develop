@@ -1,0 +1,86 @@
+{
+  "version": "ocr-samples-v1",
+  "description": "Frozen Chinese campus OCR sample images (generated deterministically with a CJK font)",
+  "samples": [
+    {
+      "id": "cover-math",
+      "file": "cover-math.png",
+      "category": "textbook_cover",
+      "text": "高等数学 第七版 上册\n同济大学数学系 编\n高等教育出版社",
+      "sha256": "b64b2aae1a1e15f4015707f53bc62d8d26f7869827774ae224fa8d9c77aa9251",
+      "byteLength": 28471
+    },
+    {
+      "id": "cover-linear",
+      "file": "cover-linear.png",
+      "category": "textbook_cover",
+      "text": "线性代数 第六版\n大学数学教材\n科学出版社",
+      "sha256": "5c6ebf2aaf4578eb96da438c51b935dc5dfa4dca8a3174da2c8b1eca9f0af385",
+      "byteLength": 24472
+    },
+    {
+      "id": "notice-library",
+      "file": "notice-library.png",
+      "category": "notice",
+      "text": "图书馆开放时间调整通知\n开放时间 8:00 至 22:00\n请同学们相互转告",
+      "sha256": "ba2c1bd59c8aa22e72448c52400ab2d53c7412d21a5e92fbeb2af0d15044215c",
+      "byteLength": 28315
+    },
+    {
+      "id": "notice-lost",
+      "file": "notice-lost.png",
+      "category": "notice",
+      "text": "失物招领\n拾到黑色雨伞一把\n请联系宿管阿姨领取",
+      "sha256": "5f4e3eadf0d0aed9d53f94379e7e3c0e720e72baca04180852c707a797634e47",
+      "byteLength": 26598
+    },
+    {
+      "id": "table-schedule",
+      "file": "table-schedule.png",
+      "category": "table",
+      "text": "课程表\n高等数学 周一 8:00 教学楼A101\n大学英语 周二 10:00 教学楼B203",
+      "sha256": "b57d0a28a9138a3e30aac6e814125632de6f2527a9291b8ad3f99a1a8081ae18",
+      "byteLength": 28904
+    },
+    {
+      "id": "notice-exam",
+      "file": "notice-exam.png",
+      "category": "notice",
+      "text": "期末考试安排\n数据结构 2026年1月10日\n计算机网络 2026年1月12日",
+      "sha256": "2047520901533e685c9c0189be391f656416dddcec602d223f61b07d713541e8",
+      "byteLength": 28403
+    },
+    {
+      "id": "poster-market",
+      "file": "poster-market.png",
+      "category": "poster",
+      "text": "校园二手市场\n周末体育馆见\n书籍 电子产品 生活用品",
+      "sha256": "656b5f2370625464fae75c48bf80d18adc14f47582ba48bc627188be78f43fb4",
+      "byteLength": 21518
+    },
+    {
+      "id": "notice-dorm",
+      "file": "notice-dorm.png",
+      "category": "notice",
+      "text": "宿舍安全提示\n离开宿舍请关闭电源\n严禁使用大功率电器",
+      "sha256": "8d4e7e6dcaf000da49a2e752aeb79a80f3cb7db0208bdf3b07d9f4fc988d237e",
+      "byteLength": 27231
+    },
+    {
+      "id": "cover-physics",
+      "file": "cover-physics.png",
+      "category": "textbook_cover",
+      "text": "大学物理 下册\n普通高等教育规划教材\n清华大学出版社",
+      "sha256": "4e37d53d0da2b616c38ad6d98d589394206bb5b012605ae3aca77f4c0d9448e1",
+      "byteLength": 25752
+    },
+    {
+      "id": "table-prices",
+      "file": "table-prices.png",
+      "category": "table",
+      "text": "二手教材价格表\n高等数学 25元\n线性代数 18元",
+      "sha256": "77b7ef96e52ea31d2d34bd8d97d9f0dce291db7c74030a8a51f6f05e032eed56",
+      "byteLength": 25127
+    }
+  ]
+}
