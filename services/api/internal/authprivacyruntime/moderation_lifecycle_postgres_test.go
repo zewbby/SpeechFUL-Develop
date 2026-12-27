@@ -210,6 +210,38 @@ DROP FUNCTION c_posts.refresh_post_search_alias_document(uuid),c_posts.sync_post
 DROP TABLE c_posts.post_search_feedback_events,c_posts.post_search_alias_documents,
  c_posts.post_search_alias_document_state,c_posts.post_search_dictionary_entries,c_posts.post_search_dictionary_versions,c_posts.post_search_pinyin_chars;
 DROP SEQUENCE IF EXISTS c_posts.post_search_dictionary_version_seq,c_posts.post_search_feedback_events_id_seq;
+DROP TRIGGER IF EXISTS post_search_versioned_state_post ON c_posts.posts;
+DROP TRIGGER IF EXISTS post_search_versioned_state_content ON c_posts.attempt_contents;
+DROP TRIGGER IF EXISTS post_search_comment_task ON c_comments.tasks;
+DROP TRIGGER IF EXISTS post_search_comment_attempt ON c_comments.attempts;
+DROP TRIGGER IF EXISTS post_search_comment_post ON c_posts.posts;
+DROP TRIGGER IF EXISTS post_search_comment_post_content ON c_posts.attempt_contents;
+DROP TRIGGER IF EXISTS post_search_ocr_post ON c_posts.posts;
+DROP TRIGGER IF EXISTS post_search_ocr_image ON c_posts.images;
+DROP TRIGGER IF EXISTS post_search_ocr_edit_media ON c_posts.post_edit_media;
+DROP TRIGGER IF EXISTS post_search_ocr_post_content ON c_posts.attempt_contents;
+DROP FUNCTION IF EXISTS c_posts.refresh_post_search_versioned_embedding_for_version(text,uuid),
+ c_posts.refresh_post_search_versioned_embedding_state(uuid),c_posts.sync_post_search_versioned_embedding_state(),
+ c_posts.register_post_search_index_version(text,text,integer,text,integer,text,uuid),
+ c_posts.backfill_post_search_versioned_embeddings(text,integer),
+ c_posts.commit_post_search_versioned_embedding(text,uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea),
+ c_posts.switch_post_search_index_version(text),c_posts.retire_post_search_index_version(text),
+ c_posts.record_post_search_index_evaluation(text,text,text,text,text,jsonb,text,boolean,uuid),
+ c_posts.import_post_search_versioned_embedding(text,uuid,text,text,integer,text,bytea,bytea,bytea,bytea),
+ c_posts.current_post_search_ocr_sources(uuid),c_posts.refresh_post_search_ocr_for_post(uuid),
+ c_posts.sync_post_search_ocr_source(),c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text),
+ c_posts.correct_post_search_ocr(uuid,uuid,text,uuid),c_posts.requeue_post_search_ocr(uuid,uuid,text),
+ c_posts.backfill_post_search_ocr_tasks(integer),
+ c_posts.current_post_search_comment_documents(uuid),c_posts.refresh_post_search_comment_document(uuid),
+ c_posts.refresh_post_search_comment_documents_for_post(uuid),c_posts.sync_post_search_comment_document(),
+ c_posts.backfill_post_search_comment_documents(integer),c_posts.reset_post_search_comment_document_state();
+DROP TABLE IF EXISTS c_posts.post_search_index_evaluations,c_posts.post_search_versioned_backfill_state,
+ c_posts.post_search_versioned_vector_tasks,c_posts.post_search_versioned_embedding_state,
+ c_posts.post_search_versioned_embeddings,c_posts.post_search_index_versions,
+ c_posts.post_search_ocr_backfill_state,c_posts.post_search_ocr_tasks,c_posts.post_search_ocr_documents,
+ c_posts.post_search_comment_document_state,c_posts.post_search_comment_documents,
+ c_posts.post_search_query_candidates,c_posts.post_search_query_trends;
+DROP SEQUENCE IF EXISTS c_posts.post_search_versioned_index_revision_seq,c_posts.post_search_index_evaluations_id_seq;
 DROP TRIGGER prepared_feed_channel ON public.channels;
 DROP TRIGGER prepared_feed_post ON c_posts.posts;
 DROP TRIGGER prepared_feed_content ON c_posts.attempt_contents;
