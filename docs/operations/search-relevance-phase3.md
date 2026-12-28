@@ -17,9 +17,8 @@
 | `ocrSearchEnabled` | 图片 OCR 文本索引与帖子搜索 OCR 命中 | `false` |
 | `indexVersioningEnabled` | 模型/索引版本双写、影子评估、原子切换、回滚、清理、导出/导入 | `false` |
 | `suggestionMinCount` | 热门/前缀建议的最小聚合计数阈值 | 默认 `5` |
-| `commentCandidatePool` / `ocrCandidatePool` | 评论/OCR 候选池预算 | 默认 `200` |
 | `ocrBinPath` / `ocrTessdataPrefix` / `ocrLanguages` | 本地 Tesseract 可执行文件绝对路径、tessdata 目录、语言列表 | 空 / 空 / `chi_sim+eng` |
-| `ocrTimeoutMs` / `ocrMaxImageBytes` / `ocrWorkerBatch` / `ocrWorkerIntervalMs` / `ocrMinConfidence` | OCR 超时与 worker 预算 | 默认 8000ms / 10MiB / 4 / 1500ms / 0 |
+| `ocrTimeoutMs` / `ocrMaxImageBytes` / `ocrWorkerBatch` | OCR 单图超时、最大图片字节与每轮 worker 批大小 | 默认 8000ms / 10MiB / 4 |
 | `shadowEvalAssetsDir` | 影子评估使用的冻结离线评测资产目录 | 默认 `testdata/search-eval-phase2` |
 | `indexBackfillBatch` | 版本化索引回填批次 | 默认 `100` |
 
@@ -53,12 +52,13 @@
   - `export` / `import`：按 postId 游标分批导出/导入版本化向量（最多 100 条/批，导入以当前内容 hash 校验并幂等 upsert）。
 - `POST /api/v1/moderation/search-debug` 扩展：支持可选 `filters` 与 `exportReport:true`。响应新增 `queryType`、`filters`、`filterKey`、`filteredCandidates`（含 `stage/reasons`，如 `structured_filter/has_images/tags/published_after`）、候选 `sources`（title/tags/body/ocr/semantic/supplement）、`exported/generatedAt`；当 `exportReport:true` 审计动作为 `export_diagnostics`（否则 `debug_search`）。调试响应不包含原始关键词或帖子正文。
 
-## 迁移、触发器与权限（Goose 0063–0066）
+## 迁移、触发器与权限（Goose 0063–0067）
 
 - `0063_post_search_phase3_ops.sql`：`post_search_query_trends`（按 UTC day + 查询 SHA-256 聚合归一化词，无账号/会话）、`post_search_query_candidates`（候选池状态/审核/发布版本）、扩展 `post_search_debug_audit.action` 检查约束。
 - `0064_post_search_comments.sql`：`post_search_comment_documents` + 状态表；同步函数 `current/refresh/sync_post_search_comment_document(s)` 与 floor/post 扇出触发器（任务 deleted/moderation_hidden、attempts 发布/更新、posts 可见性/审核、attempt_contents 擦除）；`backfill_post_search_comment_documents(integer)` 与 `reset_post_search_comment_document_state()`（SECURITY DEFINER，runtime 可 EXECUTE）。Worker tick 在 `commentSearchEnabled` 时每轮回填 200 批；搜索结果本身始终在最终 C Gate 事务重查当前可见性，不依赖索引存在性做授权。
 - `0065_post_search_ocr.sql`：`post_search_ocr_documents`、`post_search_ocr_tasks`、`post_search_ocr_backfill_state`；`current_post_search_ocr_sources(uuid)` 仅选择当前已发布可见帖子的选中且未擦除/已验证图片（原图 + 编辑选中 `edited_image_ids`/`post_edit_media`）；触发器在帖子可见性/审核/图片选择/图片擦除/验证变化时同步删除失效 OCR 文档与任务；`commit_post_search_ocr`、`correct_post_search_ocr`、`requeue_post_search_ocr`、`backfill_post_search_ocr_tasks` 为 SECURITY DEFINER（runtime EXECUTE）。Worker 通过 `FOR UPDATE SKIP LOCKED` 认领任务、租约 120s、指数退避重试、最多 5 次后 `dead`；`commit` 再次核验当前源 digest 与租约后才写文档（ stale 结果不会复活已删除/隐藏内容）。运行时角色仅可读文档/状态、读写任务有限列与调用上述 RPC；`refresh/sync/current` 函数无 runtime EXECUTE。
 - `0066_post_search_index_versions.sql`：`post_search_index_versions`（含部分唯一 active 索引）、`post_search_versioned_embeddings`/`_state`/`_vector_tasks`/`_backfill_state`、`post_search_index_evaluations`；`refresh_post_search_versioned_*` 触发器对非 v1 非 retired 版本双写内容 hash/任务；`register/backfill/commit/switch/retire/record_evaluation/import` SECURITY DEFINER RPC 授予 runtime EXECUTE。`v1` 继续使用阶段一/二旧表，避免全量复制与存量中断。
+- `0067_post_search_phase3_rework.sql`（复核返工）：替换 `configure_post_search_vectors`，在运行时 `embeddingModel/dimension/format/maxCodePoints` 变化或重复配置时同步 `post_search_index_versions` 的 `v1` 行（并回填迁移时已有 `v1` 行）；所有 v1 治理路径（status 覆盖率、export 元数据、evaluate）统一从 `post_search_vector_settings` 解析 canonical 元数据。替换 OCR 修正/提交函数：`correct_post_search_ocr` 同事务删除该图全部排队/处理中任务；`commit_post_search_ocr(..., lease_owner, attempts)` 仅接受当前 `processing` 任务的 lease/attempt token，返回值基于文档 upsert 结果，过期/被取消/错 token 的 worker 不能覆盖人工修正或删除他人任务。迁移 `Down` 仍显式拒绝；runtime 仅获新签名 commit EXECUTE。
 - 所有新迁移的 `Down` 沿用阶段二显式拒绝策略（`RAISE EXCEPTION`），不允许通过 Goose ledger 回滚已写入的词典/反馈/OCR/索引状态；运行时回退用开关/`mode=lexical`/版本回滚，schema 退役走单独评审迁移。
 - 每个迁移自带 `REVOKE/GRANT`，同时更新 `infra/postgres/grant-community.sql`、`services/api/authlab/privacy-role-audit.sql`、`internal/authprivacy/community_posts_schema_test.go` 关系清单、SECURITY DEFINER 白名单与列更新边界。不得修改 0061/0062 历史语义。
 
@@ -68,9 +68,10 @@
   - 运行环境需提供 `LD_LIBRARY_PATH`（若解包到用户目录）与 `TESSDATA_PREFIX`/`ocrTessdataPrefix`；本地验证脚本可在用户目录包装一个设置 `LD_LIBRARY_PATH` 后 exec 的 wrapper，并把该 wrapper 路径作为 `ocrBinPath`。
   - Worker 调用 `tesseract stdin stdout -l chi_sim+eng --psm 6`，超时 `ocrTimeoutMs`，输出经 `SanitizeOCRText` 清洗/截断（最多 10000 runes）；图片字节、OCR 原文只入库/返回管理端或搜索片段，不写普通日志。
   - 无本地引擎环境（含默认 CI）真实 OCR 用例会 `SKIP`；配置 `ocrSearchEnabled=true` 但未提供 `ocrBinPath`/注入客户端会在启动校验失败（`SEARCH_CONFIGURATION_INVALID`）。本地真实识别准确率流程：冻结样本 `services/api/testdata/ocr-samples/` + `go test ./internal/postmedia -run TestLocalTesseractOCRAccuracy`（设置 `POST_OCR_TESSERACT_BIN`、`POST_OCR_TESSDATA_PREFIX`、可选 `POST_OCR_EVAL_OUT`）。
-  - 人工修正：`search-ocr action=correct` 更新 `text_content/body_norm/search_key` 并记录 `corrected_by/corrected_at`、`manually_corrected=true`；`reprocess` 重新入队，新识别完成会覆盖为最新 OCR 文本（`manually_corrected=false`）。修正/重识别之后，帖子搜索/OCR 片段与关键词匹配立即基于新文本；图片/帖子隐藏/删除/擦除触发同步删除文档，之后 `correct`/`reprocess` 返回 404。
+  - 人工修正：`search-ocr action=correct` 更新 `text_content/body_norm/search_key` 并记录 `corrected_by/corrected_at`、`manually_corrected=true`，**同事务删除同图全部排队/处理中的 OCR 任务**；`reprocess` 重新入队（重置 attempt/lease token），新识别完成会覆盖为最新 OCR 文本（`manually_corrected=false`）。Worker 提交必须携带认领时的 `lease_owner` 与 `attempts`，任务已被修正删除、租约过期被回收、被重新排队或 token 不匹配时提交被拒绝且不写文档、不删除他人任务；`commit` 成功与否以文档 upsert 结果为准。修正/重识别之后，帖子搜索/OCR 片段与关键词匹配立即基于新文本；图片/帖子隐藏/删除/擦除触发同步删除文档，之后 `correct`/`reprocess` 返回 404。
 - 评论搜索容量评估（运营口径）：每条已发布评论约 1 行 0.5–2KB（正文归一化+trgm 索引），索引存储约为评论正文 2–3 倍；一篇 100 评论热帖约 100–300KB；按 100 万评论估算约 0.5–2GB 投影表 + GIN 索引，需纳入 PostgreSQL 容量预算；评论写链路通过触发器同事务同步，不新增外部队列。
 - 反馈运营：`feedbackEnabled` 或 `feedbackOpsEnabled`/`suggestionsEnabled` 启用时，搜索异步 writer 在写入匿名事件的同时聚合 `post_search_query_trends`；仅 `feedbackOpsEnabled` 时零结果/重搜额外进入 `post_search_query_candidates`（归一化 term，无账号/会话/正文）。候选审核/发布走 ADMIN + 审计；普通日志仍只输出长度/模式/计数，不输出原始查询/正文/密钥。
+- **反馈保留期清理**：`PruneSearchFeedback(retentionDays)`（默认 `feedbackRetentionDays=30`，合法 1–3650，仅显式开启 feedback/ops/suggestions 后由异步 writer 小时级触发，也可运维显式调用）在一个事务中删除：`post_search_feedback_events.created_at < now()-retention`；`post_search_query_trends.day < UTC今天-retention`（UTC 日桶，最坏多保留不足 1 天）；`post_search_query_candidates.last_seen_at < now()-retention`（待审、已批准、已拒绝、已发布候选统一按最近出现时间清理；重复出现会刷新 `last_seen_at`；已发布到词典的条目属于独立词典状态，不受候选清理影响）。审计表仅保留查询 SHA-256/动作，不保存原始词。
 - 离线评测集周期补充流程：运营按周/月调用 `search-insights action=export_eval`（设置最小聚合计数阈值，输出归一化聚合词与计数，无账号/会话），人工审核/去重并排除敏感或个人信息查询后，按既有阈值与冻结 manifest SHA 规范追加到新的冻结评测资产版本（不得原地修改既有资产）；评论/OCR/索引版本变更同样以新冻结资产/报告留痕，所有校准与留出集需经生产归一化检查不重叠。
 
 ## 回退与故障演练
@@ -81,7 +82,7 @@
 4. 评论索引故障：搜索 SQL 在 `post_search_comment_document_state.ready=false` 时退化为直接源表字面查询（同一可见性/屏蔽/审核/C Gate 条件），回填 worker 继续推进；删除/隐藏/恢复触发同步。
 5. OCR 任务故障：识别超时/错误/无效输出按 `pending/processing/retry/dead` 重试（指数退避，5 次后 dead 可观察）；OCR 源失效/摘要不匹配任务被取消且不写文档；重启/再跑 `backfill_post_search_ocr_tasks` 幂等补全。
 6. 索引版本故障/回退：切换失败/未评估/覆盖率不足返回 409；`rollback` 可回到之前版本（如 v1）；切换后旧游标返回 `CURSOR_INVALID`；`cleanup` 仅退役非 active 且非 v1 版本；导入按内容 hash 校验并幂等。向量 worker 失败按 `retry/dead` 指数退避，租约过期回收。
-7. 演练与证据：见 `docs/tasks/evidence/SEARCH-REDESIGN-03/verification-summary.md`（本地 PG 隔离回归、权限/角色审计、Goose 66 迁移、OCR 本地真实准确率报告、冻结离线评测、100k 性能 raw samples 等）。
+7. 演练与证据：见 `docs/tasks/evidence/SEARCH-REDESIGN-03/verification-summary.md`（本地 PG 隔离回归、权限/角色审计、Goose 67 迁移、OCR 本地真实准确率报告、冻结离线评测、100k 性能 raw samples 等）。
 
 ## 已知限制
 
@@ -90,4 +91,5 @@
 - 影子评估使用确定性本地 mock embedding 与本地重排 stub，不代表真实神经模型/线上 A/B/影子流量效果；真实外部托管模型 API 未调用，真实线上 A/B/影子流量 NOT_RUN。
 - 评论搜索仅支持独立后端接口与卡片/片段/定位信息，前端页面形态未改；用户搜索仅独立后端接口，未改现有信息架构；热门/前缀建议为聚合隐私模式，默认关闭。
 - 筛选项时间范围/标签/有图未新增专用数据库索引（当前 10 万合成数据集性能基线使用默认无筛选路径复跑；启用筛选/评论/OCR 的性能预算需按线上规模另行冻结）。
-- 版本化索引双写通过触发器同步任务；影子版本在 `inactive` 状态仍随内容变更保持任务同步以支持回滚，`retired` 后不再更新。
+- 版本化索引双写通过触发器同步任务；影子版本在 `inactive` 状态仍随内容变更保持任务同步以支持回滚，`retired` 后不再更新。`v1` 注册行元数据由 `configure_post_search_vectors` 与 `post_search_vector_settings` 同步，status/coverage/export/evaluate 对 v1 统一读取 canonical settings。
+- 未使用/预留的配置字段（`commentCandidatePool`、`ocrCandidatePool`、`ocrWorkerIntervalMs`、`ocrMinConfidence`、`shadowIndexEnabled`、`shadowIndexVersion`、`activeIndexVersion`、`indexCleanupEnabled`）已在复核返工中移除，避免运维误配；实际行为仅由上方表中字段控制。

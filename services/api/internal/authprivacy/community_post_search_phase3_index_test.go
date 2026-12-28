@@ -50,6 +50,34 @@ func TestPhase3IndexVersioningShadowSwitchRollbackExportImportPostgres(t *testin
 	if status0["activeVersion"] != "v1" {
 		t.Fatalf("initial active version wrong: %+v", status0)
 	}
+	// v1 registry metadata must follow the runtime legacy vector settings
+	// (mock-model/16), not the migration seed (BAAI/bge-m3/1024), and coverage/
+	// export must use the canonical v1 settings.
+	v1Entry := map[string]any(nil)
+	for _, raw := range status0["versions"].([]map[string]any) {
+		if raw["version"] == "v1" {
+			v1Entry = raw
+		}
+	}
+	if v1Entry == nil || v1Entry["embeddingModel"] != "mock-model" || v1Entry["dimension"] != 16 || v1Entry["coverage"].(int64) != int64(totalDocs) || v1Entry["visiblePosts"].(int64) != int64(totalDocs) {
+		t.Fatalf("v1 canonical status wrong: %+v", v1Entry)
+	}
+	if n := count(t, l.cp, `SELECT count(*) FROM c_posts.post_search_index_versions WHERE version='v1' AND embedding_model='mock-model' AND dimension=16`); n != 1 {
+		t.Fatal("v1 registry metadata did not sync with vector settings")
+	}
+	v1Export := manageIndex(t, l, admin.SessionToken, SearchIndexInput{Action: "export", Version: "v1", Limit: 100}).(map[string]any)
+	if v1Export["embeddingModel"] != "mock-model" || v1Export["dimension"] != 16 {
+		t.Fatalf("v1 export metadata wrong: %+v", v1Export)
+	}
+	v1Items := v1Export["items"].([]map[string]any)
+	if len(v1Items) != totalDocs {
+		t.Fatalf("v1 export item count=%d", len(v1Items))
+	}
+	for _, item := range v1Items {
+		if item["embeddingModel"] != "mock-model" || item["dimension"] != 16 {
+			t.Fatalf("v1 export item metadata mismatch: %+v", item)
+		}
+	}
 	// Register a shadow version with a different model and dimension.
 	manageIndex(t, l, admin.SessionToken, SearchIndexInput{
 		Action: "register", Version: "v2", EmbeddingModel: "shadow-model-v2", Dimension: 32,

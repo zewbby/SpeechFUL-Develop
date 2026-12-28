@@ -487,14 +487,51 @@ func activeIndexVersion(ctx context.Context, tx pgx.Tx) (string, error) {
 	return version, err
 }
 
+type searchIndexVersionMeta struct {
+	Version        string
+	EmbeddingModel string
+	FormatVersion  string
+	State          string
+	Dimension      int
+	MaxCodePoints  int
+	Revision       int64
+}
+
+// loadSearchIndexVersionMeta resolves the canonical metadata for a version.
+// The v1 version is the legacy phase-one/phase-two table pair; its canonical
+// settings always come from post_search_vector_settings (kept synchronized
+// with the registry by configure_post_search_vectors), so coverage, export and
+// evaluation never use stale migration seed metadata.
+func (c *Community) loadSearchIndexVersionMeta(ctx context.Context, tx pgx.Tx, version string) (searchIndexVersionMeta, error) {
+	var meta searchIndexVersionMeta
+	if err := tx.QueryRow(ctx, `SELECT state,revision FROM c_posts.post_search_index_versions WHERE version=$1`, version).Scan(&meta.State, &meta.Revision); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return meta, postError("SEARCH_INDEX_VERSION_NOT_FOUND", 404)
+		}
+		return meta, err
+	}
+	meta.Version = version
+	if version == "v1" {
+		if err := tx.QueryRow(ctx, `SELECT format_version,embedding_model,dimension,max_code_points FROM c_posts.post_search_vector_settings WHERE singleton`).Scan(
+			&meta.FormatVersion, &meta.EmbeddingModel, &meta.Dimension, &meta.MaxCodePoints); err != nil {
+			return meta, err
+		}
+		return meta, nil
+	}
+	if err := tx.QueryRow(ctx, `SELECT embedding_model,dimension,format_version,max_code_points FROM c_posts.post_search_index_versions WHERE version=$1`, version).Scan(
+		&meta.EmbeddingModel, &meta.Dimension, &meta.FormatVersion, &meta.MaxCodePoints); err != nil {
+		return meta, err
+	}
+	return meta, nil
+}
+
 func searchIndexCoverage(ctx context.Context, tx pgx.Tx, version string) (int64, int64, error) {
-	var model, format string
-	var dim, maxCP int
-	if err := tx.QueryRow(ctx, `SELECT embedding_model,dimension,format_version,max_code_points FROM c_posts.post_search_index_versions WHERE version=$1`, version).Scan(&model, &dim, &format, &maxCP); err != nil {
+	meta, err := (&Community{}).loadSearchIndexVersionMeta(ctx, tx, version)
+	if err != nil {
 		return 0, 0, err
 	}
+	model, format, dim, maxCP := meta.EmbeddingModel, meta.FormatVersion, meta.Dimension, meta.MaxCodePoints
 	var total, covered int64
-	var err error
 	if version == "v1" {
 		err = tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE EXISTS (
  SELECT 1 FROM c_posts.post_search_embedding_state st
@@ -553,6 +590,11 @@ FROM c_posts.post_search_index_versions ORDER BY created_at, version`)
 	versions := make([]map[string]any, 0, len(list))
 	active := ""
 	for _, r := range list {
+		if r.version == "v1" {
+			if meta, merr := c.loadSearchIndexVersionMeta(ctx, tx, "v1"); merr == nil {
+				r.model, r.dim, r.format, r.maxCP = meta.EmbeddingModel, meta.Dimension, meta.FormatVersion, meta.MaxCodePoints
+			}
+		}
 		if r.state == "active" {
 			active = r.version
 		}
@@ -636,15 +678,11 @@ func (c *Community) manageSearchIndexEvaluate(ctx context.Context, bearer [32]by
 		if !indexVersionPattern.MatchString(target) {
 			return nil, posts.ErrInvalidIntent
 		}
-		var model, format string
-		var dim, maxCP int
-		var state string
-		if err := tx.QueryRow(ctx, `SELECT embedding_model,dimension,format_version,max_code_points,state FROM c_posts.post_search_index_versions WHERE version=$1`, target).Scan(&model, &dim, &format, &maxCP, &state); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return nil, postError("SEARCH_INDEX_VERSION_NOT_FOUND", 404)
-			}
+		meta, err := c.loadSearchIndexVersionMeta(ctx, tx, target)
+		if err != nil {
 			return nil, err
 		}
+		model, format, dim, maxCP, state := meta.EmbeddingModel, meta.FormatVersion, meta.Dimension, meta.MaxCodePoints, meta.State
 		if state == "retired" {
 			return nil, postError("SEARCH_INDEX_RETIRE_REJECTED", 409)
 		}
@@ -721,20 +759,16 @@ func (c *Community) exportSearchIndex(ctx context.Context, tx pgx.Tx, cfg search
 	if err := c.auditSearchDebug(ctx, tx, account, "", "index_export", map[string]any{"version": version, "limit": in.Limit}); err != nil {
 		return nil, err
 	}
-	var model, format, state string
-	var dim, maxCP int
-	if err := tx.QueryRow(ctx, `SELECT embedding_model,dimension,format_version,max_code_points,state FROM c_posts.post_search_index_versions WHERE version=$1`, version).Scan(&model, &dim, &format, &maxCP, &state); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, postError("SEARCH_INDEX_VERSION_NOT_FOUND", 404)
-		}
+	meta, err := c.loadSearchIndexVersionMeta(ctx, tx, version)
+	if err != nil {
 		return nil, err
 	}
+	model, format, dim, maxCP := meta.EmbeddingModel, meta.FormatVersion, meta.Dimension, meta.MaxCodePoints
 	var after *string
 	if in.AfterPostID != "" {
 		after = &in.AfterPostID
 	}
 	var rows pgx.Rows
-	var err error
 	if version == "v1" {
 		rows, err = tx.Query(ctx, `SELECT e.post_id::text,e.content_hash,e.embedding_model,e.dimension,st.format_version,
  e.embedding,e.embedding_i8,e.embedding_i16,e.sign_bits

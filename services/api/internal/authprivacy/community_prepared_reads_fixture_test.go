@@ -70,7 +70,7 @@ DROP FUNCTION IF EXISTS c_posts.refresh_post_search_versioned_embedding_for_vers
  c_posts.record_post_search_index_evaluation(text,text,text,text,text,jsonb,text,boolean,uuid),
  c_posts.import_post_search_versioned_embedding(text,uuid,text,text,integer,text,bytea,bytea,bytea,bytea),
  c_posts.current_post_search_ocr_sources(uuid),c_posts.refresh_post_search_ocr_for_post(uuid),
- c_posts.sync_post_search_ocr_source(),c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text),
+ c_posts.sync_post_search_ocr_source(),c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text,text,integer),
  c_posts.correct_post_search_ocr(uuid,uuid,text,uuid),c_posts.requeue_post_search_ocr(uuid,uuid,text),
  c_posts.backfill_post_search_ocr_tasks(integer),
  c_posts.current_post_search_comment_documents(uuid),c_posts.refresh_post_search_comment_document(uuid),

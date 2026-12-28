@@ -425,12 +425,12 @@ DO $$ BEGIN
    ON c_posts.post_search_ocr_tasks TO hnuhole_c_runtime;
   REVOKE ALL ON FUNCTION c_posts.current_post_search_ocr_sources(uuid),
    c_posts.refresh_post_search_ocr_for_post(uuid),c_posts.sync_post_search_ocr_source(),
-   c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text),
+   c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text,text,integer),
    c_posts.correct_post_search_ocr(uuid,uuid,text,uuid),
    c_posts.requeue_post_search_ocr(uuid,uuid,text),
    c_posts.backfill_post_search_ocr_tasks(integer)
    FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
-  GRANT EXECUTE ON FUNCTION c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text),
+  GRANT EXECUTE ON FUNCTION c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text,text,integer),
    c_posts.correct_post_search_ocr(uuid,uuid,text,uuid),
    c_posts.requeue_post_search_ocr(uuid,uuid,text),
    c_posts.backfill_post_search_ocr_tasks(integer) TO hnuhole_c_runtime;
@@ -474,5 +474,15 @@ DO $$ BEGIN
    c_posts.record_post_search_index_evaluation(text,text,text,text,text,jsonb,text,boolean,uuid),
    c_posts.import_post_search_versioned_embedding(text,uuid,text,text,integer,text,bytea,bytea,bytea,bytea)
    TO hnuhole_c_runtime;
+ END IF;
+END $$;
+
+-- 0067: phase-three rework; legacy v1 configure syncs registry metadata and
+-- OCR commit uses worker lease/attempt token while correction cancels tasks.
+DO $$ BEGIN
+ IF to_regprocedure('c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text,text,integer)') IS NOT NULL THEN
+  REVOKE ALL ON FUNCTION c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text,text,integer)
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  GRANT EXECUTE ON FUNCTION c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text,text,integer) TO hnuhole_c_runtime;
  END IF;
 END $$;

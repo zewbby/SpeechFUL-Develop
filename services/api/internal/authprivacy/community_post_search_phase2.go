@@ -693,7 +693,11 @@ func resetAliasDocumentStateTx(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
-// PruneSearchFeedback deletes feedback events older than retentionDays.
+// PruneSearchFeedback enforces feedbackRetentionDays across all anonymized
+// feedback state: event rows by created_at, UTC-day query trend aggregates by
+// day bucket, and query candidates by last_seen_at (pending/reviewed/published
+// candidates without new occurrences within the retention window are dropped;
+// dictionary entries promoted from candidates are separate maintained state).
 func (c *Community) PruneSearchFeedback(ctx context.Context, retentionDays int) (int64, error) {
 	if c == nil || c.pool == nil {
 		return 0, ErrAuthorizationUnavailable
@@ -704,11 +708,30 @@ func (c *Community) PruneSearchFeedback(ctx context.Context, retentionDays int) 
 	if retentionDays < 1 || retentionDays > 3650 {
 		retentionDays = 30
 	}
-	tag, err := c.pool.Exec(ctx, `DELETE FROM c_posts.post_search_feedback_events WHERE created_at < now() - make_interval(days => $1)`, retentionDays)
+	tx, err := begin(ctx, c.pool)
 	if err != nil {
 		return 0, err
 	}
-	return tag.RowsAffected(), nil
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `DELETE FROM c_posts.post_search_feedback_events WHERE created_at < now() - make_interval(days => $1)`, retentionDays)
+	if err != nil {
+		return 0, err
+	}
+	deleted := tag.RowsAffected()
+	tag, err = tx.Exec(ctx, `DELETE FROM c_posts.post_search_query_trends WHERE day < ((now() AT TIME ZONE 'UTC')::date - $1::int)`, retentionDays)
+	if err != nil {
+		return 0, err
+	}
+	deleted += tag.RowsAffected()
+	tag, err = tx.Exec(ctx, `DELETE FROM c_posts.post_search_query_candidates WHERE last_seen_at < now() - make_interval(days => $1)`, retentionDays)
+	if err != nil {
+		return 0, err
+	}
+	deleted += tag.RowsAffected()
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return deleted, nil
 }
 
 func (c *Community) pruneSearchFeedbackIfDue(ctx context.Context) {

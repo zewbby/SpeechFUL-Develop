@@ -168,16 +168,10 @@ type Config struct {
 	OCRSearchEnabled       bool `json:"ocrSearchEnabled,omitempty"`
 	IndexVersioningEnabled bool `json:"indexVersioningEnabled,omitempty"`
 
-	SuggestionMinCount   int `json:"suggestionMinCount,omitempty"`
-	CommentCandidatePool int `json:"commentCandidatePool,omitempty"`
-	OCRCandidatePool     int `json:"ocrCandidatePool,omitempty"`
+	SuggestionMinCount int `json:"suggestionMinCount,omitempty"`
 
 	// Phase-three model/index version evolution (default off).
-	ShadowIndexEnabled  bool   `json:"shadowIndexEnabled,omitempty"`
-	ShadowIndexVersion  string `json:"shadowIndexVersion,omitempty"`
-	ActiveIndexVersion  string `json:"activeIndexVersion,omitempty"`
 	IndexBackfillBatch  int    `json:"indexBackfillBatch,omitempty"`
-	IndexCleanupEnabled bool   `json:"indexCleanupEnabled,omitempty"`
 	ShadowEvalAssetsDir string `json:"shadowEvalAssetsDir,omitempty"`
 	// IndexVersion is a runtime-only active version binding value.
 	IndexVersion string `json:"-"`
@@ -186,14 +180,12 @@ type Config struct {
 	// operator configuration, never secrets or weights. Empty disables real
 	// engine execution while deterministic local adapters can still be used in
 	// tests.
-	OCRBinPath          string  `json:"ocrBinPath,omitempty"`
-	OCRTessdataPrefix   string  `json:"ocrTessdataPrefix,omitempty"`
-	OCRLanguages        string  `json:"ocrLanguages,omitempty"`
-	OCRTimeoutMS        int     `json:"ocrTimeoutMs,omitempty"`
-	OCRMaxImageBytes    int     `json:"ocrMaxImageBytes,omitempty"`
-	OCRWorkerBatch      int     `json:"ocrWorkerBatch,omitempty"`
-	OCRWorkerIntervalMS int     `json:"ocrWorkerIntervalMs,omitempty"`
-	OCRMinConfidence    float64 `json:"ocrMinConfidence,omitempty"`
+	OCRBinPath        string `json:"ocrBinPath,omitempty"`
+	OCRTessdataPrefix string `json:"ocrTessdataPrefix,omitempty"`
+	OCRLanguages      string `json:"ocrLanguages,omitempty"`
+	OCRTimeoutMS      int    `json:"ocrTimeoutMs,omitempty"`
+	OCRMaxImageBytes  int    `json:"ocrMaxImageBytes,omitempty"`
+	OCRWorkerBatch    int    `json:"ocrWorkerBatch,omitempty"`
 }
 
 // Effective fills documented defaults. It never mutates the receiver.
@@ -435,18 +427,6 @@ func (c Config) Effective() Config {
 	if c.SuggestionMinCount == 0 {
 		c.SuggestionMinCount = 5
 	}
-	if c.CommentCandidatePool == 0 {
-		c.CommentCandidatePool = 200
-	}
-	if c.OCRCandidatePool == 0 {
-		c.OCRCandidatePool = 200
-	}
-	if c.ShadowIndexVersion == "" {
-		c.ShadowIndexVersion = "v1"
-	}
-	if c.ActiveIndexVersion == "" {
-		c.ActiveIndexVersion = "v1"
-	}
 	if c.IndexBackfillBatch == 0 {
 		c.IndexBackfillBatch = 100
 	}
@@ -464,9 +444,6 @@ func (c Config) Effective() Config {
 	}
 	if c.OCRWorkerBatch == 0 {
 		c.OCRWorkerBatch = 4
-	}
-	if c.OCRWorkerIntervalMS == 0 {
-		c.OCRWorkerIntervalMS = 1500
 	}
 	return c
 }
@@ -563,13 +540,13 @@ func (c Config) Validate() error {
 	if e.ExperimentTreatmentPercent < 0 || e.ExperimentTreatmentPercent > 100 || len(e.ExperimentName) > 64 || strings.ContainsAny(e.ExperimentName, "\x00\r\n\t") || e.RerankFailureRateAlert <= 0 || e.RerankFailureRateAlert > 1 || e.ZeroResultRateAlert <= 0 || e.ZeroResultRateAlert > 1 || e.ReSearchRateAlert <= 0 || e.ReSearchRateAlert > 1 {
 		return fmt.Errorf("%w: experiment/guardrail parameters", ErrInvalidConfig)
 	}
-	if e.SuggestionMinCount < 1 || e.SuggestionMinCount > 100000 || e.CommentCandidatePool < 1 || e.CommentCandidatePool > 10000 || e.OCRCandidatePool < 1 || e.OCRCandidatePool > 10000 {
-		return fmt.Errorf("%w: phase-three candidate parameters", ErrInvalidConfig)
+	if e.SuggestionMinCount < 1 || e.SuggestionMinCount > 100000 {
+		return fmt.Errorf("%w: phase-three suggestion parameters", ErrInvalidConfig)
 	}
-	if len(e.ShadowIndexVersion) > 64 || strings.ContainsAny(e.ShadowIndexVersion, "\x00\r\n\t ") || len(e.ActiveIndexVersion) > 64 || strings.ContainsAny(e.ActiveIndexVersion, "\x00\r\n\t ") || e.IndexBackfillBatch < 1 || e.IndexBackfillBatch > 10000 || len(e.ShadowEvalAssetsDir) > 512 || strings.ContainsAny(e.ShadowEvalAssetsDir, "\x00\r\n\t") {
+	if e.IndexBackfillBatch < 1 || e.IndexBackfillBatch > 10000 || len(e.ShadowEvalAssetsDir) > 512 || strings.ContainsAny(e.ShadowEvalAssetsDir, "\x00\r\n\t") {
 		return fmt.Errorf("%w: index versioning parameters", ErrInvalidConfig)
 	}
-	if len(e.OCRBinPath) > 512 || len(e.OCRTessdataPrefix) > 512 || len(e.OCRLanguages) > 128 || strings.ContainsAny(e.OCRLanguages, "\x00\r\n\t") || e.OCRTimeoutMS < 100 || e.OCRTimeoutMS > 60000 || e.OCRMaxImageBytes < 1024 || e.OCRMaxImageBytes > 64*1024*1024 || e.OCRWorkerBatch < 1 || e.OCRWorkerBatch > 100 || e.OCRWorkerIntervalMS < 100 || e.OCRWorkerIntervalMS > 600000 || e.OCRMinConfidence < 0 || e.OCRMinConfidence > 100 {
+	if len(e.OCRBinPath) > 512 || len(e.OCRTessdataPrefix) > 512 || len(e.OCRLanguages) > 128 || strings.ContainsAny(e.OCRLanguages, "\x00\r\n\t") || e.OCRTimeoutMS < 100 || e.OCRTimeoutMS > 60000 || e.OCRMaxImageBytes < 1024 || e.OCRMaxImageBytes > 64*1024*1024 || e.OCRWorkerBatch < 1 || e.OCRWorkerBatch > 100 {
 		return fmt.Errorf("%w: ocr parameters", ErrInvalidConfig)
 	}
 	return nil

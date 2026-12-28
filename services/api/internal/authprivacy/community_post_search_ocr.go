@@ -31,7 +31,7 @@ func (c *Community) checkPostSearchOCRSchema(ctx context.Context) error {
  AND to_regprocedure('c_posts.current_post_search_ocr_sources(uuid)') IS NOT NULL
  AND to_regprocedure('c_posts.refresh_post_search_ocr_for_post(uuid)') IS NOT NULL
  AND to_regprocedure('c_posts.sync_post_search_ocr_source()') IS NOT NULL
- AND to_regprocedure('c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text)') IS NOT NULL
+ AND to_regprocedure('c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text,text,integer)') IS NOT NULL
  AND to_regprocedure('c_posts.correct_post_search_ocr(uuid,uuid,text,uuid)') IS NOT NULL
  AND to_regprocedure('c_posts.requeue_post_search_ocr(uuid,uuid,text)') IS NOT NULL
  AND to_regprocedure('c_posts.backfill_post_search_ocr_tasks(integer)') IS NOT NULL`).Scan(&ok); err != nil || !ok {
@@ -121,7 +121,9 @@ RETURNING t.post_id::text, t.content_version_id::text, t.ocr_version, t.source_k
 		// Missing/stale source: remove the task without OCR; triggers already
 		// invalidate OCR documents when visibility changes.
 		if errors.Is(err, pgx.ErrNoRows) {
-			_, _ = c.pool.Exec(ctx, `DELETE FROM c_posts.post_search_ocr_tasks WHERE post_id=$1 AND content_version_id=$2 AND ocr_version=$3 AND lease_owner=$4`, task.PostID, task.ContentVersionID, task.OCRVersion, workerID)
+			_, _ = c.pool.Exec(ctx, `DELETE FROM c_posts.post_search_ocr_tasks
+WHERE post_id=$1 AND content_version_id=$2 AND ocr_version=$3 AND state='processing' AND lease_owner=$4 AND attempts=$5`,
+				task.PostID, task.ContentVersionID, task.OCRVersion, workerID, task.Attempts)
 			return true, nil
 		}
 		return true, c.failSearchOCRTask(ctx, task, workerID, "ocr_source_unavailable")
@@ -147,33 +149,35 @@ RETURNING t.post_id::text, t.content_version_id::text, t.ocr_version, t.source_k
 		return true, c.failSearchOCRTask(ctx, task, workerID, code)
 	}
 	var committed bool
-	err = c.pool.QueryRow(ctx, `SELECT c_posts.commit_post_search_ocr($1::uuid,$2::uuid,$3,$4,$5,$6,$7)`,
+	err = c.pool.QueryRow(ctx, `SELECT c_posts.commit_post_search_ocr($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9)`,
 		task.PostID, task.ContentVersionID, task.OCRVersion, task.SourceDigest, text,
-		c.posts.search.ocrClient.Name(), c.posts.search.ocrClient.Language()).Scan(&committed)
+		c.posts.search.ocrClient.Name(), c.posts.search.ocrClient.Language(), workerID, task.Attempts).Scan(&committed)
 	if err != nil {
 		return true, c.failSearchOCRTask(ctx, task, workerID, "ocr_commit_failed")
 	}
-	if !committed {
-		// commit_post_search_ocr removes stale tasks when the source is no
-		// longer current; ensure the row is not left processing.
-		_, _ = c.pool.Exec(ctx, `DELETE FROM c_posts.post_search_ocr_tasks WHERE post_id=$1 AND content_version_id=$2 AND ocr_version=$3`, task.PostID, task.ContentVersionID, task.OCRVersion)
-	}
+	// A false result means the source became stale, the lease/attempt token
+	// was superseded (e.g. manual correction/deadline reclaim), or a newer task
+	// was queued. The SQL commit only cleans its own matching task token, so
+	// the worker must not delete another owner's task here.
 	return true, nil
 }
 
 func (c *Community) failSearchOCRTask(ctx context.Context, task searchOCRTask, workerID, code string) error {
 	if task.Attempts >= maxOCRTaskAttempts {
 		_, err := c.pool.Exec(ctx, `UPDATE c_posts.post_search_ocr_tasks
-SET state='dead', last_error=$4, lease_owner=NULL, lease_expires_at=NULL, updated_at=now()
-WHERE post_id=$1 AND content_version_id=$2 AND ocr_version=$3 AND lease_owner=$5`,
-			task.PostID, task.ContentVersionID, task.OCRVersion, code, workerID)
+SET state='dead', last_error=$1, lease_owner=NULL, lease_expires_at=NULL, updated_at=now()
+WHERE post_id=$2 AND content_version_id=$3 AND ocr_version=$4 AND state='processing'
+  AND lease_owner=$5 AND attempts=$6`,
+			code, task.PostID, task.ContentVersionID, task.OCRVersion, workerID, task.Attempts)
 		return err
 	}
 	backoff := time.Duration(15*1<<min(task.Attempts-1, 6)) * time.Second
 	_, err := c.pool.Exec(ctx, `UPDATE c_posts.post_search_ocr_tasks
-SET state='retry', last_error=$4, available_at=now() + make_interval(secs => $5), lease_owner=NULL, lease_expires_at=NULL, updated_at=now()
-WHERE post_id=$1 AND content_version_id=$2 AND ocr_version=$3 AND lease_owner=$6`,
-		task.PostID, task.ContentVersionID, task.OCRVersion, code, int(backoff.Seconds()), workerID)
+SET state='retry', last_error=$1, available_at=now() + make_interval(secs => $2),
+    lease_owner=NULL, lease_expires_at=NULL, updated_at=now()
+WHERE post_id=$3 AND content_version_id=$4 AND ocr_version=$5 AND state='processing'
+  AND lease_owner=$6 AND attempts=$7`,
+		code, int(backoff.Seconds()), task.PostID, task.ContentVersionID, task.OCRVersion, workerID, task.Attempts)
 	return err
 }
 
