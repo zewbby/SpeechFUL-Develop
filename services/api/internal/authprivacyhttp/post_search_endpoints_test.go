@@ -1,9 +1,9 @@
 package authprivacyhttp
 
 import (
-	"reflect"
 	"context"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
