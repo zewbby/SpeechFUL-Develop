@@ -19,6 +19,8 @@ const (
 	searchMetricsPath    = "/api/v1/moderation/search-metrics"
 	searchDictionaryPath = "/api/v1/moderation/search-dictionary"
 	searchExperimentPath = "/api/v1/moderation/search-experiment"
+	searchOCRPath        = "/api/v1/moderation/search-ocr"
+	searchIndexPath      = "/api/v1/moderation/search-index"
 )
 
 type SearchAdminBackend interface {
@@ -32,8 +34,16 @@ type searchAdminPhase2Backend interface {
 	SetSearchExperimentAudited(context.Context, [32]byte, bool, int, []string, string) (authprivacy.PostResponse, error)
 }
 
+type searchAdminOCRBackend interface {
+	ManageSearchOCR(context.Context, [32]byte, authprivacy.SearchOCRInput) (authprivacy.PostResponse, error)
+}
+
+type searchAdminIndexBackend interface {
+	ManageSearchIndex(context.Context, [32]byte, authprivacy.SearchIndexInput) (authprivacy.PostResponse, error)
+}
+
 func isSearchAdminPath(path string) bool {
-	return path == searchDebugPath || path == searchRolloutPath || path == searchMetricsPath || path == searchDictionaryPath || path == searchExperimentPath
+	return path == searchDebugPath || path == searchRolloutPath || path == searchMetricsPath || path == searchDictionaryPath || path == searchExperimentPath || path == searchInsightsPath || path == searchOCRPath || path == searchIndexPath
 }
 
 func (b *boundary) communitySearchAdmin(w http.ResponseWriter, r *http.Request, backend any) {
@@ -73,7 +83,7 @@ func (b *boundary) communitySearchAdmin(w http.ResponseWriter, r *http.Request, 
 	var response authprivacy.PostResponse
 	switch r.URL.Path {
 	case searchDebugPath:
-		object, err := readRequestObject(r, 4096, []string{"keyword"}, []string{"channelId", "postId", "sort", "cursor", "limit", "recordHistory", "mode"})
+		object, err := readRequestObject(r, 4096, []string{"keyword"}, []string{"channelId", "postId", "sort", "cursor", "limit", "recordHistory", "mode", "filters", "exportReport"})
 		if err != nil {
 			b.postBad(w, err)
 			return
@@ -116,6 +126,27 @@ func (b *boundary) communitySearchAdmin(w http.ResponseWriter, r *http.Request, 
 				b.postBad(w, err)
 				return
 			}
+		}
+		if raw, present := object["filters"]; present {
+			filters, ferr := parseSearchFiltersField(raw)
+			if ferr != nil {
+				b.postBad(w, errMalformed)
+				return
+			}
+			normalized, nerr := filters.Normalize()
+			if nerr != nil {
+				b.postBad(w, errMalformed)
+				return
+			}
+			query.Filters = normalized
+		}
+		if raw, present := object["exportReport"]; present {
+			export, ok := raw.(bool)
+			if !ok {
+				b.postBad(w, errMalformed)
+				return
+			}
+			query.DebugExport = export
 		}
 		mode := ""
 		if _, present := object["mode"]; present {
@@ -206,6 +237,41 @@ func (b *boundary) communitySearchAdmin(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 		response, err = phase2.SetSearchExperimentAudited(r.Context(), bearer, enabled, percent, accounts, name)
+		if err != nil {
+			b.postFailure(w, err)
+			return
+		}
+	case searchInsightsPath:
+		b.communitySearchInsights(w, r, backend)
+		return
+	case searchOCRPath:
+		ocr, ok := backend.(searchAdminOCRBackend)
+		if !ok {
+			b.postFail(w, 503, "SERVICE_UNAVAILABLE", 0)
+			return
+		}
+		input, parseErr := readSearchOCRInput(r)
+		if parseErr != nil {
+			b.postBad(w, parseErr)
+			return
+		}
+		response, err = ocr.ManageSearchOCR(r.Context(), bearer, input)
+		if err != nil {
+			b.postFailure(w, err)
+			return
+		}
+	case searchIndexPath:
+		index, ok := backend.(searchAdminIndexBackend)
+		if !ok {
+			b.postFail(w, 503, "SERVICE_UNAVAILABLE", 0)
+			return
+		}
+		input, parseErr := readSearchIndexInput(r)
+		if parseErr != nil {
+			b.postBad(w, parseErr)
+			return
+		}
+		response, err = index.ManageSearchIndex(r.Context(), bearer, input)
 		if err != nil {
 			b.postFailure(w, err)
 			return

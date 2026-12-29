@@ -139,6 +139,76 @@ void main() {
     }
   });
 
+  test('optional phase-three reasons, OCR snippet and facets parse safely', () {
+    final card = PostCard.fromJson({
+      ..._card(),
+      'explanation': {
+        'matchedFields': ['body'],
+        'snippet': '正文片段',
+        'semantic': true,
+        'reasons': ['body', 'ocr', 'semantic'],
+        'snippetSource': 'ocr',
+        'ocrSnippet': 'OCR命中片段',
+      },
+    });
+    expect(card.explanation?.reasons, ['body', 'ocr', 'semantic']);
+    expect(card.explanation?.snippetSource, 'ocr');
+    expect(card.explanation?.ocrSnippet, 'OCR命中片段');
+    for (final invalid in [
+      {'reasons': ['secret']},
+      {'reasons': ['ocr', 'ocr']},
+      {'snippetSource': 'secret'},
+      {'ocrSnippet': 'a' * 257},
+    ]) {
+      expect(
+        () => PostCard.fromJson({..._card(), 'explanation': invalid}),
+        throwsFormatException,
+      );
+    }
+    final page = PostsPage.fromJson<PostCard>({
+      'items': [_card()],
+      'nextCursor': null,
+      'facets': {
+        'total': 2,
+        'tags': [
+          {'value': '教材', 'count': 2},
+        ],
+        'hasImages': {'with': 1, 'without': 1},
+      },
+    }, (raw) => PostCard.fromJson(raw));
+    expect(page.facets?.total, 2);
+    expect(page.facets?.tags.single.value, '教材');
+    expect(page.facets?.hasImages?.withImages, 1);
+    expect(
+      PostsPage.fromJson<PostCard>({
+        'items': [_card()],
+        'nextCursor': null,
+      }, (raw) => PostCard.fromJson(raw)).facets,
+      isNull,
+    );
+    for (final invalid in [
+      {
+        'total': 1,
+        'tags': [
+          {'value': '', 'count': 1},
+        ],
+      },
+      {
+        'total': 1,
+        'hasImages': {'with': -1, 'without': 0},
+      },
+    ]) {
+      expect(
+        () => PostsPage.fromJson<PostCard>({
+          'items': [_card()],
+          'nextCursor': null,
+          'facets': invalid,
+        }, (raw) => PostCard.fromJson(raw)),
+        throwsFormatException,
+      );
+    }
+  });
+
   test(
     'independent inactive author code and projection branches are strict',
     () {

@@ -31,6 +31,8 @@ type PostConfig struct {
 	SearchEmbedding searchrelevance.EmbeddingClient
 	SearchCache     searchrelevance.VectorCache
 	SearchMetrics   *searchrelevance.Metrics
+	// OCRClient optionally overrides the local Tesseract adapter in tests.
+	OCRClient postmedia.OCRClient
 }
 type postServices struct {
 	homePage                   *homeFeedCache

@@ -1,0 +1,8 @@
+{
+  "version": "search-eval-phase3-comments-v1",
+  "description": "Frozen phase-three comment search evaluation asset (literal ranking; privacy/visibility covered by integration tests)",
+  "source": "deterministic synthetic campus comments",
+  "corpusSha256": "895f07de3886a7d8f4e6c5bcab4de52581bc5c10e3ff435d586cc6a42f0c56b1",
+  "queriesSha256": "2310f091ab4e06cfcdbe54b974d96df86bb0f0ab53810a595ba93beb9f78c52c",
+  "qrelsSha256": "3b989e35a93ca6e75aa1cc59fc7720d74e6564c93af111d18eb4768808b1f33e"
+}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/postmedia"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/posts"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/searchrelevance"
 )
@@ -24,6 +25,7 @@ type searchServices struct {
 	cfg         searchrelevance.Config
 	environment string
 	embedding   *searchrelevance.EmbeddingService
+	cache       searchrelevance.VectorCache
 	metrics     *searchrelevance.Metrics
 
 	mu              sync.RWMutex
@@ -58,6 +60,8 @@ type searchServices struct {
 	feedbackCh        chan searchFeedbackEvent
 	feedbackPruneMu   sync.Mutex
 	lastFeedbackPrune time.Time
+
+	ocrClient postmedia.OCRClient
 }
 
 func (c *Community) newSearchServices(ctx context.Context, config PostConfig) (*searchServices, error) {
@@ -115,7 +119,37 @@ func (c *Community) newSearchServices(ctx context.Context, config PostConfig) (*
 	if metrics == nil {
 		metrics = searchrelevance.NewMetrics()
 	}
-	phase2Needed := e.Phase2RankingActive() || e.FeedbackEnabled || e.ExperimentEnabled || e.ExperimentTreatmentPercent > 0 || len(e.ExperimentTreatmentAccountIDs) > 0
+	phase2Needed := e.Phase2RankingActive() || e.FeedbackEnabled || e.FeedbackOpsEnabled || e.SuggestionsEnabled || e.ExperimentEnabled || e.ExperimentTreatmentPercent > 0 || len(e.ExperimentTreatmentAccountIDs) > 0
+	if e.FeedbackOpsEnabled || e.SuggestionsEnabled {
+		if err := c.checkPostSearchPhase3OpsSchema(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if e.CommentSearchEnabled {
+		if err := c.checkPostSearchCommentSchema(ctx); err != nil {
+			return nil, err
+		}
+	}
+	var ocrClient postmedia.OCRClient
+	if e.IndexVersioningEnabled {
+		if err := c.checkPostSearchIndexVersionSchema(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if e.OCRSearchEnabled {
+		if err := c.checkPostSearchOCRSchema(ctx); err != nil {
+			return nil, err
+		}
+		if config.OCRClient != nil {
+			ocrClient = config.OCRClient
+		} else {
+			client, cerr := postmedia.NewTesseractOCR(e.OCRBinPath, e.OCRTessdataPrefix, e.OCRLanguages, time.Duration(e.OCRTimeoutMS)*time.Millisecond, e.OCRMaxImageBytes)
+			if cerr != nil {
+				return nil, searchConfigurationInvalid()
+			}
+			ocrClient = client
+		}
+	}
 	var dict *searchrelevance.Dictionary
 	var rerankerSvc *searchrelevance.RerankerService
 	if phase2Needed {
@@ -166,13 +200,14 @@ func (c *Community) newSearchServices(ctx context.Context, config PostConfig) (*
 		dict = searchrelevance.DefaultDictionary()
 	}
 	svc := &searchServices{
-		cfg: e, environment: environment, embedding: service, metrics: metrics,
+		cfg: e, environment: environment, embedding: service, cache: cache, metrics: metrics,
 		enabled: e.Enabled, rolloutPercent: e.RolloutPercent, rolloutAccounts: accounts,
 		dictionary: dict, reranker: rerankerSvc,
 		experimentEnabled: e.ExperimentEnabled, experimentName: e.ExperimentName,
 		experimentTreatmentPercent: e.ExperimentTreatmentPercent, experimentAccounts: expAccounts,
+		ocrClient: ocrClient,
 	}
-	if e.FeedbackEnabled {
+	if e.FeedbackEnabled || e.FeedbackOpsEnabled || e.SuggestionsEnabled {
 		svc.feedbackCh = make(chan searchFeedbackEvent, e.FeedbackQueueCapacity)
 		go c.runSearchFeedbackWriter(svc)
 	}
@@ -263,6 +298,41 @@ func (s *searchServices) matchesVectorSettings(model string, dimension int) bool
 	}
 	client := s.embedding.Client()
 	return client != nil && client.Model() == model && client.Dimension() == dimension
+}
+
+func (s *searchServices) canServeVectorSettings(settings searchVectorSettings) bool {
+	if s == nil || s.embedding == nil {
+		return false
+	}
+	client := s.embedding.Client()
+	if client == nil {
+		return false
+	}
+	if client.Model() == settings.embeddingModel && client.Dimension() == settings.dimension {
+		return true
+	}
+	_, mock := client.(*searchrelevance.MockEmbeddingClient)
+	return mock
+}
+
+func (s *searchServices) embeddingServiceForSettings(cfg searchrelevance.Config, settings searchVectorSettings) (*searchrelevance.EmbeddingService, error) {
+	if s == nil || s.embedding == nil {
+		return nil, ErrAuthorizationUnavailable
+	}
+	client := s.embedding.Client()
+	if client != nil && client.Model() == settings.embeddingModel && client.Dimension() == settings.dimension {
+		return s.embedding, nil
+	}
+	if _, mock := client.(*searchrelevance.MockEmbeddingClient); mock {
+		versionCfg := cfg.Effective()
+		versionCfg.EmbeddingModel = settings.embeddingModel
+		versionCfg.EmbeddingDimension = settings.dimension
+		versionCfg.FormatVersion = settings.formatVersion
+		versionCfg.MaxDocumentCodePoints = settings.maxCodePoints
+		mockClient := searchrelevance.NewMockEmbeddingClient(settings.embeddingModel, settings.dimension)
+		return searchrelevance.NewEmbeddingService(versionCfg, mockClient, s.cache, s.metrics)
+	}
+	return nil, searchrelevance.ErrEmbeddingUpstream
 }
 
 // verifySearchVectorsPrewarmed rejects runtime enable when the database vector
@@ -417,6 +487,14 @@ func (c *Community) DebugSearch(ctx context.Context, bearer [32]byte, query post
 	if query.Limit < 1 || query.Limit > 50 {
 		return PostResponse{}, posts.ErrInvalidIntent
 	}
+	if normalizedFilters, filterErr := query.Filters.Normalize(); filterErr != nil {
+		return PostResponse{}, posts.ErrInvalidIntent
+	} else {
+		query.Filters = normalizedFilters
+	}
+	if err := c.validatePhase3SearchOptions(query); err != nil {
+		return PostResponse{}, err
+	}
 	if mode == "" {
 		mode = searchrelevance.RequestModeHybrid
 	}
@@ -432,9 +510,13 @@ func (c *Community) DebugSearch(ctx context.Context, bearer [32]byte, query post
 		if role != "ADMIN" {
 			return nil, errSearchDebugDenied
 		}
-		if err := c.auditSearchDebug(ctx, tx, account, query.Keyword, "debug_search", map[string]any{
-			"mode": mode, "sort": query.Sort, "limit": query.Limit,
-		}); err != nil {
+		auditAction := "debug_search"
+		auditDetail := map[string]any{"mode": mode, "sort": query.Sort, "limit": query.Limit, "filterKey": query.Filters.BindingKey()}
+		if query.DebugExport {
+			auditAction = "export_diagnostics"
+			auditDetail["export"] = true
+		}
+		if err := c.auditSearchDebug(ctx, tx, account, query.Keyword, auditAction, auditDetail); err != nil {
 			return nil, err
 		}
 		// Lexical debug, sort=latest and postId bypass semantic retrieval and
@@ -453,7 +535,7 @@ func (c *Community) DebugSearch(ctx context.Context, bearer [32]byte, query post
 
 // preparePostSearchLexicalDebug runs only the literal path for administrator
 // diagnostics and never touches the embedding client.
-func (c *Community) preparePostSearchLexicalDebug(ctx context.Context, _ pgx.Tx, account uuid.UUID, query posts.SearchQuery, at time.Time) (any, error) {
+func (c *Community) preparePostSearchLexicalDebug(ctx context.Context, tx pgx.Tx, account uuid.UUID, query posts.SearchQuery, at time.Time) (any, error) {
 	start := time.Now()
 	prepared, err := c.preparePostSearchBound(ctx, account, query, at, searchPrepareBinding{mode: searchrelevance.ModeLexicalOnly, requestMode: searchrelevance.RequestModeLexical})
 	if err != nil {
@@ -465,9 +547,10 @@ func (c *Community) preparePostSearchLexicalDebug(ctx context.Context, _ pgx.Tx,
 		mode = searchrelevance.ModeLexicalOnly
 	}
 	lexMS := float64(time.Since(start).Microseconds()) / 1000
-	return &HybridSearchDebug{
+	debug := &HybridSearchDebug{
 		Mode: mode, Degraded: prepared.degraded, Reason: prepared.degradedReason,
 		LexCount: len(prepared.candidates), FusedCount: len(prepared.candidates),
+		QueryType: "lexical", Filters: searchFiltersDebugMap(query.Filters), FilterKey: query.Filters.BindingKey(),
 		Params: map[string]any{
 			"rrfK": cfg.RRFK, "lexicalWeight": cfg.LexicalWeight, "semanticWeight": cfg.SemanticWeight,
 			"candidatePool": cfg.CandidatePool, "semanticTopK": cfg.SemanticTopK,
@@ -475,7 +558,26 @@ func (c *Community) preparePostSearchLexicalDebug(ctx context.Context, _ pgx.Tx,
 			"route": "lexical", "sort": query.Sort, "postIdFiltered": query.PostID != "",
 		},
 		StagesMS: map[string]float64{"lexical": lexMS, "embedding": 0, "semantic": 0, "fusion": 0, "rerank": 0},
-	}, nil
+	}
+	for i, hit := range prepared.candidates {
+		if i >= query.Limit {
+			break
+		}
+		debug.LexCandidates = append(debug.LexCandidates, HybridDebugCandidate{
+			PostID: hit.id, LexRank: i + 1, Group: hit.group, Sources: []string{"literal"},
+		})
+		debug.FusedCandidates = append(debug.FusedCandidates, HybridDebugCandidate{
+			PostID: hit.id, LexRank: i + 1, Group: hit.group, Sources: []string{"literal"},
+		})
+	}
+	if query.DebugExport {
+		debug.Exported = true
+		debug.GeneratedAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	if filteredList, ferr := c.loadDebugFilteredCandidates(ctx, tx, account, query, prepared.position.Ceiling, 20); ferr == nil {
+		debug.FilteredCandidates = filteredList
+	}
+	return debug, nil
 }
 
 func (c *Community) SetSearchRuntimeAudited(ctx context.Context, bearer [32]byte, enabled bool, rolloutPercent int, accounts []string) (PostResponse, error) {
@@ -576,6 +678,9 @@ func (c *Community) ReadSearchAdminMetrics(ctx context.Context, bearer [32]byte)
 }
 
 func signCacheKey(settings searchVectorSettings) string {
+	if settings.versioned {
+		return fmt.Sprintf("%s|%s|%s|%d|%d", settings.indexVersion, settings.formatVersion, settings.embeddingModel, settings.dimension, settings.indexRevision)
+	}
 	return fmt.Sprintf("%s|%s|%d", settings.formatVersion, settings.embeddingModel, settings.dimension)
 }
 
@@ -595,7 +700,7 @@ func (c *Community) refreshSignIndex(ctx context.Context, force bool) error {
 	if c == nil || c.posts == nil || c.posts.search == nil {
 		return nil
 	}
-	settings, err := ReadSearchVectorSettingsPool(ctx, c.pool)
+	settings, err := c.readResolvedSearchVectorSettingsPool(ctx)
 	if err != nil {
 		return err
 	}
@@ -612,11 +717,21 @@ func (c *Community) refreshSignIndex(ctx context.Context, force bool) error {
 	if sameSnapshot && !force && time.Since(loadedAt) < signIndexRefreshMinInterval {
 		return nil
 	}
-	rows, err := c.pool.Query(ctx, `SELECT e.post_id, e.sign_bits, e.embedding_i8
+	signSQL := `SELECT e.post_id, e.sign_bits, e.embedding_i8
  FROM c_posts.post_search_embeddings e
  JOIN c_posts.post_search_embedding_state st ON st.post_id=e.post_id AND st.content_hash=e.content_hash
  WHERE e.embedding_model=$1 AND e.dimension=$2 AND st.format_version=$3
- ORDER BY e.post_id`, settings.embeddingModel, settings.dimension, settings.formatVersion)
+ ORDER BY e.post_id`
+	signArgs := []any{settings.embeddingModel, settings.dimension, settings.formatVersion}
+	if settings.versioned {
+		signSQL = `SELECT e.post_id, e.sign_bits, e.embedding_i8
+ FROM c_posts.post_search_versioned_embeddings e
+ JOIN c_posts.post_search_versioned_embedding_state st ON st.index_version=e.index_version AND st.post_id=e.post_id AND st.content_hash=e.content_hash
+ WHERE e.index_version=$1 AND e.embedding_model=$2 AND e.dimension=$3 AND st.format_version=$4
+ ORDER BY e.post_id`
+		signArgs = []any{settings.indexVersion, settings.embeddingModel, settings.dimension, settings.formatVersion}
+	}
+	rows, err := c.pool.Query(ctx, signSQL, signArgs...)
 	if err != nil {
 		return err
 	}
@@ -666,11 +781,21 @@ func (s *searchServices) signCandidates(ctx context.Context, tx pgx.Tx, settings
 	}
 	// Background snapshot not ready/current: read only compact sign codes (not
 	// full vectors) and compute the same Hamming prefilter in-process.
-	rows, err := tx.Query(ctx, `SELECT e.post_id, e.sign_bits
+	signSQL := `SELECT e.post_id, e.sign_bits
  FROM c_posts.post_search_embeddings e
  JOIN c_posts.post_search_embedding_state st ON st.post_id=e.post_id AND st.content_hash=e.content_hash
  WHERE e.embedding_model=$1 AND e.dimension=$2 AND st.format_version=$3
- ORDER BY e.post_id`, settings.embeddingModel, settings.dimension, settings.formatVersion)
+ ORDER BY e.post_id`
+	signArgs := []any{settings.embeddingModel, settings.dimension, settings.formatVersion}
+	if settings.versioned {
+		signSQL = `SELECT e.post_id, e.sign_bits
+ FROM c_posts.post_search_versioned_embeddings e
+ JOIN c_posts.post_search_versioned_embedding_state st ON st.index_version=e.index_version AND st.post_id=e.post_id AND st.content_hash=e.content_hash
+ WHERE e.index_version=$1 AND e.embedding_model=$2 AND e.dimension=$3 AND st.format_version=$4
+ ORDER BY e.post_id`
+		signArgs = []any{settings.indexVersion, settings.embeddingModel, settings.dimension, settings.formatVersion}
+	}
+	rows, err := tx.Query(ctx, signSQL, signArgs...)
 	if err != nil {
 		return nil, err
 	}

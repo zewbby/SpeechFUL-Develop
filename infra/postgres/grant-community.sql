@@ -382,3 +382,107 @@ DO $$ BEGIN
    c_posts.reset_post_search_alias_document_state() TO hnuhole_c_runtime;
  END IF;
 END $$;
+
+-- 0063: phase-three feedback operations aggregate trends and reviewable query
+-- candidates. Only normalized aggregate state is stored; runtime has bounded DML.
+DO $$ BEGIN
+ IF to_regclass('c_posts.post_search_query_candidates') IS NOT NULL THEN
+  REVOKE ALL ON c_posts.post_search_query_trends,c_posts.post_search_query_candidates
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  GRANT SELECT,INSERT,UPDATE,DELETE ON c_posts.post_search_query_trends TO hnuhole_c_runtime;
+  GRANT SELECT,INSERT,UPDATE,DELETE ON c_posts.post_search_query_candidates TO hnuhole_c_runtime;
+ END IF;
+END $$;
+
+-- 0064: phase-three comment search projection. Runtime reads the synchronized
+-- projection and runs owner-defined backfill/reset RPCs; triggers stay owner-only.
+DO $$ BEGIN
+ IF to_regclass('c_posts.post_search_comment_documents') IS NOT NULL THEN
+  REVOKE ALL ON c_posts.post_search_comment_documents,c_posts.post_search_comment_document_state
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  GRANT SELECT ON c_posts.post_search_comment_documents,c_posts.post_search_comment_document_state TO hnuhole_c_runtime;
+  REVOKE ALL ON FUNCTION c_posts.current_post_search_comment_documents(uuid),
+   c_posts.refresh_post_search_comment_document(uuid),
+   c_posts.refresh_post_search_comment_documents_for_post(uuid),
+   c_posts.sync_post_search_comment_document(),
+   c_posts.backfill_post_search_comment_documents(integer),
+   c_posts.reset_post_search_comment_document_state()
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  GRANT EXECUTE ON FUNCTION c_posts.backfill_post_search_comment_documents(integer),
+   c_posts.reset_post_search_comment_document_state() TO hnuhole_c_runtime;
+ END IF;
+END $$;
+
+-- 0065: phase-three image OCR documents/tasks. Runtime reads documents, claims
+-- tasks and runs owner-defined commit/correct/requeue/backfill RPCs.
+DO $$ BEGIN
+ IF to_regclass('c_posts.post_search_ocr_documents') IS NOT NULL THEN
+  REVOKE ALL ON c_posts.post_search_ocr_documents,c_posts.post_search_ocr_tasks,c_posts.post_search_ocr_backfill_state
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  GRANT SELECT ON c_posts.post_search_ocr_documents,c_posts.post_search_ocr_backfill_state TO hnuhole_c_runtime;
+  GRANT SELECT,INSERT,DELETE ON c_posts.post_search_ocr_tasks TO hnuhole_c_runtime;
+  GRANT UPDATE(state,attempts,available_at,lease_owner,lease_expires_at,last_error,updated_at)
+   ON c_posts.post_search_ocr_tasks TO hnuhole_c_runtime;
+  REVOKE ALL ON FUNCTION c_posts.current_post_search_ocr_sources(uuid),
+   c_posts.refresh_post_search_ocr_for_post(uuid),c_posts.sync_post_search_ocr_source(),
+   c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text,text,integer),
+   c_posts.correct_post_search_ocr(uuid,uuid,text,uuid),
+   c_posts.requeue_post_search_ocr(uuid,uuid,text),
+   c_posts.backfill_post_search_ocr_tasks(integer)
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  GRANT EXECUTE ON FUNCTION c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text,text,integer),
+   c_posts.correct_post_search_ocr(uuid,uuid,text,uuid),
+   c_posts.requeue_post_search_ocr(uuid,uuid,text),
+   c_posts.backfill_post_search_ocr_tasks(integer) TO hnuhole_c_runtime;
+ END IF;
+END $$;
+
+-- 0066: phase-three model/index version registry, shadow/active versioned
+-- embeddings and evaluation reports. Runtime reads state/results and executes
+-- owner-defined register/backfill/commit/switch/retire/evaluate/import RPCs.
+DO $$ BEGIN
+ IF to_regclass('c_posts.post_search_index_versions') IS NOT NULL THEN
+  REVOKE ALL ON c_posts.post_search_index_versions,c_posts.post_search_versioned_embeddings,
+   c_posts.post_search_versioned_embedding_state,c_posts.post_search_versioned_vector_tasks,
+   c_posts.post_search_versioned_backfill_state,c_posts.post_search_index_evaluations
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  REVOKE ALL ON SEQUENCE c_posts.post_search_versioned_index_revision_seq,c_posts.post_search_index_evaluations_id_seq
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  GRANT SELECT ON c_posts.post_search_index_versions,c_posts.post_search_versioned_embeddings,
+   c_posts.post_search_versioned_embedding_state,c_posts.post_search_versioned_backfill_state,
+   c_posts.post_search_index_evaluations TO hnuhole_c_runtime;
+  GRANT SELECT,INSERT,DELETE ON c_posts.post_search_versioned_vector_tasks TO hnuhole_c_runtime;
+  GRANT UPDATE(state,attempts,available_at,lease_owner,lease_expires_at,last_error,updated_at)
+   ON c_posts.post_search_versioned_vector_tasks TO hnuhole_c_runtime;
+  REVOKE ALL ON FUNCTION c_posts.refresh_post_search_versioned_embedding_for_version(text,uuid),
+   c_posts.refresh_post_search_versioned_embedding_state(uuid),
+   c_posts.sync_post_search_versioned_embedding_state(),
+   c_posts.register_post_search_index_version(text,text,integer,text,integer,text,uuid),
+   c_posts.backfill_post_search_versioned_embeddings(text,integer),
+   c_posts.commit_post_search_versioned_embedding(text,uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea),
+   c_posts.switch_post_search_index_version(text),
+   c_posts.retire_post_search_index_version(text),
+   c_posts.record_post_search_index_evaluation(text,text,text,text,text,jsonb,text,boolean,uuid),
+   c_posts.import_post_search_versioned_embedding(text,uuid,text,text,integer,text,bytea,bytea,bytea,bytea)
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  GRANT EXECUTE ON FUNCTION
+   c_posts.register_post_search_index_version(text,text,integer,text,integer,text,uuid),
+   c_posts.backfill_post_search_versioned_embeddings(text,integer),
+   c_posts.commit_post_search_versioned_embedding(text,uuid,text,text,integer,text,text,integer,bytea,bytea,bytea,bytea),
+   c_posts.switch_post_search_index_version(text),
+   c_posts.retire_post_search_index_version(text),
+   c_posts.record_post_search_index_evaluation(text,text,text,text,text,jsonb,text,boolean,uuid),
+   c_posts.import_post_search_versioned_embedding(text,uuid,text,text,integer,text,bytea,bytea,bytea,bytea)
+   TO hnuhole_c_runtime;
+ END IF;
+END $$;
+
+-- 0067: phase-three rework; legacy v1 configure syncs registry metadata and
+-- OCR commit uses worker lease/attempt token while correction cancels tasks.
+DO $$ BEGIN
+ IF to_regprocedure('c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text,text,integer)') IS NOT NULL THEN
+  REVOKE ALL ON FUNCTION c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text,text,integer)
+   FROM PUBLIC,hnuhole_c_runtime,hnuhole_c_recovery,hnuhole_business;
+  GRANT EXECUTE ON FUNCTION c_posts.commit_post_search_ocr(uuid,uuid,text,bytea,text,text,text,text,integer) TO hnuhole_c_runtime;
+ END IF;
+END $$;

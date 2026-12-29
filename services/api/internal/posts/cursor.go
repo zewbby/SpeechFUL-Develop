@@ -18,18 +18,20 @@ import (
 )
 
 const (
-	CursorReposts    = "reposts"
-	CursorChannel    = "channel"
-	CursorOwn        = "own"
-	CursorAuthor     = "author"
-	CursorLiked      = "liked"
-	CursorFavorites  = "favorites"
-	CursorTask       = "task"
-	CursorFeed       = "feed"
-	CursorFeedWindow = "feed-window"
-	CursorSearch     = "search"
-	CursorTags       = "tags"
-	CursorTTL        = 30 * time.Minute
+	CursorReposts       = "reposts"
+	CursorChannel       = "channel"
+	CursorOwn           = "own"
+	CursorAuthor        = "author"
+	CursorLiked         = "liked"
+	CursorFavorites     = "favorites"
+	CursorTask          = "task"
+	CursorFeed          = "feed"
+	CursorFeedWindow    = "feed-window"
+	CursorSearch        = "search"
+	CursorUserSearch    = "user-search"
+	CursorCommentSearch = "comment-search"
+	CursorTags          = "tags"
+	CursorTTL           = 30 * time.Minute
 )
 
 type CursorPosition struct {
@@ -57,6 +59,15 @@ type CursorPosition struct {
 	SearchScore       float64 `json:"ss,omitempty"`
 	SearchLastID      string  `json:"sl,omitempty"`
 	SearchRankBinding string  `json:"srb,omitempty"`
+	// Phase-three structured filter binding. Empty for legacy/no-filter
+	// cursors so existing cursor payloads remain compatible.
+	SearchFilters string `json:"sf,omitempty"`
+	// UserSearchName stores the last ordered nickname for the dedicated user
+	// search crawl cursor (scope user-search).
+	UserSearchName string `json:"usn,omitempty"`
+	// CommentCeiling freezes the comment publication time upper bound for the
+	// dedicated comment-search cursor (scope comment-search).
+	CommentCeiling *time.Time `json:"cce,omitempty"`
 }
 
 type CursorCodec struct {
@@ -176,7 +187,7 @@ func (c *CursorCodec) Decode(token string, expected CursorPosition, trustedAt ti
 		}
 		position.SearchGroups = strings.Join(groups, ",")
 	}
-	if !validPosition(position) || position.Scope != expected.Scope || position.IdentityID != expected.IdentityID || position.AccountID != expected.AccountID || position.ChannelID != expected.ChannelID || position.Limit != expected.Limit || position.FilterRevision != expected.FilterRevision || position.SearchKey != expected.SearchKey || !trustedAt.Before(position.ExpiresAt) || position.ExpiresAt.After(trustedAt.Add(CursorTTL)) {
+	if !validPosition(position) || position.Scope != expected.Scope || position.IdentityID != expected.IdentityID || position.AccountID != expected.AccountID || position.ChannelID != expected.ChannelID || position.Limit != expected.Limit || position.FilterRevision != expected.FilterRevision || position.SearchKey != expected.SearchKey || position.SearchFilters != expected.SearchFilters || !trustedAt.Before(position.ExpiresAt) || position.ExpiresAt.After(trustedAt.Add(CursorTTL)) {
 		return CursorPosition{}, ErrCursorInvalid
 	}
 	return position, nil
@@ -195,6 +206,25 @@ func validPosition(position CursorPosition) bool {
 		return err == nil && len(key) == 32 && position.FilterRevision >= 0 && (position.ChannelID == "" || validID(position.ChannelID)) && position.LastOrdinal > 0 && position.LastOrdinal <= position.Ceiling && position.LastID == "" && position.SearchGroups == "" && position.SearchGroup == 0 && position.SearchRank == 0
 	case CursorSearch:
 		return validSearchPosition(position)
+	case CursorCommentSearch:
+		key, err := base64.RawURLEncoding.Strict().DecodeString(position.SearchKey)
+		return err == nil && len(key) == 32 && (position.ChannelID == "" || validID(position.ChannelID)) &&
+			position.FilterRevision >= 0 && position.Ceiling == 0 && position.LastOrdinal == 0 &&
+			position.LastID != "" && validID(position.LastID) && position.SearchRank >= 1 && position.SearchRank <= 3 &&
+			len(position.SearchFilters) <= 64 && position.CommentCeiling != nil && !position.CommentCeiling.IsZero() &&
+			position.SearchGroups == "" && position.SearchGroup == 0 && position.SearchMode == "" &&
+			position.SearchRequestMode == "" && position.SearchBinding == "" && position.SearchScore == 0 &&
+			position.SearchLastID == "" && position.SearchRankBinding == "" && position.SearchRevision == 0 &&
+			position.UserSearchName == ""
+	case CursorUserSearch:
+		key, err := base64.RawURLEncoding.Strict().DecodeString(position.SearchKey)
+		return err == nil && len(key) == 32 && position.ChannelID == "" && position.FilterRevision >= 0 &&
+			position.Ceiling == 0 && position.LastOrdinal == 0 && position.LastID != "" && validID(position.LastID) &&
+			position.UserSearchName != "" && len(position.UserSearchName) <= 2048 &&
+			position.SearchRank >= 1 && position.SearchRank <= 3 && position.SearchGroups == "" && position.SearchGroup == 0 &&
+			position.SearchMode == "" && position.SearchRequestMode == "" && position.SearchBinding == "" &&
+			position.SearchScore == 0 && position.SearchLastID == "" && position.SearchRankBinding == "" &&
+			position.SearchFilters == "" && position.SearchRevision == 0
 	case CursorFeed, CursorFeedWindow:
 		return (position.ChannelID == "" || validID(position.ChannelID)) && position.FilterRevision >= 0 && position.LastOrdinal > 0 && position.LastOrdinal <= position.Ceiling && position.LastID == ""
 	case CursorChannel:
@@ -212,7 +242,7 @@ func validPosition(position CursorPosition) bool {
 
 func validSearchPosition(position CursorPosition) bool {
 	if position.FilterRevision < 0 || position.SearchRevision < 0 || position.LastOrdinal < 1 || position.LastOrdinal > position.Ceiling ||
-		position.LastID != "" || position.SearchRank < 0 || position.SearchRank > 3 {
+		position.LastID != "" || position.SearchRank < 0 || position.SearchRank > 3 || len(position.SearchFilters) > 64 {
 		return false
 	}
 	hybrid := position.SearchMode == "hybrid" || position.SearchMode == "trgm_fallback"

@@ -29,6 +29,16 @@ type SearchQuery struct {
 	// IncludeSuggestion opts into the optional FeedPage.Suggestion field via
 	// the X-Search-Suggestion: v1 request header; omitted keeps legacy DTO.
 	IncludeSuggestion bool
+	// Phase-three optional extensions. Filters are normalized before use and
+	// bound into the encrypted cursor; facets are returned only when requested
+	// and enabled by configuration.
+	Filters       SearchFilters
+	IncludeFacets bool
+	// IncludeReasons opts into the X-Search-Reasons: v1 explanation reason
+	// labels/source metadata (which also enables the base explanation DTO).
+	IncludeReasons bool
+	// DebugExport is admin-only: request an auditable diagnostic report export.
+	DebugExport bool
 }
 
 type SearchHistory struct {

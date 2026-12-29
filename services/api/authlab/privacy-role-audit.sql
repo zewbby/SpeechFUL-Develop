@@ -47,7 +47,10 @@ BEGIN
 		OR (n.nspname='c_posts' AND p.proname IN ('advance_feed_read_versions','account_thumbnail_storage','erase_source_thumbnails',
           'refresh_post_search_document','sync_post_search_document','backfill_post_search_documents','validate_post_search_documents','current_post_search_documents','record_thumbnail_cache_erasure',
           'post_search_vector_text','post_search_content_hash','refresh_post_search_embedding_state','sync_post_search_embedding_state',
-          'post_search_pinyin','refresh_post_search_alias_document','sync_post_search_alias_document')) LOOP
+          'post_search_pinyin','refresh_post_search_alias_document','sync_post_search_alias_document',
+          'current_post_search_comment_documents','refresh_post_search_comment_document','refresh_post_search_comment_documents_for_post','sync_post_search_comment_document',
+          'current_post_search_ocr_sources','refresh_post_search_ocr_for_post','sync_post_search_ocr_source',
+          'refresh_post_search_versioned_embedding_for_version','refresh_post_search_versioned_embedding_state','sync_post_search_versioned_embedding_state')) LOOP
       IF has_function_privilege(audit_role,relation.oid,'EXECUTE') THEN
         RAISE EXCEPTION 'private trigger function acquired operational execute';
       END IF;
@@ -137,6 +140,12 @@ BEGIN
               OR (relation.relname='post_search_dictionary_entries' AND privilege IN ('SELECT','INSERT','UPDATE'))
               OR (relation.relname='post_search_dictionary_versions' AND privilege IN ('SELECT','INSERT'))
               OR (relation.relname='post_search_feedback_events' AND privilege IN ('SELECT','INSERT','DELETE'))
+              OR (relation.relname IN ('post_search_comment_documents','post_search_comment_document_state') AND privilege='SELECT')
+              OR (relation.relname IN ('post_search_ocr_documents','post_search_ocr_backfill_state') AND privilege='SELECT')
+              OR (relation.relname='post_search_ocr_tasks' AND privilege IN ('SELECT','INSERT','DELETE'))
+              OR (relation.relname IN ('post_search_index_versions','post_search_versioned_embeddings','post_search_versioned_embedding_state','post_search_versioned_backfill_state','post_search_index_evaluations') AND privilege='SELECT')
+              OR (relation.relname='post_search_versioned_vector_tasks' AND privilege IN ('SELECT','INSERT','DELETE'))
+              OR (relation.relname IN ('post_search_query_trends','post_search_query_candidates') AND privilege IN ('SELECT','INSERT','UPDATE','DELETE'))
               OR (relation.relname='ranking_snapshots' AND privilege IN ('SELECT','INSERT','DELETE'))
               OR (relation.relname='ranking_posts' AND privilege IN ('SELECT','INSERT'))
               OR (relation.relname='ranking_channel_data' AND privilege IN ('SELECT','INSERT','DELETE'))
@@ -156,6 +165,18 @@ BEGIN
                 AND NOT EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=relation.oid AND a.attnum>0 AND NOT a.attisdropped AND a.attname<>'version' AND has_column_privilege(audit_role,relation.oid,a.attname,'UPDATE'));
             END IF;
             IF relation.relname='post_search_vector_tasks' AND privilege='UPDATE' THEN
+              allowed := NOT has_table_privilege(audit_role,relation.oid,'UPDATE')
+                AND NOT EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=relation.oid AND a.attnum>0 AND NOT a.attisdropped
+                  AND a.attname NOT IN ('state','attempts','available_at','lease_owner','lease_expires_at','last_error','updated_at')
+                  AND has_column_privilege(audit_role,relation.oid,a.attname,'UPDATE'));
+            END IF;
+            IF relation.relname='post_search_ocr_tasks' AND privilege='UPDATE' THEN
+              allowed := NOT has_table_privilege(audit_role,relation.oid,'UPDATE')
+                AND NOT EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=relation.oid AND a.attnum>0 AND NOT a.attisdropped
+                  AND a.attname NOT IN ('state','attempts','available_at','lease_owner','lease_expires_at','last_error','updated_at')
+                  AND has_column_privilege(audit_role,relation.oid,a.attname,'UPDATE'));
+            END IF;
+            IF relation.relname='post_search_versioned_vector_tasks' AND privilege='UPDATE' THEN
               allowed := NOT has_table_privilege(audit_role,relation.oid,'UPDATE')
                 AND NOT EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=relation.oid AND a.attnum>0 AND NOT a.attisdropped
                   AND a.attname NOT IN ('state','attempts','available_at','lease_owner','lease_expires_at','last_error','updated_at')

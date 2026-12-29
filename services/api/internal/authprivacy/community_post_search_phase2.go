@@ -579,6 +579,10 @@ type searchFeedbackEvent struct {
 	continuation bool
 	reSearch     bool
 	latencyMS    float64
+	// Phase-three opt-in operations aggregates. Only the normalized query term
+	// and aggregate flags are queued; no account or session identifier.
+	trendTerm string
+	candidate bool
 }
 
 // recordSearchEventForAccount enqueues an anonymized search event into the
@@ -590,11 +594,13 @@ func (c *Community) recordSearchEventForAccount(account string, query posts.Sear
 	}
 	s := c.posts.search
 	cfg := s.effectiveConfig()
-	if !cfg.FeedbackEnabled {
+	feedbackActive := cfg.FeedbackEnabled || cfg.FeedbackOpsEnabled || cfg.SuggestionsEnabled
+	if !feedbackActive {
 		return
 	}
 	keyword := query.Keyword
-	hash := sha256.Sum256([]byte(searchrelevance.NormalizeQuery(keyword)))
+	normalized := searchrelevance.NormalizeQuery(keyword)
+	hash := sha256.Sum256([]byte(normalized))
 	queryHash := hex.EncodeToString(hash[:])
 	reSearch := false
 	if !continuation && s.detectReSearch(account, queryHash) {
@@ -602,10 +608,16 @@ func (c *Community) recordSearchEventForAccount(account string, query posts.Sear
 		s.metrics.RecordReSearch()
 	}
 	s.noteMiningCandidate(keyword, zero, reSearch)
+	trendTerm := ""
+	if (cfg.FeedbackOpsEnabled || cfg.SuggestionsEnabled) && searchOpsTermValid(normalized) {
+		trendTerm = normalized
+	}
+	candidate := cfg.FeedbackOpsEnabled && trendTerm != "" && (zero || reSearch)
 	ev := searchFeedbackEvent{
 		queryHash: queryHash, queryLen: utf8.RuneCountInString(keyword),
 		mode: mode, route: route, group: group, rerankStatus: rerankStatus,
 		resultCount: resultCount, continuation: continuation, reSearch: reSearch, latencyMS: latencyMS,
+		trendTerm: trendTerm, candidate: candidate,
 	}
 	if s.feedbackCh == nil {
 		s.metrics.RecordFeedbackDrop()
@@ -639,6 +651,30 @@ func (c *Community) runSearchFeedbackWriter(s *searchServices) {
  (event_type,query_sha256,query_len,mode,route,experiment_group,rerank_status,result_count,page_continuation,re_search,latency_ms)
  VALUES('search',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 				ev.queryHash, ev.queryLen, ev.mode, ev.route, ev.group, ev.rerankStatus, ev.resultCount, ev.continuation, ev.reSearch, ev.latencyMS)
+			if err == nil && ev.trendTerm != "" {
+				_, err = c.pool.Exec(ctx, `INSERT INTO c_posts.post_search_query_trends
+ (query_sha256,term,day,search_count,zero_count,research_count,page_count)
+ VALUES($1,$2,(now() AT TIME ZONE 'UTC')::date,1,$3,$4,$5)
+ ON CONFLICT(query_sha256,day) DO UPDATE SET
+  term=EXCLUDED.term,
+  search_count=post_search_query_trends.search_count+1,
+  zero_count=post_search_query_trends.zero_count+$3,
+  research_count=post_search_query_trends.research_count+$4,
+  page_count=post_search_query_trends.page_count+$5`,
+					ev.queryHash, ev.trendTerm, boolToInt(ev.resultCount == 0), boolToInt(ev.reSearch), boolToInt(ev.continuation))
+				if err == nil && ev.candidate {
+					_, err = c.pool.Exec(ctx, `INSERT INTO c_posts.post_search_query_candidates
+ (query_sha256,term,total_count,zero_count,research_count,last_seen_at)
+ VALUES($1,$2,1,$3,$4,now())
+ ON CONFLICT(query_sha256) DO UPDATE SET
+  term=EXCLUDED.term,
+  total_count=post_search_query_candidates.total_count+1,
+  zero_count=post_search_query_candidates.zero_count+$3,
+  research_count=post_search_query_candidates.research_count+$4,
+  last_seen_at=now()`,
+						ev.queryHash, ev.trendTerm, boolToInt(ev.resultCount == 0), boolToInt(ev.reSearch))
+				}
+			}
 			cancel()
 			if err != nil {
 				s.metrics.RecordFeedbackDrop()
@@ -657,7 +693,11 @@ func resetAliasDocumentStateTx(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
-// PruneSearchFeedback deletes feedback events older than retentionDays.
+// PruneSearchFeedback enforces feedbackRetentionDays across all anonymized
+// feedback state: event rows by created_at, UTC-day query trend aggregates by
+// day bucket, and query candidates by last_seen_at (pending/reviewed/published
+// candidates without new occurrences within the retention window are dropped;
+// dictionary entries promoted from candidates are separate maintained state).
 func (c *Community) PruneSearchFeedback(ctx context.Context, retentionDays int) (int64, error) {
 	if c == nil || c.pool == nil {
 		return 0, ErrAuthorizationUnavailable
@@ -668,11 +708,30 @@ func (c *Community) PruneSearchFeedback(ctx context.Context, retentionDays int) 
 	if retentionDays < 1 || retentionDays > 3650 {
 		retentionDays = 30
 	}
-	tag, err := c.pool.Exec(ctx, `DELETE FROM c_posts.post_search_feedback_events WHERE created_at < now() - make_interval(days => $1)`, retentionDays)
+	tx, err := begin(ctx, c.pool)
 	if err != nil {
 		return 0, err
 	}
-	return tag.RowsAffected(), nil
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `DELETE FROM c_posts.post_search_feedback_events WHERE created_at < now() - make_interval(days => $1)`, retentionDays)
+	if err != nil {
+		return 0, err
+	}
+	deleted := tag.RowsAffected()
+	tag, err = tx.Exec(ctx, `DELETE FROM c_posts.post_search_query_trends WHERE day < ((now() AT TIME ZONE 'UTC')::date - $1::int)`, retentionDays)
+	if err != nil {
+		return 0, err
+	}
+	deleted += tag.RowsAffected()
+	tag, err = tx.Exec(ctx, `DELETE FROM c_posts.post_search_query_candidates WHERE last_seen_at < now() - make_interval(days => $1)`, retentionDays)
+	if err != nil {
+		return 0, err
+	}
+	deleted += tag.RowsAffected()
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return deleted, nil
 }
 
 func (c *Community) pruneSearchFeedbackIfDue(ctx context.Context) {
@@ -680,7 +739,8 @@ func (c *Community) pruneSearchFeedbackIfDue(ctx context.Context) {
 		return
 	}
 	s := c.posts.search
-	if !s.effectiveConfig().FeedbackEnabled {
+	cfg := s.effectiveConfig()
+	if !cfg.FeedbackEnabled && !cfg.FeedbackOpsEnabled && !cfg.SuggestionsEnabled {
 		return
 	}
 	s.feedbackPruneMu.Lock()
@@ -1016,6 +1076,8 @@ func (c *Community) loadPhase2SupplementalCandidates(ctx context.Context, tx pgx
 		hiddenClause = "AND NOT EXISTS(SELECT 1 FROM c_posts.hidden_posts hp WHERE hp.account_id=$5 AND hp.post_id=p.post_id AND hp.hidden)"
 	}
 	sql = strings.Replace(sql, "__HIDDEN__", hiddenClause, 1)
+	filterClause, args := c.appendSearchFilterSQL(query.Filters, args)
+	sql = injectSearchFilterSQL(sql, "AND NOT c_posts.accounts_blocked($5,p.owner_account_id)", filterClause)
 	rows, err := tx.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err

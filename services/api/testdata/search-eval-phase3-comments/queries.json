@@ -1,0 +1,62 @@
+[
+  {
+    "id": "q1",
+    "text": "图书馆占座",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q2",
+    "text": "高等数学下册答案",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q3",
+    "text": "宿舍台灯",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q4",
+    "text": "二手市场",
+    "category": "colloquial",
+    "split": "calibration"
+  },
+  {
+    "id": "q5",
+    "text": "期末考试安排",
+    "category": "exact",
+    "split": "calibration"
+  },
+  {
+    "id": "q6",
+    "text": "图书馆开放时间",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "q7",
+    "text": "食堂夜宵",
+    "category": "paraphrase",
+    "split": "holdout"
+  },
+  {
+    "id": "q8",
+    "text": "宿舍楼门禁",
+    "category": "exact",
+    "split": "holdout"
+  },
+  {
+    "id": "q9",
+    "text": "图书馆答案",
+    "category": "combined",
+    "split": "holdout"
+  },
+  {
+    "id": "q10",
+    "text": "校园二手",
+    "category": "exact",
+    "split": "holdout"
+  }
+]

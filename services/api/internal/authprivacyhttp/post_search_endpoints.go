@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/authprivacy"
 	"github.com/zhubaozhenshuai666-lang/HnuHole/services/api/internal/posts"
@@ -32,10 +33,22 @@ type postSearchFeedbackBackend interface {
 }
 
 func isPostSearchKind(kind authprivacy.PostReadKind) bool {
-	return kind == postTagRoute || kind == postTagSuggestionsRoute || kind == postSearchRoute || kind == postSearchFeedbackRoute || kind == postSearchHistoryRoute
+	return kind == postTagRoute || kind == postTagSuggestionsRoute || kind == postSearchRoute || kind == postSearchFeedbackRoute || kind == postSearchHistoryRoute ||
+		kind == postSearchSuggestRoute || kind == userSearchRoute || kind == commentSearchRoute
 }
 
 func (b *boundary) communityPostSearch(w http.ResponseWriter, r *http.Request, backend PostBackend, bearer [32]byte, route postRoute) {
+	switch route.kind {
+	case postSearchSuggestRoute:
+		b.communityPostSearchSuggest(w, r, backend, bearer, route)
+		return
+	case userSearchRoute:
+		b.communityUserSearch(w, r, backend, bearer, route)
+		return
+	case commentSearchRoute:
+		b.communityCommentSearch(w, r, backend, bearer, route)
+		return
+	}
 	if route.kind == postSearchFeedbackRoute {
 		feedback, ok := backend.(postSearchFeedbackBackend)
 		if !ok {
@@ -77,6 +90,9 @@ func (b *boundary) communityPostSearch(w http.ResponseWriter, r *http.Request, b
 		}
 		query.IncludeExplanation = route.includeExplanation
 		query.IncludeSuggestion = route.includeSuggestion
+		query.IncludeReasons = route.includeReasons
+		route.includeExplanation = route.includeExplanation || route.includeReasons
+		route.includeFacets = query.IncludeFacets
 		route.id, route.limit = query.ChannelID, query.Limit
 		response, err = search.SearchPosts(r.Context(), bearer, query)
 	case r.Method == http.MethodGet:
@@ -109,11 +125,17 @@ func (b *boundary) communityPostSearch(w http.ResponseWriter, r *http.Request, b
 	}
 	if route.kind == postSearchRoute && !route.includeExplanation {
 		// Legacy clients reject unknown DTO keys. Explanations are opt-in via
-		// X-Search-Explanation: v1; strip defensively even if a backend emits one.
+		// X-Search-Explanation: v1 (or X-Search-Reasons: v1); strip defensively
+		// even if a backend emits one.
 		response.Value = stripSearchExplanations(response.Value)
+	} else if route.kind == postSearchRoute && !route.includeReasons {
+		response.Value = stripSearchReasonFields(response.Value)
 	}
 	if route.kind == postSearchRoute && !route.includeSuggestion {
 		response.Value = stripSearchSuggestion(response.Value)
+	}
+	if route.kind == postSearchRoute && !route.includeFacets {
+		response.Value = stripSearchFacets(response.Value)
 	}
 	b.writePostResponse(w, response, route, false)
 }
@@ -184,7 +206,7 @@ func stripSearchSuggestion(value any) any {
 
 func readPostSearch(r *http.Request) (posts.SearchQuery, error) {
 	query := posts.SearchQuery{Limit: 20, Sort: posts.SearchRelevance}
-	object, err := readRequestObject(r, 4096, []string{"keyword"}, []string{"channelId", "postId", "sort", "cursor", "limit", "recordHistory", "mode"})
+	object, err := readRequestObject(r, 4096, []string{"keyword"}, []string{"channelId", "postId", "sort", "cursor", "limit", "recordHistory", "mode", "filters", "includeFacets"})
 	if err != nil {
 		return query, err
 	}
@@ -240,7 +262,96 @@ func readPostSearch(r *http.Request) (posts.SearchQuery, error) {
 			return query, errMalformed
 		}
 	}
+	if raw, present := object["filters"]; present {
+		filters, ferr := parseSearchFiltersField(raw)
+		if ferr != nil {
+			return query, ferr
+		}
+		normalized, nerr := filters.Normalize()
+		if nerr != nil {
+			return query, errMalformed
+		}
+		query.Filters = normalized
+	}
+	if raw, present := object["includeFacets"]; present {
+		value, ok := raw.(bool)
+		if !ok {
+			return query, errMalformed
+		}
+		query.IncludeFacets = value
+	}
 	return query, nil
+}
+
+func parseSearchFiltersField(raw any) (posts.SearchFilters, error) {
+	var filters posts.SearchFilters
+	object, ok := raw.(map[string]any)
+	if !ok {
+		return filters, errMalformed
+	}
+	for key := range object {
+		switch key {
+		case "publishedAfter", "publishedBefore", "tags", "hasImages":
+		default:
+			return filters, errMalformed
+		}
+	}
+	if _, present := object["publishedAfter"]; present {
+		raw, err := stringField(object, "publishedAfter")
+		if err != nil {
+			return filters, errMalformed
+		}
+		parsed, err := parseSearchFilterTime(raw)
+		if err != nil {
+			return filters, errMalformed
+		}
+		filters.PublishedAfter = &parsed
+	}
+	if _, present := object["publishedBefore"]; present {
+		raw, err := stringField(object, "publishedBefore")
+		if err != nil {
+			return filters, errMalformed
+		}
+		parsed, err := parseSearchFilterTime(raw)
+		if err != nil {
+			return filters, errMalformed
+		}
+		filters.PublishedBefore = &parsed
+	}
+	if raw, present := object["tags"]; present {
+		list, ok := raw.([]any)
+		if !ok || len(list) > posts.MaxSearchFilterTags {
+			return filters, errMalformed
+		}
+		filters.Tags = make([]string, 0, len(list))
+		for _, item := range list {
+			tag, ok := item.(string)
+			if !ok {
+				return filters, errMalformed
+			}
+			filters.Tags = append(filters.Tags, tag)
+		}
+	}
+	if raw, present := object["hasImages"]; present {
+		value, ok := raw.(bool)
+		if !ok {
+			return filters, errMalformed
+		}
+		filters.HasImages = &value
+	}
+	return filters, nil
+}
+
+func parseSearchFilterTime(raw string) (time.Time, error) {
+	normalized := strings.TrimSpace(raw)
+	if normalized == "" || normalized != raw {
+		return time.Time{}, errMalformed
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, normalized)
+	if err != nil || parsed.IsZero() || parsed.Year() < 2000 || parsed.Year() > 9999 {
+		return time.Time{}, errMalformed
+	}
+	return parsed.UTC(), nil
 }
 
 func postSearchChannelField(object map[string]any) (string, error) {
@@ -344,6 +455,62 @@ func stripSearchExplanations(value any) any {
 		}
 		cp.Items = items
 		return cp
+	default:
+		return value
+	}
+}
+
+func stripSearchReasonFields(value any) any {
+	switch page := value.(type) {
+	case posts.FeedPage:
+		items := make([]posts.PublicPostCard, len(page.Items))
+		copy(items, page.Items)
+		for i := range items {
+			if items[i].Explanation != nil {
+				cp := *items[i].Explanation
+				cp.Reasons = nil
+				cp.SnippetSource = ""
+				cp.OcrSnippet = ""
+				items[i].Explanation = &cp
+			}
+		}
+		page.Items = items
+		return page
+	case *posts.FeedPage:
+		if page == nil {
+			return page
+		}
+		cp := *page
+		items := make([]posts.PublicPostCard, len(cp.Items))
+		copy(items, cp.Items)
+		for i := range items {
+			if items[i].Explanation != nil {
+				ex := *items[i].Explanation
+				ex.Reasons = nil
+				ex.SnippetSource = ""
+				ex.OcrSnippet = ""
+				items[i].Explanation = &ex
+			}
+		}
+		cp.Items = items
+		return &cp
+	default:
+		return value
+	}
+}
+
+func stripSearchFacets(value any) any {
+	switch page := value.(type) {
+	case posts.FeedPage:
+		page.Facets = nil
+		return page
+	case *posts.FeedPage:
+		if page == nil {
+			return page
+		}
+		cp := *page
+		cp.Facets = nil
+		return &cp
 	default:
 		return value
 	}
