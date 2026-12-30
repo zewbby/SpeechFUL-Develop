@@ -313,6 +313,7 @@ func TestPostSchemaPartyInventoryAndPrivateColumnsPostgres(t *testing.T) {
 	expected = append(expected, "post_edit_receipts", "post_edit_media", "post_tag_terms", "blocked_authors")
 	expected = append(expected, "search_content_revision")
 	expected = append(expected, "ranking_inputs", "ranking_snapshots", "ranking_posts", "ranking_channel_data", "hot_snapshots", "hot_shard_data", "hot_snapshot_shards", "hot_blocks")
+	expected = append(expected, "hot_rank_snapshots", "hot_rank_items")
 	expected = append(expected, "read_identity_versions", "read_account_versions")
 	expected = append(expected, "read_feed_scope_versions", "read_feed_post_versions")
 	expected = append(expected, "thumbnails", "thumbnail_storage", "thumbnail_cache_outbox")

@@ -154,6 +154,15 @@ DO $$ BEGIN
  END IF;
 END $$;
 
+-- 0068 hot rank v2 immutable snapshots and ranked candidates. Retention
+-- cascades from the snapshot FK; candidates themselves are append-only.
+DO $$ BEGIN
+ IF to_regclass('c_posts.hot_rank_snapshots') IS NOT NULL THEN
+  GRANT SELECT,INSERT,DELETE ON c_posts.hot_rank_snapshots TO hnuhole_c_runtime;
+  GRANT SELECT,INSERT ON c_posts.hot_rank_items TO hnuhole_c_runtime;
+ END IF;
+END $$;
+
 -- 0014's image triggers also protect text-only writes. Lifecycle cleanup
 -- must erase existing bytes/grants even when the image HTTP API is disabled.
 -- Upload insertion and verification columns remain a separate opt-in grant.
