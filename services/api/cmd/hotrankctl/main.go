@@ -205,13 +205,6 @@ func runRefresh(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	defer pool.Close()
-	cache, err := connectCache(ctx, settings)
-	if err != nil {
-		return err
-	}
-	if cache != nil {
-		defer cache.Close()
-	}
 	bucketUnix, err := resolveBucket(ctx, store, *bucket)
 	if err != nil {
 		return err
@@ -226,7 +219,15 @@ func runRefresh(args []string, stdout, stderr io.Writer) error {
 	fmt.Fprintf(stdout, "elapsed_ms=%d\n", result.Elapsed.Milliseconds())
 	fmt.Fprintf(stdout, "items=%d\n", result.Items)
 	printChannelCounts(stdout, result.ChannelCounts)
-	if cache != nil && (result.Outcome == hotrank.OutcomeCreated || result.Outcome == hotrank.OutcomeExisting) {
+	if settings.redis != nil && (result.Outcome == hotrank.OutcomeCreated || result.Outcome == hotrank.OutcomeExisting) {
+		// PG snapshot is already committed; a Redis failure only reports a
+		// failed publication and leaves the snapshot for an idempotent retry.
+		cache, cacheErr := connectCache(ctx, settings)
+		if cacheErr != nil {
+			fmt.Fprintln(stdout, "redis_publish=failed")
+			return errors.New("redis publish failed")
+		}
+		defer cache.Close()
 		snapshot := hotrank.Snapshot{
 			Version: result.Version, BucketUnix: result.BucketUnix,
 			BucketAt: time.Unix(result.BucketUnix, 0).UTC(), PolicyHash: result.PolicyHash,
