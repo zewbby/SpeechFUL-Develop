@@ -1,6 +1,7 @@
 package authprivacy
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -222,6 +224,40 @@ func TestHotRankWorkerPublishAndOnlineReadPostgres(t *testing.T) {
 	}
 	if again.Outcome != hotrank.OutcomeExisting || again.PublishOutcome != hotrank.PublishOutcomeSkipped {
 		t.Fatalf("idempotent worker refresh = %+v", again)
+	}
+	// Redis publication failure never undoes the committed PG snapshot and
+	// logs aggregate fields only.
+	closedConfig := hotrank.RedisConfig{
+		Address: "127.0.0.1:1", Username: hotRankTestUser, PasswordFile: "unused",
+		Namespace: "hnuhole:hot-rank:v2:lab:", DeadlineMilliseconds: 50, PoolSize: 1,
+	}
+	closedCache, err := hotrank.NewCache(closedConfig, hotRankTestPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closedCache.Close() })
+	var publishLog bytes.Buffer
+	brokenWorker, err := hotrank.NewWorker(store, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	brokenWorker.Logger = slog.New(slog.NewJSONHandler(&publishLog, nil))
+	brokenWorker.Cache = closedCache
+	failed, err := brokenWorker.Refresh(ctx, aligned.Unix())
+	if err != nil || failed.Outcome != hotrank.OutcomeExisting || failed.PublishOutcome != hotrank.PublishOutcomeFailed {
+		t.Fatalf("worker publish failure = %+v, %v", failed, err)
+	}
+	if itemsAfter, err := store.GetItems(ctx, result.Version, "all"); err != nil || len(itemsAfter) != 3 {
+		t.Fatalf("PG snapshot changed after publish failure: %+v, %v", itemsAfter, err)
+	}
+	logText := publishLog.String()
+	if !strings.Contains(logText, `"msg":"hot_rank_publish"`) || !strings.Contains(logText, `"outcome":"failed"`) {
+		t.Fatalf("missing aggregate publish failure log: %s", logText)
+	}
+	for _, postID := range postIDs {
+		if strings.Contains(logText, postID) {
+			t.Fatalf("worker publish log leaked post id: %s", logText)
+		}
 	}
 
 	community, err := l.c.WithHotRank(ctx, HotRankConfig{Source: HotRankSourceRedis, Store: store, Cache: cache, Policy: policy})
