@@ -1,0 +1,14 @@
+{
+  "environment": "dev",
+  "hotRank": {
+    "source": "redis",
+    "redis": {
+      "address": "127.0.0.1:16383",
+      "username": "community_hot_rank_v2",
+      "passwordFile": "secrets/hot-rank-redis-password",
+      "namespace": "hnuhole:hot-rank:v2:dev:",
+      "deadlineMilliseconds": 100,
+      "poolSize": 8
+    }
+  }
+}

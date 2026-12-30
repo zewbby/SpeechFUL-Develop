@@ -111,6 +111,7 @@ type Config struct {
 	Posts                    *PostsConfig            `json:"posts,omitempty"`
 	Comments                 *CommentsConfig         `json:"comments,omitempty"`
 	Rankings                 *RankingsConfig         `json:"rankings,omitempty"`
+	HotRank                  *HotRankConfig          `json:"hotRank,omitempty"`
 	DirectMessages           bool                    `json:"directMessages,omitempty"`
 	PreparedDMDirectoryReads bool                    `json:"preparedDmDirectoryReads,omitempty"`
 	Moderation               bool                    `json:"moderation,omitempty"`
@@ -188,6 +189,9 @@ func (c Config) Validate(service authprivacyhttp.Service) error {
 		return err
 	}
 	if err := c.validateRankings(service); err != nil {
+		return err
+	}
+	if err := c.validateHotRank(service); err != nil {
 		return err
 	}
 	if c.Search != nil {

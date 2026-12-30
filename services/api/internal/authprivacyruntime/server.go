@@ -355,6 +355,7 @@ func Run(ctx context.Context, c Config, service authprivacyhttp.Service) error {
 		return err
 	}
 	var runRankings func(context.Context)
+	var runHotRank func(context.Context)
 	var runThumbnails func(context.Context)
 	var runThumbnailCache func(context.Context)
 	var runSearchWorker func(context.Context)
@@ -571,6 +572,30 @@ func Run(ctx context.Context, c Config, service authprivacyhttp.Service) error {
 				rankingCommunity.RunRankings(ctx, rankingPool, weights)
 			}
 		}
+		if c.HotRank != nil && c.HotRank.Source != "" && c.HotRank.Source != "off" {
+			hotRankStore, hotRankCache, hotRankWorker, hotRankWorkerPool, e := c.openHotRankRuntime(ctx, pool, poolConfig)
+			if e != nil {
+				return e
+			}
+			defer hotRankWorkerPool.Close()
+			if hotRankCache != nil {
+				defer hotRankCache.Close()
+			}
+			var readCache authprivacy.HotRankCache
+			if hotRankCache != nil {
+				readCache = hotRankCache
+			}
+			community, err = community.WithHotRank(ctx, authprivacy.HotRankConfig{
+				Source: c.HotRank.Source, Store: hotRankStore, Cache: readCache, Policy: c.hotRankPolicy(),
+			})
+			if err != nil {
+				return err
+			}
+			hotRankWorkerLoop := hotRankWorker
+			runHotRank = func(ctx context.Context) {
+				hotRankWorkerLoop.Run(ctx)
+			}
+		}
 		origins := c.AllowedOrigins
 		adminDirectory := ""
 		if c.AdminDirectory != "" {
@@ -732,6 +757,10 @@ func Run(ctx context.Context, c Config, service authprivacyhttp.Service) error {
 	if runRankings != nil {
 		wg.Add(1)
 		go func() { defer wg.Done(); runRankings(runCtx) }()
+	}
+	if runHotRank != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); runHotRank(runCtx) }()
 	}
 	if runThumbnails != nil {
 		wg.Add(1)

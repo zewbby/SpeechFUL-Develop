@@ -43,6 +43,7 @@ type Community struct {
 	directMessages    bool
 	dmDirectoryReads  bool
 	rankings          *rankings.Cache
+	hotRank           *hotRankServices
 }
 
 func NewCommunity(pool *pgxpool.Pool, verifier *protocol.Verifier, signingEpoch uint32, requestKey [32]byte, gate AuthorizationGate) (*Community, error) {

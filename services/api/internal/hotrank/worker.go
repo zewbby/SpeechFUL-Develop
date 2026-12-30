@@ -14,6 +14,10 @@ const (
 	DefaultRoundTimeout = 25 * time.Second
 	// DefaultCleanupInterval is how often the worker retires old snapshots.
 	DefaultCleanupInterval = time.Hour
+	// PublishOutcome values are aggregate log fields only.
+	PublishOutcomePublished = "published"
+	PublishOutcomeSkipped   = "skipped"
+	PublishOutcomeFailed    = "failed"
 )
 
 // Worker refreshes Hot Rank snapshots on 5-minute bucket boundaries. Local
@@ -27,6 +31,10 @@ type Worker struct {
 	CleanupInterval  time.Duration
 	CleanupOlderThan time.Duration
 	CleanupBatch     int
+	// Cache is optional. When set, an existing or newly created PostgreSQL
+	// snapshot is staged and published to Redis after the PG commit. Publish
+	// failures never undo or fail the PG snapshot.
+	Cache *Cache
 }
 
 // NewWorker validates the store and policy and returns a worker with defaults.
@@ -85,8 +93,49 @@ func (w *Worker) refreshBucket(ctx context.Context, bucketUnix int64, started ti
 		w.logRefresh(bucketUnix, started, result, err)
 		return result, err
 	}
+	if w.Cache != nil && (result.Outcome == OutcomeCreated || result.Outcome == OutcomeExisting) {
+		published, publishErr := w.publishResult(ctx, result)
+		switch {
+		case publishErr != nil:
+			result.PublishOutcome = PublishOutcomeFailed
+		case published:
+			result.PublishOutcome = PublishOutcomePublished
+		default:
+			result.PublishOutcome = PublishOutcomeSkipped
+		}
+		w.logPublish(bucketUnix, started, result, publishErr)
+	}
 	w.logRefresh(bucketUnix, started, result, nil)
 	return result, nil
+}
+
+func (w *Worker) publishResult(ctx context.Context, result RefreshResult) (bool, error) {
+	snapshot := Snapshot{
+		Version:        result.Version,
+		BucketUnix:     result.BucketUnix,
+		BucketAt:       time.Unix(result.BucketUnix, 0).UTC(),
+		PolicyHash:     result.PolicyHash,
+		CandidateLimit: w.Policy.CandidateLimit,
+		State:          "READY",
+	}
+	items, err := w.Store.GetAllItems(ctx, result.Version)
+	if err != nil {
+		return false, err
+	}
+	return w.Cache.PublishSnapshot(ctx, snapshot, items)
+}
+
+func (w *Worker) logPublish(bucketUnix int64, started time.Time, result RefreshResult, err error) {
+	outcome := result.PublishOutcome
+	if err != nil {
+		outcome = PublishOutcomeFailed
+	}
+	w.logger().Info("hot_rank_publish",
+		"bucket_unix", bucketUnix,
+		"elapsed_ms", time.Since(started).Milliseconds(),
+		"channels", len(result.ChannelCounts),
+		"items", result.Items,
+		"outcome", outcome)
 }
 
 // Run refreshes on each 5-minute bucket boundary until ctx is canceled. A
