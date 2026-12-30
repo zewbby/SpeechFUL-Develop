@@ -97,7 +97,7 @@ func TestFeedGooseFreshAndUpgradePostgres(t *testing.T) {
 			if e = run("up"); e != nil {
 				t.Fatal("latest migration failed", e)
 			}
-			if count(t, pool, `SELECT count(*) FROM public.goose_db_version WHERE is_applied`) != 67 || count(t, pool, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`) != 67 {
+			if count(t, pool, `SELECT count(*) FROM public.goose_db_version WHERE is_applied`) != 68 || count(t, pool, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`) != 68 {
 				t.Fatal("incomplete migration chain")
 			}
 			// 0049 installs writers immediately but leaves populated upgrades
@@ -194,7 +194,7 @@ func TestFeedGooseFreshAndUpgradePostgres(t *testing.T) {
 			if e = run("down-to", "49"); e == nil {
 				t.Fatal("cumulative facts rolled back")
 			}
-			if count(t, pool, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`) != 67 {
+			if count(t, pool, `SELECT max(version_id) FROM public.goose_db_version WHERE is_applied`) != 68 {
 				t.Fatal("failed Down changed ledger")
 			}
 		})
