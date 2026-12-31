@@ -46,6 +46,9 @@
     "fingerprintKeyFile": "post-fingerprint.key",
     "cursorKeyFile": "post-cursor.key"
   },
+  "hotRank": {
+    "source": "off"
+  },
   "comments": {
     "commandKeyFile": "comment-command.key",
     "fingerprintKeyFile": "comment-fingerprint.key",

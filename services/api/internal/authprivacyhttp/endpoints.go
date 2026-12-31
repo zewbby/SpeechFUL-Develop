@@ -307,6 +307,9 @@ func (b *boundary) wrap(internal bool, next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		if b.service == CommunityService && r.URL.Path == "/api/v1/feed/hot" {
+			w.Header().Set("Cache-Control", "private, no-store")
+		}
 		if b.service == CommunityService && r.URL.Path == postSearchPath {
 			w.Header().Set("X-Search-Mode", "lexical_only")
 		}
@@ -383,13 +386,16 @@ func (b *boundary) wrap(internal bool, next http.HandlerFunc) http.Handler {
 				if route, e := parsePostRoute(r.URL.Path); b.service == CommunityService && e == nil && (route.kind == authprivacy.PostDetail || route.kind == postLinkResolveRoute) {
 					w.Header().Set("Access-Control-Expose-Headers", "Session-Expires-At, Server-Time, X-Request-ID, Retry-After, Post-Edited-At")
 				}
+				if route, e := parsePostRoute(r.URL.Path); b.service == CommunityService && e == nil && route.kind == hotRankRoute {
+					w.Header().Set("Access-Control-Expose-Headers", "Session-Expires-At, Server-Time, X-Request-ID, Retry-After, X-Hot-Rank-Version")
+				}
 				if b.service == CommunityService && r.URL.Path == postSearchPath {
 					w.Header().Set("Access-Control-Expose-Headers", "Session-Expires-At, Server-Time, X-Request-ID, Retry-After, X-Search-Mode")
 				}
 				w.Header().Set("Vary", "Origin")
 			}
 		}
-		if r.URL.ForceQuery || (r.URL.RawQuery != "" && (internal || b.service != CommunityService || !(allowsInboxQuery(r) || allowsPostListQuery(r) || allowsCommentListQuery(r) || allowsModerationQuery(r) || (r.Method == "GET" && (r.URL.Path == "/api/v1/dm/conversations" || r.URL.Path == "/api/v1/dm/contact" || r.URL.Path == "/api/v1/dm/chat/conversations" || r.URL.Path == "/api/v1/dm/chat/controls"))))) {
+		if (r.URL.ForceQuery && !allowsHotRankQuery(r)) || (r.URL.RawQuery != "" && (internal || b.service != CommunityService || !(allowsInboxQuery(r) || allowsPostListQuery(r) || allowsCommentListQuery(r) || allowsModerationQuery(r) || allowsHotRankQuery(r) || (r.Method == "GET" && (r.URL.Path == "/api/v1/dm/conversations" || r.URL.Path == "/api/v1/dm/contact" || r.URL.Path == "/api/v1/dm/chat/conversations" || r.URL.Path == "/api/v1/dm/chat/controls"))))) {
 			b.bad(w, errMalformed)
 			return
 		}

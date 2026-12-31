@@ -44,6 +44,99 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Error' }
+  /api/v1/feed/hot:
+    get:
+      operationId: readHotRank
+      summary: Read an authorized Hot Rank v2 page
+      description: >-
+        Existing authentication and final Safety Gate transaction. Optional
+        channel (all or a canonical existing channel ID), limit (1..50, default
+        20) and opaque cursor. Candidates come from a five-minute snapshot
+        selected before the final transaction; visibility, blocking, hidden
+        posts, moderation and erased bodies are filtered and backfilled in
+        PostgreSQL inside the final transaction. Filtered candidates leave rank
+        gaps. No hot score, policy or formula is returned.
+      parameters:
+        - name: channel
+          in: query
+          required: false
+          description: Channel selector; defaults to all.
+          schema:
+            type: string
+            default: all
+            pattern: '^(all|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$'
+        - name: limit
+          in: query
+          required: false
+          description: Maximum authorized rows per page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque base64url continuation bound to the snapshot version and last returned rank.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 1024
+            pattern: '^[A-Za-z0-9_-]+$'
+      responses:
+        '200':
+          description: Authorized snapshot page with original ranks and optional next cursor
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestID' }
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Session-Expires-At: { $ref: '#/components/headers/SessionExpiresAt' }
+            Server-Time: { $ref: '#/components/headers/ServerTime' }
+            X-Hot-Rank-Version: { $ref: '#/components/headers/HotRankVersion' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HotRankPage' }
+        '400':
+          description: Invalid channel/limit/cursor request
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestID' }
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorBody' }
+        '401':
+          description: Authentication or session required
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestID' }
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorBody' }
+        '403':
+          description: Origin or account authority rejected
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestID' }
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorBody' }
+        '429':
+          description: Network budget exceeded
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestID' }
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Retry-After: { $ref: '#/components/headers/RetryAfter' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorBody' }
+        '503':
+          description: Hot Rank snapshot/cache unavailable after the final Gate check
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestID' }
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Retry-After: { $ref: '#/components/headers/RetryAfter' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorBody' }
   /api/v1/feed/interactions:
     parameters:
       - $ref: '#/components/parameters/PostTagsVersion'
@@ -600,6 +693,15 @@ components:
     NoStore:
       required: true
       schema: { type: string, enum: [no-store] }
+    PrivateNoStore:
+      required: true
+      schema: { type: string, enum: ['private, no-store'] }
+    HotRankVersion:
+      required: true
+      description: Snapshot version from which this page was produced.
+      schema:
+        type: string
+        pattern: '^[0-9]{12}:[0-9a-f]{8}$'
     SessionExpiresAt:
       required: true
       schema: { $ref: '#/components/schemas/UTCDateTime' }
@@ -661,6 +763,36 @@ components:
               channelId: { $ref: '#/components/schemas/ResourceID' }
               title: { type: string, minLength: 1 }
               viewCount: { type: integer, format: int64, minimum: 0 }
+    HotRankPage:
+      type: object
+      additionalProperties: false
+      required: [version, bucketAt, channelId, items, nextCursor]
+      properties:
+        version:
+          type: string
+          pattern: '^[0-9]{12}:[0-9a-f]{8}$'
+        bucketAt: { $ref: '#/components/schemas/UTCDateTime' }
+        channelId:
+          type: string
+          pattern: '^(all|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$'
+        items:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [rank, postId, title, views]
+            properties:
+              rank: { type: integer, minimum: 1, maximum: 100 }
+              postId: { $ref: '#/components/schemas/ResourceID' }
+              title: { type: string, minLength: 1 }
+              views: { type: integer, format: int64, minimum: 0 }
+        nextCursor:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 256
+          pattern: '^[A-Za-z0-9_-]+$'
     PostInteractions:
       type: object
       additionalProperties: false
@@ -962,7 +1094,7 @@ components:
           properties:
             code:
               type: string
-              enum: [MALFORMED_REQUEST, AUTHENTICATION_FAILED, SESSION_INVALID, session_replaced, AUTHORIZATION_UNAVAILABLE, SERVICE_UNAVAILABLE, RANKINGS_UNAVAILABLE, RATE_LIMITED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, CURSOR_INVALID, RECOMMENDATION_TOKEN_INVALID, RECOMMENDATION_EXPIRED, RECOMMENDATION_SCOPE_CHANGED, POST_CHANNEL_UNAVAILABLE, POST_NOT_FOUND, INTERACTION_VERSION_CONFLICT]
+              enum: [MALFORMED_REQUEST, AUTHENTICATION_FAILED, SESSION_INVALID, session_replaced, AUTHORIZATION_UNAVAILABLE, SERVICE_UNAVAILABLE, RANKINGS_UNAVAILABLE, HOT_RANK_BAD_REQUEST, HOT_RANK_CURSOR_INVALID, HOT_RANK_UNAVAILABLE, RATE_LIMITED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, CURSOR_INVALID, RECOMMENDATION_TOKEN_INVALID, RECOMMENDATION_EXPIRED, RECOMMENDATION_SCOPE_CHANGED, POST_CHANNEL_UNAVAILABLE, POST_NOT_FOUND, INTERACTION_VERSION_CONFLICT]
             message: { type: string, minLength: 1, maxLength: 256 }
   responses:
     HiddenPost:

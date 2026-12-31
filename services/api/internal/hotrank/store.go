@@ -73,13 +73,14 @@ type Item struct {
 
 // RefreshResult describes one refresh attempt.
 type RefreshResult struct {
-	Version       string
-	BucketUnix    int64
-	PolicyHash    string
-	Outcome       string
-	ChannelCounts map[string]int
-	Items         int
-	Elapsed       time.Duration
+	Version        string
+	BucketUnix     int64
+	PolicyHash     string
+	Outcome        string
+	ChannelCounts  map[string]int
+	Items          int
+	Elapsed        time.Duration
+	PublishOutcome string
 }
 
 // CleanupResult describes one bounded cleanup call.
@@ -271,15 +272,73 @@ ORDER BY rank`, version, channel)
 		return nil, fmt.Errorf("read hot rank items: %w", err)
 	}
 	defer rows.Close()
+	return scanItems(rows)
+}
+
+// GetAllItems returns every ranked item for version ordered by channel and
+// rank. It is used to stage Redis publications from an existing snapshot.
+func (s *Store) GetAllItems(ctx context.Context, version string) ([]Item, error) {
+	if version == "" {
+		return nil, fmt.Errorf("%w: version is required", ErrInvalidArgument)
+	}
+	rows, err := s.pool.Query(ctx, `
+SELECT channel_id,rank,post_id::text,hot_score::text,like_count,fav_count,comment_count
+FROM c_posts.hot_rank_items
+WHERE version=$1
+ORDER BY channel_id,rank`, version)
+	if err != nil {
+		return nil, fmt.Errorf("read all hot rank items: %w", err)
+	}
+	defer rows.Close()
+	return scanItems(rows)
+}
+
+// GetSnapshot returns one immutable snapshot metadata row by exact version.
+func (s *Store) GetSnapshot(ctx context.Context, version string) (Snapshot, error) {
+	if version == "" {
+		return Snapshot{}, fmt.Errorf("%w: version is required", ErrInvalidArgument)
+	}
+	snapshot, err := scanSnapshot(s.pool.QueryRow(ctx, `
+SELECT version,bucket_unix,bucket_at,policy_hash,policy::text,computed_at,candidate_limit,state
+FROM c_posts.hot_rank_snapshots
+WHERE version=$1`, version))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Snapshot{}, ErrNoSnapshot
+	}
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("read hot rank snapshot: %w", err)
+	}
+	return snapshot, nil
+}
+
+// SnapshotAt returns the snapshot for one exact bucket and policy hash.
+func (s *Store) SnapshotAt(ctx context.Context, bucketUnix int64, policyHash string) (Snapshot, error) {
+	if bucketUnix <= 0 || policyHash == "" {
+		return Snapshot{}, fmt.Errorf("%w: bucket_unix and policy_hash are required", ErrInvalidArgument)
+	}
+	snapshot, err := scanSnapshot(s.pool.QueryRow(ctx, `
+SELECT version,bucket_unix,bucket_at,policy_hash,policy::text,computed_at,candidate_limit,state
+FROM c_posts.hot_rank_snapshots
+WHERE bucket_unix=$1 AND policy_hash=$2`, bucketUnix, policyHash))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Snapshot{}, ErrNoSnapshot
+	}
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("read hot rank snapshot at bucket: %w", err)
+	}
+	return snapshot, nil
+}
+
+func scanItems(rows pgx.Rows) ([]Item, error) {
 	items := make([]Item, 0)
 	for rows.Next() {
 		var item Item
-		if err = rows.Scan(&item.ChannelID, &item.Rank, &item.PostID, &item.HotScore, &item.LikeCount, &item.FavCount, &item.CommentCount); err != nil {
+		if err := rows.Scan(&item.ChannelID, &item.Rank, &item.PostID, &item.HotScore, &item.LikeCount, &item.FavCount, &item.CommentCount); err != nil {
 			return nil, fmt.Errorf("scan hot rank item: %w", err)
 		}
 		items = append(items, item)
 	}
-	if err = rows.Err(); err != nil {
+	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate hot rank items: %w", err)
 	}
 	return items, nil

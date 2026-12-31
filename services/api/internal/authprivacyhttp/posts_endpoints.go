@@ -92,6 +92,8 @@ func parsePostRoute(path string) (postRoute, error) {
 		return postRoute{kind: postLinkResolveRoute, methods: "POST"}, nil
 	case "/api/v1/feed/hot-posts":
 		return postRoute{kind: hotPostsRoute, methods: "GET"}, nil
+	case "/api/v1/feed/hot":
+		return postRoute{kind: hotRankRoute, methods: "GET"}, nil
 	case postSearchPath:
 		return postRoute{kind: postSearchRoute, methods: "POST"}, nil
 	case postSearchFeedbackPath:
@@ -386,6 +388,10 @@ func (b *boundary) communityPostsPublic(w http.ResponseWriter, r *http.Request, 
 	}
 	if route.kind == hotPostsRoute {
 		b.communityRankings(w, r, backend, bearer, route)
+		return
+	}
+	if route.kind == hotRankRoute {
+		b.communityHotRank(w, r, backend, bearer)
 		return
 	}
 	if isHiddenPostKind(route.kind) {
@@ -797,7 +803,7 @@ func (b *boundary) postBad(w http.ResponseWriter, err error) {
 }
 
 func (b *boundary) postFail(w http.ResponseWriter, status int, code string, retry int) {
-	for _, header := range []string{"Recommendation-Version", "Recommendation-Available", "Recommendation-Context", "Recommendation-Issued-At", "Recommendation-Create-Before"} {
+	for _, header := range []string{"Recommendation-Version", "Recommendation-Available", "Recommendation-Context", "Recommendation-Issued-At", "Recommendation-Create-Before", "X-Hot-Rank-Version"} {
 		w.Header().Del(header)
 	}
 	w.Header().Del("Session-Expires-At")
@@ -805,11 +811,17 @@ func (b *boundary) postFail(w http.ResponseWriter, status int, code string, retr
 	if status == 429 && retry > 86400 {
 		status = 503
 		code = "SERVICE_UNAVAILABLE"
+		retry = 0
 	}
 	if status == 429 {
 		if retry < 1 {
 			retry = 1
 		}
+		if retry > 86400 {
+			retry = 86400
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(retry))
+	} else if status == 503 && retry > 0 {
 		if retry > 86400 {
 			retry = 86400
 		}
@@ -852,7 +864,7 @@ func (b *boundary) postFailure(w http.ResponseWriter, err error) {
 				status = 403
 			case "SEARCH_CANDIDATE_NOT_FOUND", "OCR_DOCUMENT_NOT_FOUND", "OCR_SOURCE_NOT_FOUND", "SEARCH_INDEX_VERSION_NOT_FOUND":
 				status = 404
-			case "CURSOR_INVALID", "MALFORMED_REQUEST", "SEARCH_CONFIGURATION_INVALID":
+			case "CURSOR_INVALID", "MALFORMED_REQUEST", "SEARCH_CONFIGURATION_INVALID", "HOT_RANK_BAD_REQUEST", "HOT_RANK_CURSOR_INVALID":
 				status = 400
 			case "RATE_LIMITED":
 				status = 429
@@ -860,7 +872,7 @@ func (b *boundary) postFailure(w http.ResponseWriter, err error) {
 				status = 422
 			case "COMMENT_SNAPSHOT_UNAVAILABLE", "COMMENT_SNAPSHOT_CAPACITY", "COMMENT_SNAPSHOT_INTEGRITY":
 				status = 503
-			case "SERVICE_UNAVAILABLE", "AUTHORIZATION_UNAVAILABLE", "SHARED_RATE_UNAVAILABLE", "RANKINGS_UNAVAILABLE":
+			case "SERVICE_UNAVAILABLE", "AUTHORIZATION_UNAVAILABLE", "SHARED_RATE_UNAVAILABLE", "RANKINGS_UNAVAILABLE", "HOT_RANK_UNAVAILABLE":
 				status = 503
 			case "POSTING_RESTRICTED":
 				status = 409
@@ -1007,6 +1019,9 @@ func strictPostValue(value any, route postRoute) (any, error) {
 	}
 	if route.kind == hotPostsRoute {
 		return strictRankings(value, route)
+	}
+	if route.kind == hotRankRoute {
+		return strictHotRank(value, route)
 	}
 	if route.command || route.seal || route.operation.Valid() {
 		result, ok := value.(posts.CommandResult)
